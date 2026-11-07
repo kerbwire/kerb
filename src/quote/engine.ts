@@ -1,0 +1,295 @@
+/**
+ * Comparison engine. For one ticker, quote every verified issuer listing over every verified route, convert to
+ * underlying shares exactly once, and rank:
+ *   buy  -> net underlying shares received per total dollar spent (Kerb fee and gas included)
+ *   sell -> net dollars received per underlying share sold (Kerb fee and gas deducted)
+ * A price comparison never implies the issuers grant the same legal rights; every option carries its issuer.
+ */
+import { parseUnits, type Address } from 'viem';
+import { randomUUID } from 'node:crypto';
+import { env, effectiveFeeBps } from '../config/env';
+import { ADDR, USDG_DECIMALS } from '../config/constants';
+import { getTicker, listingId, type Listing, type TickerEntry } from '../config/registry';
+import { enumerateRoutes, quotePlan, routeKey, type RoutePlan, type Side } from '../venues/routes';
+import { readConversion, type ConversionState } from '../issuers/conversions';
+import { getShareMark, getAsset, type ShareMark } from '../marks/robinhood';
+import { readTokenMark } from '../marks/chainlink';
+import { ethUsd } from '../marks/chainlink';
+import { rhcClient } from '../chain/clients';
+import {
+  Decimal, applySlippage, feeOf, fromTokenAmount, premiumBps, pricePerShare, raw, sharesToRaw, toShares, toTokenAmount,
+  type Shares, NormalizationError,
+} from '../normalize/units';
+
+export type Flag =
+  | 'CORPORATE_ACTION_PENDING' | 'REFERENCE_STALE' | 'REFERENCE_UNAVAILABLE' | 'PREMIUM_HIGH' | 'DISCOUNT_HIGH'
+  | 'IMPACT_HIGH' | 'TRADING_HALT' | 'ISSUER_SESSION_CLOSED' | 'ONDO_COMPLIANCE_CHECKED_ON_TRANSFER';
+
+export type RefusalCode =
+  | 'NORMALIZATION_UNVERIFIED' | 'TOKEN_PAUSED' | 'NO_ROUTE' | 'PRICE_SANITY_FAILED' | 'IMPACT_TOO_HIGH'
+  | 'AMOUNT_TOO_LARGE' | 'AMOUNT_TOO_SMALL' | 'CONVERSION_READ_FAILED' | 'TICKER_NOT_ENABLED';
+
+export interface QuoteRequest {
+  ticker: string;
+  side: Side;
+  /** buy: USD (USDG) to spend including the Kerb fee. sell: underlying shares to sell. */
+  amount: string;
+  slippageBps?: number;
+}
+
+export interface RouteOption {
+  routeId: string;
+  listingId: string;
+  issuer: Listing['issuer'];
+  symbol: string;
+  token: Address;
+  decimals: number;
+  routeLabel: string;
+  routeKey: string;
+  tokenIn: Address;
+  tokenOut: Address;
+  /** Raw integer strings. */
+  totalInRaw: string;        // what leaves the wallet (buy: USDG incl. fee; sell: tokens)
+  swapInRaw: string;         // what goes into the pools
+  expectedOutRaw: string;    // pool output (buy: tokens; sell: gross USDG)
+  minOutRaw: string;         // slippage-protected minimum the user receives (buy: tokens; sell: net USDG)
+  kerbFee: { bps: number; raw: string; usd: string; token: Address; recipient: Address | null };
+  /** Human decimals. */
+  sharesPerToken: string;
+  expectedShares: string;
+  minShares: string;
+  expectedNetUsd: string | null;   // sell only
+  minNetUsd: string | null;        // sell only
+  execPricePerShare: string;       // pool execution price, excluding Kerb fee and gas
+  allInPricePerShare: string;      // including Kerb fee and gas
+  gas: { units: string; eth: string; usd: string | null };
+  premiumBps: number | null;
+  impactBps: number | null;
+  score: string;
+  flags: Flag[];
+  conversion: { source: string; readAt: string; normalizationVersion: string; pending: ConversionState['pending'] };
+}
+
+export interface Refusal { listingId: string; symbol: string; issuer: string; code: RefusalCode; detail: string }
+
+export interface Quote {
+  quoteId: string;
+  ticker: string;
+  name: string;
+  side: Side;
+  amount: string;
+  slippageBps: number;
+  createdAt: string;
+  expiresAt: string;
+  routes: RouteOption[];
+  refusals: Refusal[];
+  reference: { source: string; basis: 'per_share'; bid: string; ask: string; mid: string; generatedAt: string; staleSeconds: number } | null;
+  chainlink: { listingId: string; basis: 'per_token'; price: string; updatedAt: string; staleSeconds: number }[];
+  disclosures: string[];
+}
+
+export const QUOTE_TTL_MS = 30_000;
+const GAS_OVERHEAD = 140_000n; // permit + fee transfer + settle/sweep around the swap
+const REF_STALE_S = 15 * 60;
+
+export async function getQuote(req: QuoteRequest): Promise<Quote> {
+  const e = env();
+  const t = getTicker(req.ticker);
+  if (!t) throw new QuoteError('TICKER_NOT_ENABLED', `${req.ticker} is not enabled`);
+  const slippageBps = req.slippageBps ?? e.DEFAULT_SLIPPAGE_BPS;
+  if (!Number.isInteger(slippageBps) || slippageBps < 1 || slippageBps > 500) throw new QuoteError('BAD_SLIPPAGE', 'slippage must be 1-500 bps');
+
+  const amount = new Decimal(req.amount);
+  if (!amount.isFinite() || amount.lte(0)) throw new QuoteError('AMOUNT_TOO_SMALL', 'amount must be positive');
+
+  const [ref, gasPrice, ethPx] = await Promise.all([getShareMark(t.ticker), rhcClient().getGasPrice(), ethUsd()]);
+  const refMid = ref ? pricePerShare(ref.mid) : null;
+  if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
+  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
+  if (req.side === 'buy' && amount.lt(1)) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum 1 USD');
+
+  const routes: RouteOption[] = [];
+  const refusals: Refusal[] = [];
+  const rhAsset = await getAsset(t.listings[0].address).catch(() => undefined);
+
+  await Promise.all(t.listings.map(async (listing) => {
+    const lid = listingId(listing);
+    const refuse = (code: RefusalCode, detail: string) => refusals.push({ listingId: lid, symbol: listing.symbol, issuer: listing.issuer, code, detail });
+    let conv: ConversionState;
+    try {
+      conv = await readConversion(listing);
+    } catch (err) {
+      if (err instanceof NormalizationError && err.code === 'NORMALIZATION_UNVERIFIED') return refuse('NORMALIZATION_UNVERIFIED', 'Shares-per-token for this issuer token could not be verified on-chain, so it is not comparable or executable.');
+      return refuse('CONVERSION_READ_FAILED', `Could not read shares-per-token: ${(err as Error).message}`);
+    }
+    if (conv.paused) return refuse('TOKEN_PAUSED', 'The issuer has paused this token.');
+
+    const plans = enumerateRoutes(t, listing, req.side);
+    if (!plans.length) return refuse('NO_ROUTE', 'No verified pool route for this listing.');
+
+    const results = await Promise.all(plans.map((p) => priceRoute(t, listing, p, conv, req, amount, slippageBps, refMid, ref, gasPrice, ethPx).catch((err) => ({ error: err as Error, plan: p }))));
+    const good = results.filter((r): r is RouteOption => !('error' in r));
+    const bad = results.filter((r): r is { error: Error; plan: RoutePlan } => 'error' in r);
+    if (!good.length) {
+      const sanity = bad.find((b) => b.error instanceof QuoteError && (b.error.code === 'PRICE_SANITY_FAILED' || b.error.code === 'IMPACT_TOO_HIGH'));
+      if (sanity) return refuse((sanity.error as QuoteError).code as RefusalCode, sanity.error.message);
+      return refuse('NO_ROUTE', 'Every route for this listing failed to quote.');
+    }
+    good.sort((a, b) => new Decimal(b.score).cmp(a.score));
+    const best = good[0];
+    if (rhAsset && !Object.values(rhAsset.tradingCapabilities ?? {}).some((c) => c.fractional === 'TRADING_STATUS_TRADABLE')) best.flags.push('ISSUER_SESSION_CLOSED');
+    if (ref?.isTradingHalt) best.flags.push('TRADING_HALT');
+    routes.push(best);
+  }));
+
+  routes.sort((a, b) => new Decimal(b.score).cmp(a.score));
+
+  const chainlink = [];
+  for (const l of t.listings) if (l.issuer === 'robinhood') {
+    const m = await readTokenMark(l.chainlinkFeed);
+    if (m) chainlink.push({ listingId: listingId(l), basis: 'per_token' as const, price: m.price.toString(), updatedAt: m.updatedAt, staleSeconds: m.staleSeconds });
+  }
+
+  const now = Date.now();
+  return {
+    quoteId: `q_${randomUUID()}`,
+    ticker: t.ticker,
+    name: t.name,
+    side: req.side,
+    amount: amount.toString(),
+    slippageBps,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + QUOTE_TTL_MS).toISOString(),
+    routes,
+    refusals,
+    reference: ref ? { source: ref.source, basis: 'per_share', bid: ref.bid.toString(), ask: ref.ask.toString(), mid: ref.mid.toString(), generatedAt: ref.generatedAt, staleSeconds: ref.staleSeconds } : null,
+    chainlink,
+    disclosures: [
+      'Prices are compared in underlying-share equivalents. Different issuers grant different legal rights; a token is not a share.',
+      'Robinhood Stock Tokens and Ondo tokens are issued by different entities with different terms, redemption and corporate-action handling.',
+      ...(e.DATA_ONLY
+        ? ['Information only. Kerb does not execute trades, and nothing here is an offer, a solicitation or investment advice.',
+           'Prices are what the on-chain pools would pay or charge right now for this size, before any fee.']
+        : [`Kerb charges ${effectiveFeeBps() / 100}% of the trade in USDG, shown on every route.`,
+           'Quotes are simulated against current on-chain state and can change before your transaction is included.']),
+    ],
+  };
+}
+
+async function priceRoute(
+  t: TickerEntry, listing: Listing, plan: RoutePlan, conv: ConversionState, req: QuoteRequest, amount: Decimal,
+  slippageBps: number, refMid: ReturnType<typeof pricePerShare> | null, ref: ShareMark | null, gasPrice: bigint, ethPx: number | null,
+): Promise<RouteOption> {
+  const e = env();
+  const feeBps = effectiveFeeBps();
+  const m = conv.sharesPerToken;
+  const flags: Flag[] = [];
+  if (conv.pending) flags.push('CORPORATE_ACTION_PENDING');
+  if (!ref) flags.push('REFERENCE_UNAVAILABLE');
+  else if (ref.staleSeconds > REF_STALE_S) flags.push('REFERENCE_STALE');
+  if (listing.issuer === 'ondo') flags.push('ONDO_COMPLIANCE_CHECKED_ON_TRANSFER');
+
+  let totalIn: bigint, swapIn: bigint, feeRaw: bigint, expectedOut: bigint, minOut: bigint;
+  let expectedShares: Shares, minShares: Shares, execPx: Decimal, allInPx: Decimal, score: Decimal;
+  let expectedNetUsd: Decimal | null = null, minNetUsd: Decimal | null = null;
+  let gasUnits: bigint;
+
+  if (req.side === 'buy') {
+    totalIn = parseUnits(amount.toFixed(USDG_DECIMALS, Decimal.ROUND_DOWN), USDG_DECIMALS);
+    feeRaw = feeOf(totalIn, feeBps);
+    swapIn = totalIn - feeRaw;
+    const q = await quotePlan(plan, swapIn);
+    if (q.amountOut === 0n) throw new QuoteError('NO_ROUTE', 'zero output');
+    expectedOut = q.amountOut;
+    minOut = applySlippage(expectedOut, slippageBps);
+    expectedShares = toShares(raw(expectedOut), listing.decimals, m);
+    minShares = toShares(raw(minOut), listing.decimals, m);
+    gasUnits = q.gasEstimate + GAS_OVERHEAD;
+    const swapUsd = toTokenAmount(raw(swapIn), USDG_DECIMALS);
+    execPx = swapUsd.div(expectedShares);
+    const gasUsd = ethPx ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : new Decimal(0);
+    allInPx = amount.plus(gasUsd).div(expectedShares);
+    score = expectedShares.div(amount.plus(gasUsd));
+  } else {
+    const sharesIn = amount as Shares;
+    totalIn = sharesToRaw(sharesIn, listing.decimals, m);
+    swapIn = totalIn;
+    if (totalIn === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'amount rounds to zero tokens');
+    const q = await quotePlan(plan, swapIn);
+    expectedOut = q.amountOut; // gross USDG
+    feeRaw = feeOf(expectedOut, feeBps);
+    const net = expectedOut - feeRaw;
+    minOut = applySlippage(net, slippageBps); // net USDG the user must receive
+    expectedShares = toShares(raw(totalIn), listing.decimals, m);
+    minShares = expectedShares;
+    gasUnits = q.gasEstimate + GAS_OVERHEAD;
+    const gasUsd = ethPx ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : new Decimal(0);
+    const grossUsd = toTokenAmount(raw(expectedOut), USDG_DECIMALS);
+    expectedNetUsd = toTokenAmount(raw(net), USDG_DECIMALS);
+    minNetUsd = toTokenAmount(raw(minOut), USDG_DECIMALS);
+    execPx = grossUsd.div(expectedShares);
+    allInPx = expectedNetUsd.minus(gasUsd).div(expectedShares);
+    score = allInPx;
+  }
+
+  // Sanity vs the per-share reference: a pool far from the underlying market is broken or manipulated.
+  const prem = premiumBps(pricePerShare(execPx), refMid);
+  if (prem !== null) {
+    const signed = req.side === 'buy' ? prem : -prem; // positive = worse for the user
+    if (Math.abs(prem) > e.POOL_SANITY_BPS) throw new QuoteError('PRICE_SANITY_FAILED', `Execution price is ${prem} bps from the reference price; refusing.`);
+    if (signed > 150) flags.push(req.side === 'buy' ? 'PREMIUM_HIGH' : 'DISCOUNT_HIGH');
+  }
+
+  // Price impact: compare against a tiny probe on the same route.
+  let impact: number | null = null;
+  try {
+    const probeIn = req.side === 'buy' ? parseUnits('5', USDG_DECIMALS) : fromTokenAmount(new Decimal(5).div(refMid ?? execPx).div(m), listing.decimals);
+    if (probeIn > 0n && probeIn < swapIn) {
+      const pq = await quotePlan(plan, probeIn);
+      const probeRate = new Decimal(pq.amountOut.toString()).div(probeIn.toString());
+      const rate = new Decimal(expectedOut.toString()).div(swapIn.toString());
+      impact = probeRate.div(rate).minus(1).mul(10_000).toDecimalPlaces(1).toNumber();
+      if (impact > e.MAX_IMPACT_BPS) throw new QuoteError('IMPACT_TOO_HIGH', `Price impact ${impact} bps exceeds ${e.MAX_IMPACT_BPS} bps; try a smaller amount.`);
+      if (impact > e.MAX_IMPACT_BPS / 2) flags.push('IMPACT_HIGH');
+    }
+  } catch (err) {
+    if (err instanceof QuoteError) throw err;
+  }
+
+  const gasEth = new Decimal((gasUnits * gasPrice).toString()).div('1e18');
+  const feeUsd = toTokenAmount(raw(feeRaw), USDG_DECIMALS);
+  return {
+    routeId: `r_${randomUUID().slice(0, 8)}`,
+    listingId: listingId(listing),
+    issuer: listing.issuer,
+    symbol: listing.symbol,
+    token: listing.address,
+    decimals: listing.decimals,
+    routeLabel: plan.label,
+    routeKey: routeKey(plan),
+    tokenIn: plan.tokenIn,
+    tokenOut: plan.tokenOut,
+    totalInRaw: totalIn.toString(),
+    swapInRaw: swapIn.toString(),
+    expectedOutRaw: expectedOut.toString(),
+    minOutRaw: minOut.toString(),
+    kerbFee: { bps: feeBps, raw: feeRaw.toString(), usd: feeUsd.toFixed(6), token: ADDR.usdg, recipient: e.KERB_FEE_RECIPIENT ?? null },
+    sharesPerToken: m.toString(),
+    expectedShares: expectedShares.toSignificantDigits(12).toString(),
+    minShares: minShares.toSignificantDigits(12).toString(),
+    expectedNetUsd: expectedNetUsd?.toFixed(6) ?? null,
+    minNetUsd: minNetUsd?.toFixed(6) ?? null,
+    execPricePerShare: execPx.toDecimalPlaces(6).toString(),
+    allInPricePerShare: allInPx.toDecimalPlaces(6).toString(),
+    gas: { units: gasUnits.toString(), eth: gasEth.toSignificantDigits(6).toString(), usd: ethPx ? gasEth.mul(ethPx).toDecimalPlaces(4).toString() : null },
+    premiumBps: prem,
+    impactBps: impact,
+    score: score.toSignificantDigits(20).toString(),
+    flags,
+    conversion: { source: conv.source, readAt: conv.readAt, normalizationVersion: conv.normalizationVersion, pending: conv.pending },
+  };
+}
+
+export class QuoteError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
