@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.data
+.pgdata
+scratch
+node_modules
+web/dist
+.claude
+*.log
+.factory
+.codex
+coverage
+reports
+*.pem
+*.key
