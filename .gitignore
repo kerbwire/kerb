@@ -1,0 +1,25 @@
+node_modules
+.env
+.env.*
+!.env.example
+web/dist
+scratch
+*.log
+.pgdata
+.data
+.claude/settings.local.json
+.railway
+.DS_Store
+
+# Local tooling and generated reports
+.factory/
+.claude/
+.codex/
+coverage/
+reports/
+*.pem
+*.key
+*.p12
+*.pfx
+.pnpm-store/
+*.local
