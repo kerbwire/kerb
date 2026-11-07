@@ -1,0 +1,177 @@
+/**
+ * MCP server tests. Offline: the quote engine, board, depth and history modules are stubbed with mock.module before
+ * the MCP module is imported. Stubs delegate to the real implementation (when one exists) once this file finishes,
+ * because mock.module is process-wide and other test files share the process.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+
+let active = true;
+const tryImport = async (p: string): Promise<Record<string, any>> => { try { return await import(p); } catch { return {}; } };
+
+const realEngine = await tryImport('../src/quote/engine');
+const realBoard = await tryImport('../src/quote/board');
+const realDepth = await tryImport('../src/quote/depth');
+const realHistory = await tryImport('../src/history/history');
+const realGetQuote = realEngine.getQuote;
+const realGetBoard = realBoard.getBoard;
+const realGetDepth = realDepth.getDepth;
+const realGetHistory = realHistory.getPremiumHistory;
+const realGetStats = realHistory.getPremiumStats;
+const QuoteError = realEngine.QuoteError as new (code: string, message: string) => Error;
+
+const notStubbed = (name: string) => () => { throw new Error(`${name} not available`); };
+
+const stubQuote = (req: { ticker: string; side: 'buy' | 'sell'; amount: string; slippageBps?: number }) => {
+  if (req.amount === '999999') throw new QuoteError('AMOUNT_TOO_LARGE', 'max 1000 USD per trade during the bounded MVP');
+  return {
+    quoteId: 'q_test', ticker: req.ticker, name: 'Tesla', side: req.side, amount: req.amount, slippageBps: req.slippageBps ?? 50,
+    createdAt: '2026-11-04T00:00:00.000Z', expiresAt: '2026-11-04T00:00:30.000Z',
+    routes: [{
+      routeId: 'r_1', listingId: 'rhc:0xabab', issuer: 'robinhood', symbol: 'TSLA', token: '0xabab', decimals: 18,
+      routeLabel: 'USDG -> TSLA (v3 0.3%)', routeKey: 'k', tokenIn: '0x01', tokenOut: '0xabab',
+      totalInRaw: '250000000', swapInRaw: '250000000', expectedOutRaw: '1', minOutRaw: '1',
+      kerbFee: { bps: 0, raw: '0', usd: '0', token: '0x01', recipient: null },
+      sharesPerToken: '1', expectedShares: '0.5', minShares: '0.4975', expectedNetUsd: null, minNetUsd: null,
+      execPricePerShare: '500', allInPricePerShare: '500.1', gas: { units: '200000', eth: '0.0001', usd: '0.3' },
+      premiumBps: 12, impactBps: 3, score: '0.001', flags: [], conversion: { source: 'x', readAt: 'y', normalizationVersion: '1', pending: null },
+      bigValue: 123n,
+    }],
+    refusals: [{ listingId: 'rhc:0xcdcd', symbol: 'TSLAon', issuer: 'ondo', code: 'NO_ROUTE', detail: 'No verified pool route for this listing.' }],
+    reference: { source: 'robinhood', basis: 'per_share', bid: '499', ask: '501', mid: '500', generatedAt: '2026-11-04T00:00:00.000Z', staleSeconds: 1 },
+    chainlink: [],
+    disclosures: ['Information only.'],
+  };
+};
+
+mock.module('../src/quote/engine', () => ({
+  ...realEngine,
+  getQuote: (req: any) => (active ? Promise.resolve().then(() => stubQuote(req)) : realGetQuote(req)),
+}));
+mock.module('../src/quote/board', () => ({
+  ...realBoard,
+  getBoard: () => (active ? Promise.resolve({ asOf: 'now', probeUsd: '100', rows: [], note: 'stub' }) : realGetBoard()),
+}));
+mock.module('../src/quote/depth', () => ({
+  ...realDepth,
+  getDepth: (t: string) => (active ? Promise.resolve({ ticker: t, levels: [] }) : (realGetDepth ?? notStubbed('getDepth'))(t)),
+}));
+mock.module('../src/history/history', () => ({
+  ...realHistory,
+  getPremiumHistory: (q: any) => (active ? Promise.resolve({ ticker: q.ticker, points: [] }) : (realGetHistory ?? notStubbed('getPremiumHistory'))(q)),
+  getPremiumStats: (t: string, d?: number) => (active ? Promise.resolve({ ticker: t, days: d ?? null, sessions: [] }) : (realGetStats ?? notStubbed('getPremiumStats'))(t, d)),
+}));
+
+const { createMcpApp, resetMcpRateLimitForTests } = await import('../src/mcp/server');
+const app = createMcpApp();
+
+let nextId = 1;
+async function rpc(method: string, params: unknown = {}, country = 'DE') {
+  return app.request('/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-ipcountry': country, 'mcp-protocol-version': '2025-06-18' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
+  });
+}
+const call = async (name: string, args: unknown = {}) => {
+  const r = await rpc('tools/call', { name, arguments: args });
+  expect(r.status).toBe(200);
+  return (await r.json()).result;
+};
+
+beforeAll(() => { active = true; });
+beforeEach(() => resetMcpRateLimitForTests());
+afterAll(() => { active = false; });
+
+describe('mcp server', () => {
+  test('initialize handshake', async () => {
+    const r = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-client', version: '1.0.0' } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('mcp-session-id')).toBeNull(); // stateless
+    const j = await r.json();
+    expect(j.result.serverInfo.name).toBe('kerb');
+    expect(j.result.capabilities.tools).toBeDefined();
+    expect(j.result.instructions).toContain('per underlying share');
+  });
+
+  test('tools/list returns exactly the 9 read-only tools', async () => {
+    const j = await (await rpc('tools/list')).json();
+    const names = j.result.tools.map((t: any) => t.name).sort();
+    expect(names).toEqual(['kerb_best_price', 'kerb_board', 'kerb_corporate_actions', 'kerb_depth', 'kerb_list_assets', 'kerb_passport', 'kerb_premium_history', 'kerb_premium_stats', 'kerb_resolve_ticker']);
+    for (const t of j.result.tools) {
+      expect(t.description).toContain('not an offer');
+      expect(t.annotations.readOnlyHint).toBe(true);
+    }
+    const best = j.result.tools.find((t: any) => t.name === 'kerb_best_price');
+    expect(best.inputSchema.required.sort()).toEqual(['amount', 'side', 'ticker']);
+  });
+
+  test('kerb_list_assets returns enabled tickers with listings', async () => {
+    const res = await call('kerb_list_assets');
+    expect(res.isError).toBeUndefined();
+    const data = JSON.parse(res.content[0].text);
+    const tickers = data.tickers.map((t: any) => t.ticker);
+    expect(tickers).toContain('TSLA');
+    const tsla = data.tickers.find((t: any) => t.ticker === 'TSLA');
+    expect(tsla.listings[0].listingId).toMatch(/^rhc:0x/);
+    expect(tsla.listings[0]).toHaveProperty('verified');
+    expect(res.structuredContent.tickers.length).toBe(tickers.length);
+  });
+
+  test('kerb_resolve_ticker: known and unknown', async () => {
+    const res = await call('kerb_resolve_ticker', { ticker: 'tsla' });
+    expect(JSON.parse(res.content[0].text).ticker).toBe('TSLA');
+    const bad = await call('kerb_resolve_ticker', { ticker: 'ZZZZ' });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0].text).toContain('TICKER_NOT_ENABLED');
+  });
+
+  test('kerb_best_price returns a trimmed quote without calldata', async () => {
+    const res = await call('kerb_best_price', { ticker: 'TSLA', side: 'buy', amount: '250' });
+    expect(res.isError).toBeUndefined();
+    const q = JSON.parse(res.content[0].text);
+    expect(q.ticker).toBe('TSLA');
+    expect(q.routes[0]).toMatchObject({ rank: 1, symbol: 'TSLA', issuer: 'robinhood', expectedShares: '0.5', minShares: '0.4975', execPricePerShare: '500', premiumBps: 12 });
+    expect(q.routes[0].totalInRaw).toBeUndefined();
+    expect(q.routes[0].routeKey).toBeUndefined();
+    expect(q.routes[0].bigValue).toBeUndefined();
+    expect(q.refusals[0].code).toBe('NO_ROUTE');
+    expect(q.reference.mid).toBe('500');
+    expect(q.disclosures.length).toBeGreaterThan(0);
+  });
+
+  test('QuoteError comes back as a tool error', async () => {
+    const res = await call('kerb_best_price', { ticker: 'TSLA', side: 'buy', amount: '999999' });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('AMOUNT_TOO_LARGE');
+  });
+
+  test('invalid input -> isError', async () => {
+    const res = await call('kerb_best_price', { ticker: 'TSLA', side: 'hold', amount: '-5' });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/validation/i);
+  });
+
+  test('depth and history tools pass through', async () => {
+    expect(JSON.parse((await call('kerb_depth', { ticker: 'spy' })).content[0].text).ticker).toBe('SPY');
+    expect(JSON.parse((await call('kerb_premium_history', { ticker: 'TSLA', interval: '1h' })).content[0].text).ticker).toBe('TSLA');
+    expect(JSON.parse((await call('kerb_premium_stats', { ticker: 'TSLA', days: 7 })).content[0].text).days).toBe(7);
+    expect((await call('kerb_board')).structuredContent.note).toBe('stub');
+  });
+
+  test('sanctioned country -> 451', async () => {
+    const r = await rpc('tools/list', {}, 'IR');
+    expect(r.status).toBe(451);
+    expect((await r.json()).error.code).toBe('REGION_BLOCKED');
+  });
+
+  test('GET is not allowed (stateless, no SSE)', async () => {
+    const r = await app.request('/', { method: 'GET', headers: { accept: 'text/event-stream' } });
+    expect(r.status).toBe(405);
+  });
+
+  test('tool calls are rate limited per IP', async () => {
+    let last = 200;
+    for (let i = 0; i < 61; i++) last = (await rpc('tools/call', { name: 'kerb_list_assets', arguments: {} })).status;
+    expect(last).toBe(429);
+  });
+});
