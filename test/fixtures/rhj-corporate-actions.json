@@ -1,0 +1,398 @@
+{
+  "_note": "Trimmed capture of GET https://api.robinhood.com/rhj/corporate-actions and /rhj/assets on 2026-11-04. Live data had only CORPORATE_ACTION_TYPE_CASH_DIVIDEND with statuses IN_PROGRESS and COMPLETED, and no pendingMultiplier set.",
+  "corporateActions": {
+    "corpActions": [
+      {
+        "id": "0x000000000000000000000000000000009cc71272a7ec45f0adb8a7469632dd4d",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_IN_PROGRESS",
+        "processDate": {
+          "year": 2026,
+          "month": 11,
+          "day": 5
+        },
+        "tokenSymbol": "SHY",
+        "deployments": [
+          {
+            "contractAddress": "0xBE274710Bf3d9567e1B290eF6a5F9f90ca016FD8",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "SHY",
+            "rate": "0.254426"
+          }
+        }
+      },
+      {
+        "id": "0x0000000000000000000000000000000068576a5b6aee4a6bbc9f0d91f47e3918",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_IN_PROGRESS",
+        "processDate": {
+          "year": 2026,
+          "month": 12,
+          "day": 4
+        },
+        "tokenSymbol": "CEG",
+        "deployments": [
+          {
+            "contractAddress": "0xaE517A2903E68bd929Dfd15be875F8369D53e94a",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "CEG",
+            "rate": "0.4265"
+          }
+        }
+      },
+      {
+        "id": "0x00000000000000000000000000000000c2425be3658540dd8e2424cbf3c5c649",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_IN_PROGRESS",
+        "processDate": {
+          "year": 2026,
+          "month": 11,
+          "day": 16
+        },
+        "tokenSymbol": "AAPL",
+        "deployments": [
+          {
+            "contractAddress": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "AAPL",
+            "rate": "0.27"
+          }
+        }
+      },
+      {
+        "id": "0x00000000000000000000000000000000482927a418d1476c8ee89e119bf61fc7",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_COMPLETED",
+        "processDate": {
+          "year": 2026,
+          "month": 10,
+          "day": 16
+        },
+        "tokenSymbol": "INTU",
+        "deployments": [
+          {
+            "contractAddress": "0x56d23beE5f41A7120170b0c603Dae30128e460e9",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "INTU",
+            "rate": "1.38"
+          }
+        }
+      },
+      {
+        "id": "0x000000000000000000000000000000001c6f27a62789417d8ed359ed3c2d3da1",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_COMPLETED",
+        "processDate": {
+          "year": 2026,
+          "month": 10,
+          "day": 30
+        },
+        "tokenSymbol": "SPY",
+        "deployments": [
+          {
+            "contractAddress": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "SPY",
+            "rate": "1.888834"
+          }
+        }
+      },
+      {
+        "id": "0x000000000000000000000000000000002470b933c52d47ccad017ed9ee80c9ed",
+        "type": "CORPORATE_ACTION_TYPE_CASH_DIVIDEND",
+        "status": "CORPORATE_ACTION_STATUS_COMPLETED",
+        "processDate": {
+          "year": 2026,
+          "month": 10,
+          "day": 8
+        },
+        "tokenSymbol": "QQQ",
+        "deployments": [
+          {
+            "contractAddress": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "details": {
+          "cashDividend": {
+            "underlyingSymbol": "QQQ",
+            "rate": "0.75143"
+          }
+        }
+      }
+    ]
+  },
+  "assets": {
+    "assets": [
+      {
+        "id": "0x000000000000000000000000000000001c6f27a62789417d8ed359ed3c2d3da1",
+        "tokenSymbol": "SPY",
+        "tokenName": "SPDR S&P 500 ETF Trust \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.001717991187472003",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US78462F1030"
+      },
+      {
+        "id": "0x000000000000000000000000000000002470b933c52d47ccad017ed9ee80c9ed",
+        "tokenSymbol": "QQQ",
+        "tokenName": "Invesco QQQ \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000700791241405425",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US46090E1038"
+      },
+      {
+        "id": "0x00000000000000000000000000000000343e7beca03644bcba2e50b8236784f5",
+        "tokenSymbol": "META",
+        "tokenName": "Meta Platforms \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000541459879451635",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US30303M1027"
+      },
+      {
+        "id": "0x0000000000000000000000000000000068576a5b6aee4a6bbc9f0d91f47e3918",
+        "tokenSymbol": "CEG",
+        "tokenName": "Constellation Energy \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0xaE517A2903E68bd929Dfd15be875F8369D53e94a",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000000000000000000",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US21037T1097"
+      },
+      {
+        "id": "0x00000000000000000000000000000000915f477416294f5099a5e0e09f327ce5",
+        "tokenSymbol": "NVDA",
+        "tokenName": "NVIDIA \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000775159164630595",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US67066G1040"
+      },
+      {
+        "id": "0x00000000000000000000000000000000c2425be3658540dd8e2424cbf3c5c649",
+        "tokenSymbol": "AAPL",
+        "tokenName": "Apple \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000566080061092436",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US0378331005"
+      },
+      {
+        "id": "0x00000000000000000000000000000000cfece3244ea34bb29414dd9488b32d9f",
+        "tokenSymbol": "TSLA",
+        "tokenName": "Tesla \u2022 Robinhood Token",
+        "deployments": [
+          {
+            "contractAddress": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+            "chainId": 4663,
+            "networkName": "Robinhood Chain",
+            "transporterEnabled": false,
+            "replicatorEnabled": false
+          }
+        ],
+        "currentMultiplier": "1.000000000000000000",
+        "pendingMultiplier": "",
+        "status": "ASSET_STATUS_ACTIVE",
+        "tradingCapabilities": {
+          "market": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "extended": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          },
+          "overnight": {
+            "whole": "TRADING_STATUS_TRADABLE",
+            "fractional": "TRADING_STATUS_TRADABLE"
+          }
+        },
+        "tokenDecimals": 18,
+        "isin": "US88160R1014"
+      }
+    ]
+  }
+}
