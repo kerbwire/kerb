@@ -1,0 +1,104 @@
+/**
+ * The board: one row per ticker, one column group per issuer token, all in underlying-share terms.
+ * Built from the same quote engine as trading (buy and sell of ~$100), so the numbers are what the pools would
+ * actually pay or charge right now, not a mid-price estimate. Cached briefly to protect the RPC.
+ */
+import { enabledTickers } from '../config/registry';
+import { getQuote, type Quote, type RouteOption } from './engine';
+import { Decimal } from '../normalize/units';
+
+export const BOARD_PROBE_USD = '100';
+
+const SHORT_REASON: Record<string, string> = {
+  NORMALIZATION_UNVERIFIED: 'shares-per-token not published on-chain yet',
+  TOKEN_PAUSED: 'paused by the issuer',
+  NO_ROUTE: 'no verified pool',
+  PRICE_SANITY_FAILED: 'pool price far from the market',
+  IMPACT_TOO_HIGH: 'pool too thin at this size',
+  CONVERSION_READ_FAILED: 'conversion read failed',
+};
+const TTL_MS = 30_000;
+
+export interface BoardListing {
+  listingId: string;
+  symbol: string;
+  issuer: string;
+  sharesPerToken: string | null;
+  buyPerShare: string | null;      // USD per share to buy ~$100 worth
+  sellPerShare: string | null;     // USD per share received selling ~$100 worth
+  spreadBps: number | null;        // buy vs sell
+  buyVsRefBps: number | null;
+  sellVsRefBps: number | null;
+  flags: string[];
+  unavailable: string | null;      // refusal reason when the issuer token is not comparable
+}
+
+export interface BoardRow {
+  ticker: string;
+  name: string;
+  reference: Quote['reference'];
+  listings: BoardListing[];
+  /** Cheapest buy across issuers vs the most expensive, bps. Null with fewer than two comparable issuers. */
+  crossIssuerBuyGapBps: number | null;
+  error: string | null;
+}
+
+export interface Board { asOf: string; probeUsd: string; rows: BoardRow[]; note: string }
+
+let cache: { at: number; value: Board } | null = null;
+let inflight: Promise<Board> | null = null;
+
+export async function getBoard(): Promise<Board> {
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.value;
+  if (inflight) return inflight;
+  inflight = buildBoard().then((b) => { cache = { at: Date.now(), value: b }; return b; }).finally(() => { inflight = null; });
+  return inflight;
+}
+
+export function clearBoardCache() { cache = null; }
+
+async function buildBoard(): Promise<Board> {
+  const rows: BoardRow[] = [];
+  // Sequential per ticker keeps the public RPC within rate limits; each ticker's buy/sell run in parallel.
+  for (const t of enabledTickers()) {
+    try {
+      const buy = await getQuote({ ticker: t.ticker, side: 'buy', amount: BOARD_PROBE_USD });
+      const refMid = buy.reference ? new Decimal(buy.reference.mid) : buy.routes[0] ? new Decimal(buy.routes[0].execPricePerShare) : null;
+      const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(BOARD_PROBE_USD).div(refMid).toDecimalPlaces(8).toString() }).catch(() => null) : null;
+      rows.push(toRow(t.ticker, t.name, buy, sell, t.listings.map((l) => ({ symbol: l.symbol, issuer: l.issuer }))));
+    } catch (err) {
+      rows.push({ ticker: t.ticker, name: t.name, reference: null, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message });
+    }
+  }
+  return {
+    asOf: new Date().toISOString(),
+    probeUsd: BOARD_PROBE_USD,
+    rows,
+    note: 'Prices per underlying share for a ~$100 trade on Robinhood Chain pools, before any fee. Reference is the Robinhood quote for the underlying share. Information only.',
+  };
+}
+
+function toRow(ticker: string, name: string, buy: Quote, sell: Quote | null, listings: { symbol: string; issuer: string }[]): BoardRow {
+  const ref = buy.reference ? new Decimal(buy.reference.mid) : null;
+  const vsRef = (p: string | null) => (p && ref ? new Decimal(p).div(ref).minus(1).mul(10_000).toDecimalPlaces(1).toNumber() : null);
+  const out: BoardListing[] = listings.map(({ symbol, issuer }) => {
+    const b = buy.routes.find((r) => r.symbol === symbol) as RouteOption | undefined;
+    const s = sell?.routes.find((r) => r.symbol === symbol) as RouteOption | undefined;
+    const refusal = buy.refusals.find((r) => r.symbol === symbol);
+    const buyPx = b?.execPricePerShare ?? null;
+    const sellPx = s?.execPricePerShare ?? null;
+    return {
+      listingId: b?.listingId ?? s?.listingId ?? refusal?.listingId ?? '',
+      symbol, issuer,
+      sharesPerToken: b?.sharesPerToken ?? s?.sharesPerToken ?? null,
+      buyPerShare: buyPx, sellPerShare: sellPx,
+      spreadBps: buyPx && sellPx ? new Decimal(buyPx).div(sellPx).minus(1).mul(10_000).toDecimalPlaces(1).toNumber() : null,
+      buyVsRefBps: vsRef(buyPx), sellVsRefBps: vsRef(sellPx),
+      flags: [...new Set([...(b?.flags ?? []), ...(s?.flags ?? [])])],
+      unavailable: refusal && !b ? (SHORT_REASON[refusal.code] ?? refusal.detail) : null,
+    };
+  });
+  const buys = out.map((l) => l.buyPerShare).filter((x): x is string => !!x).map((x) => new Decimal(x));
+  const gap = buys.length >= 2 ? Decimal.max(...buys).div(Decimal.min(...buys)).minus(1).mul(10_000).toDecimalPlaces(1).toNumber() : null;
+  return { ticker, name, reference: buy.reference, listings: out, crossIssuerBuyGapBps: gap, error: null };
+}
