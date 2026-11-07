@@ -1,0 +1,184 @@
+import { describe, expect, test } from 'bun:test';
+import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getAddress, toHex, type Address, type Hex } from 'viem';
+import { ADDR, CMD, RHC_CHAIN_ID } from '../src/config/constants';
+import { getTicker } from '../src/config/registry';
+import { enumerateRoutes, type RoutePlan } from '../src/venues/routes';
+import { encodeSwap, type SwapIntent } from '../src/build/encode';
+import { validateTx, ValidationError, type ValidationIntent } from '../src/build/validate';
+import { universalRouterAbi } from '../src/chain/abis';
+
+const USER = getAddress('0x1000000000000000000000000000000000000001');
+const ATTACKER = getAddress('0x2000000000000000000000000000000000000002');
+const FEE_TO = getAddress('0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
+const NOW = 1_800_000_000;
+
+function plans(ticker: string, side: 'buy' | 'sell') {
+  const t = getTicker(ticker)!;
+  return t.listings.flatMap((l) => enumerateRoutes(t, l, side));
+}
+
+function intentFor(plan: RoutePlan, side: 'buy' | 'sell'): SwapIntent {
+  const totalIn = side === 'buy' ? 100_000_000n : 10n ** 17n;
+  const feeRaw = side === 'buy' ? 100_000n : 0n;
+  return {
+    side, user: USER, plan, totalIn, swapIn: totalIn - feeRaw, minOut: side === 'buy' ? 10n ** 15n : 50_000_000n,
+    feeBps: 10, feeRaw, feeRecipient: FEE_TO, deadline: BigInt(NOW + 600),
+    permit: {
+      permit: { details: { token: plan.tokenIn, amount: totalIn, expiration: NOW + 1800, nonce: 0 }, spender: ADDR.universalRouter, sigDeadline: BigInt(NOW + 1800) },
+      signature: `0x${'11'.repeat(65)}` as Hex,
+    },
+  };
+}
+
+function vIntent(i: SwapIntent): ValidationIntent {
+  return { chainId: RHC_CHAIN_ID, user: i.user, side: i.side, plan: i.plan, totalIn: i.totalIn, minOut: i.minOut, feeBps: i.feeBps, feeRaw: i.feeRaw, feeRecipient: i.feeRecipient, maxDeadlineSeconds: 1800, nowSeconds: NOW };
+}
+
+const tx = (data: Hex, over: Partial<{ chainId: number; to: Address; value: bigint }> = {}) => ({ chainId: RHC_CHAIN_ID, to: ADDR.universalRouter, value: 0n, data, ...over });
+
+function rebuild(data: Hex, mutate: (cmds: number[], inputs: Hex[]) => void, deadline?: bigint): Hex {
+  const d = decodeFunctionData({ abi: universalRouterAbi, data });
+  const [cmdHex, inputs, dl] = d.args as [Hex, Hex[], bigint];
+  const cmds = Array.from(Buffer.from(cmdHex.slice(2), 'hex'));
+  const ins = [...inputs];
+  mutate(cmds, ins);
+  return encodeFunctionData({ abi: universalRouterAbi, functionName: 'execute', args: [toHex(new Uint8Array(cmds)), ins, deadline ?? dl] });
+}
+
+const expectCode = (fn: () => unknown, code: string) => {
+  try { fn(); } catch (e) { expect(e).toBeInstanceOf(ValidationError); expect((e as ValidationError).code).toBe(code); return; }
+  throw new Error(`expected ${code}`);
+};
+
+describe('validator accepts every route shape Kerb builds', () => {
+  for (const ticker of ['AAPL', 'NVDA', 'TSLA', 'SPY', 'QQQ']) for (const side of ['buy', 'sell'] as const) {
+    test(`${ticker} ${side}`, () => {
+      for (const p of plans(ticker, side)) {
+        const i = intentFor(p, side);
+        const r = validateTx(tx(encodeSwap(i).data), vIntent(i));
+        expect(r.pulledFromUser).toBeLessThanOrEqual(i.totalIn);
+        expect(r.userMinOut).toBeGreaterThanOrEqual(i.minOut);
+      }
+    });
+  }
+});
+
+describe('validator refuses tampered transactions', () => {
+  const buyV3 = plans('AAPL', 'buy').find((p) => p.hops[0].kind === 'v3')!;
+  const buyOndo = plans('TSLA', 'buy').find((p) => p.listing.issuer === 'ondo')!;
+  const sellV4 = plans('SPY', 'sell').find((p) => p.hops[0].kind === 'v4' && p.listing.issuer === 'robinhood')!;
+
+  test('wrong chain, router or value', () => {
+    const i = intentFor(buyV3, 'buy'); const d = encodeSwap(i).data;
+    expectCode(() => validateTx(tx(d, { chainId: 1 }), vIntent(i)), 'WRONG_CHAIN');
+    expectCode(() => validateTx(tx(d, { to: ATTACKER }), vIntent(i)), 'WRONG_ROUTER');
+    expectCode(() => validateTx(tx(d, { value: 1n }), vIntent(i)), 'NONZERO_VALUE');
+  });
+
+  test('buy output redirected to another address (v3)', () => {
+    const i = intentFor(buyV3, 'buy');
+    const bad = encodeSwap({ ...i, user: ATTACKER }).data; // swap recipient = attacker
+    expectCode(() => validateTx(tx(bad), vIntent(i)), 'RECIPIENT_MISMATCH');
+  });
+
+  test('sell proceeds swept to another address', () => {
+    const i = intentFor(sellV4, 'sell');
+    const d = rebuild(encodeSwap(i).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.SWEEP);
+      ins[k] = encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], [ADDR.usdg, ATTACKER, i.minOut]);
+    });
+    expectCode(() => validateTx(tx(d), vIntent(i)), 'RECIPIENT_MISMATCH');
+  });
+
+  test('fee sent to a different recipient or larger than disclosed', () => {
+    const i = intentFor(buyOndo, 'buy');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, feeRecipient: ATTACKER }).data), vIntent(i)), 'FEE_RECIPIENT');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, feeRaw: i.feeRaw + 1n }).data), vIntent(i)), 'FEE_AMOUNT');
+    const s = intentFor(sellV4, 'sell');
+    expectCode(() => validateTx(tx(encodeSwap({ ...s, feeBps: 30 }).data), vIntent(s)), 'FEE_AMOUNT');
+  });
+
+  test('disclosed fee silently dropped', () => {
+    const s = intentFor(sellV4, 'sell');
+    expectCode(() => validateTx(tx(encodeSwap({ ...s, feeRecipient: null }).data), vIntent(s)), 'FEE_MISSING');
+  });
+
+  test('extra TRANSFER command smuggled in', () => {
+    const i = intentFor(buyV3, 'buy');
+    const d = rebuild(encodeSwap(i).data, (cmds, ins) => {
+      cmds.push(0x05);
+      ins.push(encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], [ADDR.usdg, ATTACKER, 1n]));
+    });
+    expectCode(() => validateTx(tx(d), vIntent(i)), 'COMMAND_NOT_ALLOWED');
+  });
+
+  test('allow-revert flag set on a command', () => {
+    const i = intentFor(buyV3, 'buy');
+    const d = rebuild(encodeSwap(i).data, (cmds) => { cmds[cmds.length - 1] |= 0x80; });
+    expectCode(() => validateTx(tx(d), vIntent(i)), 'ALLOW_REVERT');
+  });
+
+  test('pool not in the approved route', () => {
+    const i = intentFor(buyV3, 'buy');
+    const other = plans('AAPL', 'buy').find((p) => p.hops[0].kind === 'v3' && (p.hops[0] as any).fee !== (buyV3.hops[0] as any).fee)!;
+    const d = encodeSwap({ ...i, plan: other }).data;
+    expectCode(() => validateTx(tx(d), vIntent(i)), 'POOL_NOT_ALLOWED');
+  });
+
+  test('minimum received lowered below the approved minimum', () => {
+    const i = intentFor(buyOndo, 'buy');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, minOut: i.minOut - 1n }).data), vIntent(i)), 'MIN_OUT');
+    const s = intentFor(sellV4, 'sell');
+    expectCode(() => validateTx(tx(encodeSwap({ ...s, minOut: 0n }).data), vIntent(s)), 'MIN_OUT');
+  });
+
+  test('spending more than the approved cap', () => {
+    const i = intentFor(buyV3, 'buy');
+    const greedy = { ...i, swapIn: i.swapIn + 1n, permit: { ...i.permit!, permit: { ...i.permit!.permit, details: { ...i.permit!.permit.details, amount: i.totalIn } } } };
+    expectCode(() => validateTx(tx(encodeSwap(greedy).data), vIntent(i)), 'SPEND_CAP');
+    const bigPermit = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, details: { ...i.permit!.permit.details, amount: i.totalIn * 2n } } } };
+    expectCode(() => validateTx(tx(encodeSwap(bigPermit).data), vIntent(i)), 'PERMIT_CAP');
+  });
+
+  test('permit spender other than the router', () => {
+    const i = intentFor(buyV3, 'buy');
+    const bad = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, spender: ATTACKER } } };
+    expectCode(() => validateTx(tx(encodeSwap(bad).data), vIntent(i)), 'PERMIT_SPENDER');
+  });
+
+  test('deadline in the past or too far out', () => {
+    const i = intentFor(buyV3, 'buy');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, deadline: BigInt(NOW - 1) }).data), vIntent(i)), 'BAD_DEADLINE');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, deadline: BigInt(NOW + 86_400) }).data), vIntent(i)), 'BAD_DEADLINE');
+  });
+
+  test('mixed route: intermediate leg redirected or paid from the user is refused', () => {
+    const mixedBuy = plans('AAPL', 'buy').find((p) => p.listing.issuer === 'ondo' && p.hops[0].kind === 'v3')!;
+    const mixedSell = plans('AAPL', 'sell').find((p) => p.listing.issuer === 'ondo' && p.hops[1]?.kind === 'v3')!;
+    expect(mixedBuy && mixedSell).toBeTruthy();
+    const ib = intentFor(mixedBuy, 'buy');
+    // first leg output sent to an attacker instead of the router
+    const d1 = rebuild(encodeSwap(ib).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V3_SWAP_EXACT_IN);
+      const [, amt, min, path, payer, hops] = decodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }, { type: 'uint256[]' }], ins[k]);
+      ins[k] = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }, { type: 'uint256[]' }], [ATTACKER, amt, min, path, payer, hops]);
+    });
+    expectCode(() => validateTx(tx(d1), vIntent(ib)), 'RECIPIENT_MISMATCH');
+    // second leg made to pull more from the user instead of the router balance
+    const is = intentFor(mixedSell, 'sell');
+    const d2 = rebuild(encodeSwap(is).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V3_SWAP_EXACT_IN);
+      const [r, , min, path, , hops] = decodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }, { type: 'uint256[]' }], ins[k]);
+      ins[k] = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }, { type: 'uint256[]' }], [r, 10n ** 18n, min, path, true, hops]);
+    });
+    expectCode(() => validateTx(tx(d2), vIntent(is)), 'PAYER');
+    // a route that stops half-way (second leg dropped)
+    const d3 = rebuild(encodeSwap(ib).data, (cmds, ins) => { const k = cmds.indexOf(CMD.V4_SWAP); cmds.splice(k, 1); ins.splice(k, 1); });
+    expectCode(() => validateTx(tx(d3), vIntent(ib)), 'PATH');
+  });
+
+  test('garbage calldata', () => {
+    const i = intentFor(buyV3, 'buy');
+    expectCode(() => validateTx(tx(concat(['0xdeadbeef', '0x00'])), vIntent(i)), 'UNDECODABLE');
+  });
+});
