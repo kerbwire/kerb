@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kerb</title>
+  <meta name="description" content="Every tokenized stock, every issuer, compared in real shares. Live prices, depth, premium history, corporate actions and token facts for Robinhood and Ondo stock tokens." />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/">kerb<span class="dot">.</span></a>
+    <nav class="nav">
+      <a href="#/" data-nav="board">Board</a>
+      <a href="#/actions" data-nav="actions">Corporate actions</a>
+      <a href="#/developers" data-nav="developers">API &amp; MCP</a>
+    </nav>
+    <span class="session" id="session"></span>
+    <button id="connect" class="btn ghost" hidden>Connect wallet</button>
+  </header>
+  <main>
+    <section id="banner" class="banner" hidden></section>
+    <div id="view"></div>
+  </main>
+  <footer class="foot">
+    <p>Kerb compares tokens issued by third parties (Robinhood, Ondo) under their own terms. A token is not a share. Prices come from Robinhood Chain pools, Robinhood's public token API and issuer oracles; they can be stale or wrong. Information only, not investment advice. Not offered in sanctioned regions.</p>
+  </footer>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
