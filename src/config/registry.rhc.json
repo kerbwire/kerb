@@ -120,17 +120,6 @@
           "key": {
             "currency0": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
             "currency1": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
-            "fee": 100,
-            "tickSpacing": 1,
-            "hooks": "0x0000000000000000000000000000000000000000"
-          },
-          "id": "0x6444a8e0b267406a15db74ca00c4a24bdfa81ed3180f5b6d0851f8ed6f4f29c5"
-        },
-        {
-          "venue": "uniswap-v4",
-          "key": {
-            "currency0": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
-            "currency1": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
             "fee": 3000,
             "tickSpacing": 60,
             "hooks": "0x0000000000000000000000000000000000000000"
@@ -471,7 +460,7 @@
           "decimals": 18,
           "conversion": "ondo_svalue",
           "ondoOracleAssetBsc": "0x7313EA16493b2f55054Df0131A3A14B043ec8992",
-          "ondoOracleAsset": null,
+          "ondoOracleAsset": "0xCabD955322dfbf94C084929ac5E9Eca3fEB5556F",
           "compliance": "0x57DF1e146c08F88E2f1DF1b4df03f0DD45181327",
           "stablePair": {
             "key": {
@@ -591,11 +580,6 @@
           "address": "0xEb07d9587eFD1778dFb9c385Ec43EF6d5F9fE401"
         },
         {
-          "venue": "uniswap-v3",
-          "fee": 10000,
-          "address": "0xfbB32C09488e3fc33fe6fD84fe6aE442B4d13a31"
-        },
-        {
           "venue": "uniswap-v4",
           "key": {
             "currency0": "0x4a0E65A3EcceC6dBe60AE065F2e7bb85Fae35eEa",
@@ -670,17 +654,6 @@
           "venue": "uniswap-v3",
           "fee": 10000,
           "address": "0xE9713f453aDB9245B19559790c96F470a18F2fDF"
-        },
-        {
-          "venue": "uniswap-v4",
-          "key": {
-            "currency0": "0x1b0E319c6A659F002271B69dB8A7df2F911c153E",
-            "currency1": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
-            "fee": 10000,
-            "tickSpacing": 200,
-            "hooks": "0x0000000000000000000000000000000000000000"
-          },
-          "id": "0x3d436b4fdc532c61a0bf15d6cae80a66eb8f28ee9daec34dbec4b5bc9964063b"
         }
       ]
     },
