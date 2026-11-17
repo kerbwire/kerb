@@ -7,7 +7,7 @@
  *
  *   bun scripts/simulate-mainnet.ts                # all enabled tickers, buy $50 and sell of what that bought
  */
-import { encodeFunctionData, parseEther, type Address, type Hex } from 'viem';
+import { parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { rhcClient } from '../src/chain/clients';
 import { tokenOverride } from '../src/chain/overrides';

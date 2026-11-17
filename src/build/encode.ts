@@ -6,7 +6,7 @@
  *   buy  (USDG in):  PERMIT2_TRANSFER_FROM(USDG, feeRecipient, fee) then swap (total - fee); output goes straight to the user.
  *   sell (USDG out): swap output to the router, PAY_PORTION(USDG, feeRecipient, bps), SWEEP(USDG, user, minNet).
  */
-import { concat, encodeAbiParameters, encodeFunctionData, encodePacked, keccak256, toHex, type Address, type Hex } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, encodePacked, keccak256, toHex, type Address, type Hex } from 'viem';
 import { ADDR, ADDRESS_THIS, CMD, RHC_CHAIN_ID, V4_ACTION } from '../config/constants';
 import { universalRouterAbi } from '../chain/abis';
 import { v4PathKeys, type Hop, type RoutePlan } from '../venues/routes';
@@ -192,5 +192,3 @@ export function payloadHash(tx: { chainId: number; from: Address; to: Address; v
     [BigInt(tx.chainId), tx.from, tx.to, tx.value, tx.data],
   ));
 }
-
-export const _concat = concat;

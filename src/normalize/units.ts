@@ -72,11 +72,6 @@ export function perShareToPerToken(p: PricePerShare, m: SharesPerToken): PricePe
   return p.mul(m) as PricePerToken;
 }
 
-/** USD units of a 6-decimal stablecoin (USDG). */
-export function usdFromRaw(r: RawAmount, decimals = 6): Usd {
-  return toTokenAmount(r, decimals) as unknown as Usd;
-}
-
 /** Premium of an execution price vs a reference (bps, signed). Null when no reference — never a zero premium. */
 export function premiumBps(exec: PricePerShare, ref: PricePerShare | null): number | null {
   if (!ref || ref.lte(0)) return null;

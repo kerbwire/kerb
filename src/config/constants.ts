@@ -27,7 +27,6 @@ export const ADDR = {
 } as const satisfies Record<string, Address>;
 
 export const USDG_DECIMALS = 6;
-export const STOCK_TOKEN_DECIMALS = 18;
 
 /** Universal Router special recipients (ActionConstants). */
 export const MSG_SENDER = getAddress('0x0000000000000000000000000000000000000001');

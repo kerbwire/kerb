@@ -100,10 +100,3 @@ export function findListing(id: string): { ticker: TickerEntry; listing: Listing
   for (const t of enabledTickers()) for (const l of t.listings) if (listingId(l) === id) return { ticker: t, listing: l };
   return undefined;
 }
-
-/** Every token address Kerb will ever put in a swap path (payment token + verified listings). */
-export function allowedTokens(): Set<string> {
-  const s = new Set<string>();
-  for (const t of enabledTickers()) for (const l of t.listings) s.add(l.address.toLowerCase());
-  return s;
-}

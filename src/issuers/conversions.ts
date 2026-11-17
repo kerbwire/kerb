@@ -34,8 +34,6 @@ export async function readConversion(l: Listing, fresh = false): Promise<Convers
   return value;
 }
 
-export function clearConversionCache() { cache.clear(); }
-
 async function readRobinhood(token: Address, fresh: boolean): Promise<ConversionState> {
   const c = rhcClient();
   const [ui, next, eff, paused] = await Promise.all([

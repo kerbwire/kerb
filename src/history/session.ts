@@ -10,8 +10,6 @@
  */
 export type Session = 'regular' | 'off_hours' | 'weekend';
 
-export const SESSIONS: readonly Session[] = ['regular', 'off_hours', 'weekend'];
-
 const nyFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   weekday: 'short',

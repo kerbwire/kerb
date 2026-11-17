@@ -34,11 +34,6 @@ export const MCP_INSTRUCTIONS = [
   'Different issuers grant different legal rights; a token is not a share. Kerb currently runs as an information service only: it does not trade, and nothing it returns is an offer or investment advice.',
 ].join(' ');
 
-export const TOOL_NAMES = [
-  'kerb_list_assets', 'kerb_resolve_ticker', 'kerb_board', 'kerb_best_price', 'kerb_depth', 'kerb_premium_history', 'kerb_premium_stats',
-  'kerb_passport', 'kerb_corporate_actions',
-] as const;
-
 // ---------------------------------------------------------------- helpers
 
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);

@@ -5,7 +5,7 @@
  *   3. the swap transaction                after finalize; validated and simulated before it is returned
  * Kerb never holds keys; every step is signed in the user's wallet.
  */
-import { encodeFunctionData, getAddress, parseEther, recoverTypedDataAddress, type Address, type Hex } from 'viem';
+import { encodeFunctionData, getAddress, recoverTypedDataAddress, type Address, type Hex } from 'viem';
 import { randomUUID } from 'node:crypto';
 import { rhcClient } from '../chain/clients';
 import { erc20Abi, permit2Abi } from '../chain/abis';
@@ -240,5 +240,4 @@ async function simulate(user: Address, data: Hex): Promise<bigint | null> {
   }
 }
 
-export const _parseEther = parseEther;
 export { jsonPermit };

@@ -62,8 +62,6 @@ export async function getDepth(ticker: string): Promise<Depth> {
   return p;
 }
 
-export function clearDepthCache() { cache.clear(); }
-
 async function buildDepth(t: TickerEntry): Promise<Depth> {
   const ref = await getShareMark(t.ticker);
   const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= 15 * 60 ? new Decimal(ref.mid) : null;

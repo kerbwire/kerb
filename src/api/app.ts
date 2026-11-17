@@ -16,7 +16,7 @@ import { getQuote, QuoteError, QUOTE_TTL_MS } from '../quote/engine';
 import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/builder';
 import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused } from '../eligibility/gate';
 import { resolveCountry, testerMode, TesterError } from '../eligibility/testers';
-import { attestationTypedData, type AttestationMessage } from '../eligibility/attestation';
+import { attestationTypedData } from '../eligibility/attestation';
 import { excludedForBuild, RULES_VERSION, SANCTIONED, UNKNOWN_COUNTRIES } from '../eligibility/rules';
 import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
 import { reportSubmission, SubmitError } from '../tracker/tracker';

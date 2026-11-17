@@ -9,7 +9,6 @@ import { chainlinkAbi } from '../chain/abis';
 import { pricePerToken, type PricePerToken } from '../normalize/units';
 
 export const ETH_USD_FEED = getAddress('0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9');
-export const USDG_USD_FEED = getAddress('0x61B7e5650328764B076A108EFF5fa7282a1B9aD2');
 
 export interface FeedReading {
   feed: Address;
