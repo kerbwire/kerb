@@ -3,7 +3,8 @@
  * the MCP module is imported. Stubs delegate to the real implementation (when one exists) once this file finishes,
  * because mock.module is process-wide and other test files share the process.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { z } from 'zod';
 
 let active = true;
 const tryImport = async (p: string): Promise<Record<string, any>> => { try { return await import(p); } catch { return {}; } };
@@ -117,6 +118,19 @@ describe('mcp server', () => {
     expect(res.structuredContent.tickers.length).toBe(tickers.length);
   });
 
+  test('kerb_list_assets applies catalog filters and validates unsupported values', async () => {
+    const schema = z.object({ tickers: z.array(z.object({ ticker: z.string() })) });
+    const etfs = await call('kerb_list_assets', { class: 'etf', chain: 'rhc', routeMode: 'dex_route', tier: 'T1' });
+    expect(etfs.isError).toBeUndefined();
+    expect(schema.parse(etfs.structuredContent).tickers.map((t) => t.ticker)).toEqual(['SPY', 'QQQ']);
+    for (const filters of [{ class: 'gold' }, { class: 'credit' }, { chain: 'solana' }, { tier: 'T3' }]) {
+      const result = await call('kerb_list_assets', filters);
+      expect(schema.parse(result.structuredContent).tickers).toEqual([]);
+    }
+    expect((await call('kerb_list_assets', { chain: 'moon' })).isError).toBe(true);
+    expect((await call('kerb_list_assets', { unknown: 'value' })).isError).toBe(true);
+  });
+
   test('kerb_resolve_ticker: known and unknown', async () => {
     const res = await call('kerb_resolve_ticker', { ticker: 'tsla' });
     expect(JSON.parse(res.content[0].text).ticker).toBe('TSLA');
@@ -169,9 +183,44 @@ describe('mcp server', () => {
     expect(r.status).toBe(405);
   });
 
+  test('request size limit counts UTF-8 bytes', async () => {
+    const r = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', padding: 'é'.repeat(40_000) }),
+    });
+    expect(r.status).toBe(413);
+  });
+
   test('tool calls are rate limited per IP', async () => {
     let last = 200;
     for (let i = 0; i < 61; i++) last = (await rpc('tools/call', { name: 'kerb_list_assets', arguments: {} })).status;
     expect(last).toBe(429);
+  });
+
+  test('bounds IP buckets, retains existing budgets, and reclaims stale entries', async () => {
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').mockReturnValue(now);
+    const tool = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'kerb_list_assets', arguments: {} } };
+    const request = (ip: string, body: unknown) => app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-connecting-ip': ip, 'mcp-protocol-version': '2025-06-18' },
+      body: JSON.stringify(body),
+    });
+    try {
+      const oversizedBatch = Array.from({ length: 61 }, () => tool);
+      for (let i = 0; i < 4096; i++) {
+        expect((await request(`2001:db8::${i}`, oversizedBatch)).status).toBe(429);
+      }
+      expect((await request('new-ip', tool)).status).toBe(429);
+      expect((await app.request('/', { method: 'GET', headers: { 'cf-connecting-ip': 'other-ip' } })).status).toBe(405);
+      expect((await request('other-ip', tool)).status).toBe(429);
+      expect((await request('2001:db8::0', tool)).status).toBe(200);
+      expect((await request('2001:db8::0', Array.from({ length: 60 }, () => tool))).status).toBe(429);
+      clock.mockReturnValue(now + 60_000);
+      expect((await request('new-ip', tool)).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
