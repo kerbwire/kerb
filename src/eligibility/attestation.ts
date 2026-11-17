@@ -60,7 +60,7 @@ export async function verifyAttestation(msg: AttestationMessage, signature: Hex,
   if (!msg.notUSPerson || !msg.notInExcludedJurisdiction) throw new AttestationError('ATTESTATION_DECLINED', 'declaration not affirmed');
   if (msg.rulesVersion !== RULES_VERSION) throw new AttestationError('ATTESTATION_STALE_RULES', 'region rules changed; please sign again');
   if (BigInt(msg.expiresAt) <= now) throw new AttestationError('ATTESTATION_EXPIRED', 'declaration expired; please sign again');
-  if (BigInt(msg.expiresAt) - BigInt(msg.issuedAt) > BigInt(ATTESTATION_TTL_S) || BigInt(msg.issuedAt) > now + 300n) throw new AttestationError('ATTESTATION_INVALID', 'bad validity window');
+  if (msg.expiresAt <= msg.issuedAt || msg.expiresAt - msg.issuedAt > BigInt(ATTESTATION_TTL_S) || msg.issuedAt > now + 300n) throw new AttestationError('ATTESTATION_INVALID', 'bad validity window');
   const typed = {
     domain: ATTESTATION_DOMAIN, types: ATTESTATION_TYPES, primaryType: 'KerbAttestation' as const,
     message: { ...msg, issuedAt: BigInt(msg.issuedAt), expiresAt: BigInt(msg.expiresAt) },
