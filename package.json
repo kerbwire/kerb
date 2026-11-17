@@ -9,9 +9,10 @@
     "worker": "bun src/worker.ts",
     "verify:chain": "bun scripts/verify-chain.ts",
     "db:migrate": "bun scripts/migrate.ts",
-    "web:build": "bun build web/src/main.ts --outdir web/dist --target browser --minify && cp web/index.html web/styles.css web/dist/",
+    "web:build": "pnpm --dir frontend build",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "frontend:dev": "pnpm --dir frontend dev"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1161.0",
