@@ -6,6 +6,7 @@
 import { enabledTickers, listingId, type Listing } from '../config/registry';
 import { getQuote, type Quote, type RouteOption } from './engine';
 import { Decimal } from '../normalize/units';
+import { getShareMark } from '../marks/robinhood';
 
 export const BOARD_PROBE_USD = '100';
 
@@ -69,7 +70,9 @@ async function buildBoard(): Promise<Board> {
         const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(BOARD_PROBE_USD).div(refMid).toDecimalPlaces(8).toString() }).catch(() => null) : null;
         return toRow(t.ticker, t.name, buy, sell, t.listings);
       } catch (err) {
-        return { ticker: t.ticker, name: t.name, reference: null, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message };
+        const ref = await getShareMark(t.ticker);
+        const reference = ref ? { source: ref.source, basis: ref.basis, bid: ref.bid.toString(), ask: ref.ask.toString(), mid: ref.mid.toString(), generatedAt: ref.generatedAt, staleSeconds: ref.staleSeconds } : null;
+        return { ticker: t.ticker, name: t.name, reference, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message };
       }
     }));
     rows.push(...batch);
