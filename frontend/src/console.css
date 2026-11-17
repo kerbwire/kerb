@@ -10,3 +10,8 @@
 @media(min-width:701px) and (max-width:1000px){.dashboard-intro p{max-width:285px}}
 @media(max-width:1000px){.dashboard-mascot{width:260px;height:260px;top:-10px;right:-25px}}
 @media(max-width:700px){.dashboard-intro{min-height:280px;align-items:flex-start;padding-top:20px}.dashboard-intro h1{font-size:38px}.dashboard-intro p{max-width:190px}.dashboard-mascot{width:175px;height:175px;right:-18px;top:auto;bottom:-4px;opacity:.85}}
+.loading-cue{display:inline-flex;align-items:center;gap:6px}
+.loading-cue svg{flex:none}
+@media (prefers-reduced-motion:no-preference){.loading-cue svg{animation:loading-spin 1.2s linear infinite}}
+@keyframes loading-spin{to{transform:rotate(360deg)}}
+@media(max-width:700px){.asset-price{min-width:0}.asset-price small.price-loading{display:block;white-space:normal}.asset-price small.price-loading .loading-cue{max-width:100%;white-space:normal}}

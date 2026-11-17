@@ -104,3 +104,9 @@
  .dashboard-content .market-mark small{line-height:1.4}
 }
 @media(max-width:500px){.receipt-list>div{align-items:stretch;flex-direction:column}.receipt-list>div>button+button{align-self:flex-start}.sample-notice{flex-wrap:wrap}.sample-notice>span{min-width:0;overflow-wrap:anywhere}}
+
+.wallet-icon{width:20px;height:20px;object-fit:contain;flex:none;border-radius:4px}
+.wallet-list{display:grid;gap:8px}
+.wallet-list .pill{justify-content:flex-start;max-width:100%;text-align:left;overflow-wrap:anywhere}
+.wallet-selection{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;font-size:12px}
+.wallet-discovery,.wallet-dialog-message{font-size:12px;line-height:1.6;color:#b5c2aa;overflow-wrap:anywhere}
