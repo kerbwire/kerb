@@ -136,6 +136,32 @@ describe('getCorporateActions', () => {
     expect(r.events[0]).toEqual(p);
   });
 
+  test('invalid pending multipliers and impossible process dates do not become facts', async () => {
+    const assets = assetsWithPending();
+    assets.assets.find((a) => a.tokenSymbol === 'TSLA')!.pendingMultiplier = '0';
+    const actions = structuredClone(fixture.corporateActions);
+    actions.corpActions.find((a) => a.tokenSymbol === 'AAPL')!.processDate = { year: 2026, month: 2, day: 30 };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return Response.json(url === CA_URL ? actions : assets);
+    }) as typeof fetch;
+    const result = await getCorporateActions();
+    expect(result.events.some((e) => e.source === 'robinhood_asset_pending' && e.ticker === 'TSLA')).toBe(false);
+    expect(result.events.find((e) => e.source === 'robinhood_api' && e.ticker === 'AAPL')?.date).toBeNull();
+  });
+
+  test('does not attribute another chain’s deployment by symbol or address', async () => {
+    const actions = structuredClone(fixture.corporateActions);
+    const aapl = actions.corpActions.find((a) => a.tokenSymbol === 'AAPL')!;
+    aapl.deployments[0].chainId = 1;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return Response.json(url === CA_URL ? actions : assetsWithPending());
+    }) as typeof fetch;
+    const result = await getCorporateActions({ ticker: 'AAPL' });
+    expect(result.events.some((e) => e.source === 'robinhood_api')).toBe(false);
+  });
+
   test('observed shares-per-token changes for both issuers', async () => {
     const r = await getCorporateActions();
     const observed = r.events.filter((e) => e.source === 'kerb_observed');
