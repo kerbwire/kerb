@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { Asset, Quote } from '../../src/client';
+import type { Asset, Board, Quote } from '../../src/client';
 import { ComparisonAnalysis } from '../src/dashboard/ComparisonAnalysis';
 import { ApiError, type Depth, type Eligibility, type PremiumHistory } from '../../src/client';
 import { MarketContext } from '../src/dashboard/MarketContext';
 import { compactDecimal, eligibilityMessage, quoteFailure, relativeAge } from '../src/dashboard/presentation';
+import { Overview, Watchlist } from '../src/dashboard/Overview';
 
 describe('route comparison', () => {
   test('explains an empty quote and retains individual refusals', () => {
     const asset: Asset = { ticker: 'AAPL', name: 'Apple', isin: '', listings: [] };
     const quote: Quote = { quoteId: 'q', ticker: 'AAPL', name: 'Apple', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [], refusals: [{ listingId: 'l', symbol: 'AAP', issuer: 'robinhood', code: 'NO_ROUTE', detail: 'No pool available' }], reference: null, chainlink: [], disclosures: [] };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} selectedId="" onSelect={() => {}} loading={false} error=""/>);
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="" onSelect={() => {}} loading={false} error=""/>);
     expect(html).toContain('No routes available');
     expect(html).toContain('NO_ROUTE');
     expect(html).toContain('No pool available');
@@ -30,19 +31,56 @@ describe('route comparison', () => {
       conversion: { source: 'chain', readAt: 'now', normalizationVersion: 'v1', pending: null },
     };
     const quote: Quote = { quoteId: 'q', ticker: 'TSLA', name: 'Tesla', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [route], refusals: [], reference: null, chainlink: [], disclosures: [] };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} selectedId="r" onSelect={() => {}} loading={false} error=""/>);
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="r" onSelect={() => {}} loading={false} error=""/>);
     const button = html.match(/<button[^>]*class="selected"[^>]*>/)?.[0];
     expect(button).toBeDefined();
     expect(button).not.toContain('aria-label');
     expect(html).toContain('robinhood · TSLA');
     expect(html).toContain('Uniswap v3 0.05%');
     expect(html).toContain('2 shares');
+    const loading = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={true} error="" priceLoading={true}/>);
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toContain('Refreshing quote');
+    expect(loading).toContain('quote-bars');
+    expect(loading).toContain('2 shares');
+    expect(loading).toContain('Loading prices');
+    expect(loading).not.toContain('Reference mark unavailable');
+    const failed = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={false} error="offline"/>);
+    expect(failed).toContain('Refresh failed');
+    expect(failed).toContain('quote-bars');
+    expect(failed).toContain('2 shares');
+    const changedContext = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={null} selectedId="" onSelect={() => {}} loading={true} error=""/>);
+    expect(changedContext).toContain('Loading live routes');
+    expect(changedContext).not.toContain('2 shares');
+    expect(changedContext).not.toContain('quote-bars');
+  });
+
+  test('distinguishes pending board prices from unavailable references', () => {
+    const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
+    const props = { assets: [asset], board: null, boardError: '', boardLoading: true, watch: ['TSLA'], toggleWatch: () => {} };
+    const overview = renderToStaticMarkup(<Overview {...props} tracked={[]}/>);
+    const watchlist = renderToStaticMarkup(<Watchlist {...props}/>);
+    expect(overview).toContain('Loading prices');
+    expect(watchlist).toContain('Loading prices');
+    expect(overview).not.toContain('Reference unavailable');
+    expect(watchlist).not.toContain('Reference mark unavailable');
+    const settled = renderToStaticMarkup(<Watchlist {...props} boardLoading={false}/>);
+    expect(settled).toContain('Reference mark unavailable');
+    const board: Board = { asOf: '2026-01-02T00:00:00Z', probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'feed', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
+    const sourced = renderToStaticMarkup(<Watchlist {...props} board={board}/>);
+    expect(sourced).toContain('$101');
+    expect(sourced).toContain('feed');
+    expect(sourced).not.toContain('Loading prices');
   });
 
   test('keeps a quote failure out of the chart', () => {
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} selectedId="" onSelect={() => {}} loading={false} error="AMOUNT_TOO_LARGE"/>);
+    const reference: NonNullable<Quote['reference']> = { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 };
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={reference} selectedId="" onSelect={() => {}} loading={false} error="AMOUNT_TOO_LARGE"/>);
     expect(html).toContain('No quote for this amount');
+    expect(html).toContain('Reference · robinhood_rhj');
+    expect(html).toContain('$101');
+    expect(html).not.toContain('quote-bars');
     expect(html).not.toContain('AMOUNT_TOO_LARGE');
   });
 
