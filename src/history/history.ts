@@ -144,8 +144,8 @@ export async function recordBoardSnapshot(board: Board): Promise<number> {
       values.push(`($${p + 1}::timestamptz,$${p + 2},$${p + 3},$${p + 4},$${p + 5}::numeric,$${p + 6}::int,$${p + 7}::numeric,$${p + 8}::numeric,$${p + 9}::numeric,$${p + 10}::numeric,$${p + 11}::numeric,$${p + 12},$${p + 13}::text[])`);
       params.push(
         tsIso, ticker, l.symbol, l.issuer,
-        row.reference?.mid ?? null,
-        row.reference ? Math.round(row.reference.staleSeconds) : null,
+        row.reference && Number.isFinite(row.reference.staleSeconds) && row.reference.staleSeconds >= 0 && row.reference.staleSeconds <= 15 * 60 ? row.reference.mid : null,
+        row.reference && Number.isFinite(row.reference.staleSeconds) && row.reference.staleSeconds >= 0 ? Math.round(row.reference.staleSeconds) : null,
         l.buyPerShare ?? null, l.sellPerShare ?? null,
         l.buyVsRefBps ?? null, l.sellVsRefBps ?? null,
         l.sharesPerToken ?? null,
@@ -252,7 +252,7 @@ export async function getPremiumStats(ticker: string, days = 30): Promise<Premiu
   const range = await d.query<{ from: unknown; to: unknown }>(
     `SELECT now() - make_interval(secs => $1::float8 * 86400) AS "from", now() AS "to"`, [days]);
   const fromTs = range[0].from;
-  const params = [t, iso(fromTs)];
+  const params = [t, iso(fromTs), iso(range[0].to)];
 
   const agg = await d.query(
     `SELECT symbol, max(issuer) AS issuer, session, GROUPING(session) AS all_sessions,
@@ -262,7 +262,7 @@ export async function getPremiumStats(ticker: string, days = 30): Promise<Premiu
             avg(CASE WHEN buy_per_share IS NOT NULL AND sell_per_share > 0
                      THEN (buy_per_share / sell_per_share - 1) * 10000 END)::float8 AS spread_avg
      FROM premium_obs
-     WHERE ticker = $1 AND ts >= $2::timestamptz
+     WHERE ticker = $1 AND ts >= $2::timestamptz AND ts <= $3::timestamptz
      GROUP BY GROUPING SETS ((symbol, session), (symbol))
      ORDER BY symbol, session`,
     params,
@@ -270,11 +270,11 @@ export async function getPremiumStats(ticker: string, days = 30): Promise<Premiu
 
   const extremes = await d.query(
     `SELECT DISTINCT ON (symbol, session) symbol, session, ts,
-            CASE WHEN abs(coalesce(sell_vs_ref_bps, 0)) > abs(coalesce(buy_vs_ref_bps, 0)) THEN 'sell' ELSE 'buy' END AS side,
-            (CASE WHEN abs(coalesce(sell_vs_ref_bps, 0)) > abs(coalesce(buy_vs_ref_bps, 0))
+            CASE WHEN buy_vs_ref_bps IS NULL OR abs(sell_vs_ref_bps) > abs(buy_vs_ref_bps) THEN 'sell' ELSE 'buy' END AS side,
+            (CASE WHEN buy_vs_ref_bps IS NULL OR abs(sell_vs_ref_bps) > abs(buy_vs_ref_bps)
                   THEN sell_vs_ref_bps ELSE buy_vs_ref_bps END)::float8 AS dev
      FROM premium_obs
-     WHERE ticker = $1 AND ts >= $2::timestamptz AND (buy_vs_ref_bps IS NOT NULL OR sell_vs_ref_bps IS NOT NULL)
+     WHERE ticker = $1 AND ts >= $2::timestamptz AND ts <= $3::timestamptz AND (buy_vs_ref_bps IS NOT NULL OR sell_vs_ref_bps IS NOT NULL)
      ORDER BY symbol, session, greatest(abs(coalesce(buy_vs_ref_bps, 0)), abs(coalesce(sell_vs_ref_bps, 0))) DESC, ts DESC`,
     params,
   );
