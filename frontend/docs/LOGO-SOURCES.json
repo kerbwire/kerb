@@ -1,0 +1,109 @@
+{
+  "reviewDate": "2026-11-08",
+  "assets": [
+    {
+      "filename": "apple-mark.svg",
+      "identity": "AAPL underlying",
+      "source": "https://www.apple.com/",
+      "method": "Exact inline path; navigation whitespace cropped using viewport only",
+      "bytes": 744,
+      "sha256": "1a92c8d127281093cf9b656e8f8c8da76bc97e5ce8c626b85ad28bd30b8d1eb1"
+    },
+    {
+      "filename": "nvidia-mark.svg",
+      "identity": "NVDA underlying",
+      "source": "https://nvidianews.nvidia.com/multimedia/corporate/nvidia-logos",
+      "method": "Exact green eye path extracted from header",
+      "bytes": 783,
+      "sha256": "5a182d7fc5fd89a8c85ff82e95cd71ed32da26112731cc80b0f56bcff8a38bfd"
+    },
+    {
+      "filename": "tesla-apple-touch-icon.png",
+      "identity": "TSLA underlying",
+      "source": "https://www.tesla.com/themes/custom/tesla_frontend/assets/favicons/apple-touch-icon.png",
+      "method": "Official static transparent T asset",
+      "bytes": 3451,
+      "sha256": "49767aa1b022c8eada97f8db8307405582b05a9f3f0792245daf773f39bd70a3"
+    },
+    {
+      "filename": "spdr-mark.svg",
+      "identity": "SPY fund issuer",
+      "source": "https://www.ssga.com/library-content/images/site/state-street-investment-management-logo.svg",
+      "method": "Exact three symbol subpaths from the official combined path",
+      "bytes": 591,
+      "sha256": "82bdede7b8fd531c27bb1f1a2c5b5d594b39b70c9077bc5142bb70b08208f280"
+    },
+    {
+      "filename": "paxg.svg",
+      "identity": "PAXG token",
+      "source": "https://framerusercontent.com/images/tDnEbOiSG9e3gOPyJTfNKARM7kg.svg",
+      "method": "Official favicon linked by paxg.com, itself linked by paxos.com/assets/paxg",
+      "bytes": 14667,
+      "sha256": "388a31c3ca66ec8434602a9e983b341f83465bb1a5ab82049c02ea7c0b56d495"
+    },
+    {
+      "filename": "xaut.svg",
+      "identity": "XAUT token",
+      "source": "https://gold.tether.to/favicon.svg",
+      "method": "Official favicon",
+      "bytes": 1434,
+      "sha256": "d77122a3d04fee641ec5ce131d9ac390bdb0ee1247d002e75df7081aadd6c2d0"
+    },
+    {
+      "filename": "syrupusdc.svg",
+      "identity": "syrupUSDC vault token",
+      "source": "https://maple.finance/",
+      "method": "Exact inline SVG from navbar-syrup-usdc; separate from governance token",
+      "bytes": 1838,
+      "sha256": "7f1f1b9b31536fcf55de5c4e2013f76bc1450127ee3a03e3750672596aff933a"
+    },
+    {
+      "filename": "maple.svg",
+      "identity": "Maple issuer",
+      "source": "https://maple.finance/favicon.svg",
+      "method": "Official favicon",
+      "bytes": 690,
+      "sha256": "1d3435a080f5c5dcb921f2481c1fdb070db3c2767ad0c9fc91c863988cb19a74"
+    },
+    {
+      "filename": "robinhood.png",
+      "identity": "Robinhood issuer",
+      "source": "https://robinhood.com/us/en/rh_favicon_152.png?v=2024",
+      "method": "Official favicon",
+      "bytes": 2555,
+      "sha256": "274ddce8e6fcec2a48dc88b290b91f79e178cb34b1b3d0360b33db882399fd69"
+    },
+    {
+      "filename": "ondo.svg",
+      "identity": "Ondo issuer",
+      "source": "https://ondo.finance/icon.svg?8db0fc230e9baadd",
+      "method": "Official homepage icon",
+      "bytes": 1513,
+      "sha256": "aee4dfdd0bd7a132576c9210c43c2d94270543815ab2240ee68cf68a39630a56"
+    },
+    {
+      "filename": "xstocks.svg",
+      "identity": "xStocks issuer family",
+      "source": "https://xstocks.com/images/brand-kit/xstocks-mark-color.svg",
+      "method": "Official brand kit color mark",
+      "bytes": 898,
+      "sha256": "f297830ba63025dc493325dee3c5b2a556d142b03676abe0db2192df90817b58"
+    },
+    {
+      "filename": "xstocks-white.svg",
+      "identity": "xStocks issuer family (dark UI variant)",
+      "source": "https://xstocks.com/images/brand-kit/xstocks-mark-white.svg",
+      "method": "Official brand kit white variant",
+      "bytes": 661,
+      "sha256": "50e0ebd5b3ca70d259ad9d628cddf25d559c48f3f06aae7405c422d2b607786b"
+    },
+    {
+      "filename": "dinari.png",
+      "identity": "Dinari issuer",
+      "source": "https://cdn.prod.website-files.com/656fd13bce08f2dc3bc50573/658f2bb531d16c0a01a69f99_dinari-icon-256.png",
+      "method": "Official homepage apple-touch icon",
+      "bytes": 2993,
+      "sha256": "fd9d4b86da3dedcd923a2dcc13afd4f185e3f9de3113fa071283e2143cca620e"
+    }
+  ]
+}
