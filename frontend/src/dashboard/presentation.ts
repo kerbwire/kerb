@@ -3,6 +3,22 @@ import { decimal, errorMessage } from '../live';
 
 export type QuoteFailure = { field: boolean; retry: boolean; message: string };
 
+const quoteFlagMessages: Record<string, string> = {
+  CORPORATE_ACTION_PENDING: 'A corporate action affecting conversion is pending.',
+  REFERENCE_STALE: 'The reference price is stale.',
+  REFERENCE_UNAVAILABLE: 'The reference price is unavailable.',
+  PREMIUM_HIGH: 'The quoted price has a high premium to the reference price.',
+  DISCOUNT_HIGH: 'The quoted price has a high discount to the reference price.',
+  IMPACT_HIGH: 'The estimated price impact is high.',
+  TRADING_HALT: 'Trading in the underlying is halted.',
+  ISSUER_SESSION_CLOSED: 'The issuer trading session is closed.',
+  ONDO_COMPLIANCE_CHECKED_ON_TRANSFER: 'Ondo transfer restrictions are checked on-chain. The exact swap simulation for the connected wallet must pass before sending.',
+};
+
+export function quoteFlagMessage(flag: string) {
+  return Object.hasOwn(quoteFlagMessages, flag) ? quoteFlagMessages[flag] : flag;
+}
+
 export function quoteFailure(error: unknown, side: 'buy' | 'sell') {
   if (error instanceof ApiError && error.code === 'AMOUNT_TOO_LARGE') {
     const limit = /max\s+(\d+(?:\.\d+)?)\s+USD/i.exec(error.message)?.[1];
