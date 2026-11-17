@@ -29,6 +29,22 @@ describe('settlement reconciliation from receipt logs', () => {
     expect(r.ok).toBe(false);
     expect(r.issues[0]).toContain('signed minimum');
   });
+  test('output sent back out of the wallet does not satisfy the minimum', () => {
+    const r = reconcile(buyBuild, [
+      log(ADDR.usdg, USER, FEE, 100_000n), log(ADDR.usdg, USER, POOL, 99_900_000n),
+      log(STOCK, POOL, USER, 260_000_000_000_000_000n), log(STOCK, USER, POOL, 20_000_000_000_000_000n),
+    ]);
+    expect(r.amountOut).toBe('240000000000000000');
+    expect(r.ok).toBe(false);
+  });
+  test('unrelated fee-recipient transfers cannot disguise a missing trade fee', () => {
+    const r = reconcile(buyBuild, [
+      log(ADDR.usdg, USER, POOL, 100_000_000n), log(ADDR.usdg, POOL, FEE, 100_000n),
+      log(STOCK, POOL, USER, 260_000_000_000_000_000n),
+    ]);
+    expect(r.feeTransferred).toBe('0');
+    expect(r.ok).toBe(false);
+  });
   test('sell: fee must be exactly bps of gross', () => {
     const ok = reconcile(sellBuild, [log(STOCK, USER, POOL, 250_000_000_000_000_000n), log(ADDR.usdg, '0x204FAca1764B154221e35c0d20aBb3c525710498', FEE, 96_000n), log(ADDR.usdg, '0x204FAca1764B154221e35c0d20aBb3c525710498', USER, 95_904_000n)]);
     expect(ok.ok).toBe(true);
