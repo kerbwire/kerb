@@ -13,6 +13,7 @@ import { env } from '../config/env';
 import { activeLegalGates, getSetting, recordAttestation } from '../db/repo';
 import { excludedForBuild, normalizeCountry, RULES_VERSION, UNKNOWN_COUNTRIES } from './rules';
 import { verifyAttestation, AttestationError, type AttestationMessage } from './attestation';
+import { receiptSigner } from '../receipts/signer';
 import { resolveCountry, TesterError } from './testers';
 
 export class GateError extends Error {
@@ -31,6 +32,14 @@ export async function isPaused(): Promise<boolean> {
   return (await getSetting<{ paused: boolean }>('execution'))?.paused === true;
 }
 
+export async function configuredReceiptSigner(): Promise<Address> {
+  try {
+    return await receiptSigner().address();
+  } catch {
+    throw new GateError('RECEIPT_SIGNER_UNAVAILABLE', 'Receipt signing is unavailable; trading cannot proceed.', 503);
+  }
+}
+
 export function countryFromHeaders(h: Headers): string | null {
   const e = env();
   const raw = h.get(e.GEO_HEADER);
@@ -40,7 +49,7 @@ export function countryFromHeaders(h: Headers): string | null {
 
 export async function checkExecutionGate(input: GateInput): Promise<GateResult> {
   const e = env();
-  if (!e.ROUTING_ENABLED) throw new GateError('ROUTING_DISABLED', 'Trading is not enabled yet. Comparison is available; execution opens after legal sign-off.');
+  if (e.DATA_ONLY || !e.ROUTING_ENABLED) throw new GateError('ROUTING_DISABLED', 'Trading is not enabled yet. Comparison is available; execution opens after legal sign-off.');
   if (await isPaused()) throw new GateError('EXECUTION_PAUSED', 'Execution is paused by the operator. Try again later.', 503);
 
   let resolved: string | null;
@@ -66,6 +75,7 @@ export async function checkExecutionGate(input: GateInput): Promise<GateResult> 
     if (err instanceof AttestationError) throw new GateError(err.code, err.message, 401);
     throw err;
   }
+  await configuredReceiptSigner();
   await recordAttestation({ hash, wallet: input.wallet, country, nonce: msg.nonce, expiresAt: new Date(Number(msg.expiresAt) * 1000).toISOString() });
 
   const snapshot = keccak256(toHex(JSON.stringify({ RULES_VERSION, country, attestation: hash, gates: gates.map((g) => g.id).sort() })));
