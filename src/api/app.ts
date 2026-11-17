@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { serveStatic } from 'hono/bun';
-import { getAddress, isAddress, isHash, type Address, type Hex } from 'viem';
+import { getAddress, HttpRequestError, InternalRpcError, isAddress, isHash, LimitExceededRpcError, ResourceUnavailableRpcError, TimeoutError, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { env, effectiveFeeBps } from '../config/env';
 import { getBoard } from '../quote/board';
@@ -11,29 +11,34 @@ import { getPassport, getTickerPassports, PassportError } from '../passport/pass
 import { getCorporateActions, CorpActionsError } from '../corpactions/corpactions';
 import { getShareMark } from '../marks/robinhood';
 import { ADDR, RHC_CHAIN_ID } from '../config/constants';
-import { enabledTickers, getRegistry, listingId } from '../config/registry';
+import { CatalogFilterError, catalogFilters, filteredTickers, getRegistry, listingId } from '../config/registry';
 import { getQuote, QuoteError, QUOTE_TTL_MS } from '../quote/engine';
 import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/builder';
-import { checkExecutionGate, countryFromHeaders, GateError, isPaused } from '../eligibility/gate';
+import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused } from '../eligibility/gate';
 import { resolveCountry, testerMode, TesterError } from '../eligibility/testers';
 import { attestationTypedData, type AttestationMessage } from '../eligibility/attestation';
 import { excludedForBuild, RULES_VERSION, SANCTIONED, UNKNOWN_COUNTRIES } from '../eligibility/rules';
 import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
 import { reportSubmission, SubmitError } from '../tracker/tracker';
-import { receiptSigner } from '../receipts/signer';
 import { rejectKeyMaterial } from './keyguard';
 
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
 const send = (c: Context, data: unknown, status = 200) =>
   c.body(JSON.stringify(data, replacer), status as any, { 'content-type': 'application/json; charset=utf-8' });
+const providerUnavailable = (c: Context, err: Error) => {
+  console.error('[api] provider', err.name, err.message);
+  return send(c, { error: { code: 'PROVIDER_UNAVAILABLE', message: 'A blockchain data provider is unavailable. Please try again shortly.' } }, 503);
+};
 
 const addr = z.string().refine(isAddress).transform((a) => getAddress(a) as Address);
 const hex = z.string().regex(/^0x[0-9a-fA-F]*$/).transform((h) => h as Hex);
+const uint256 = z.union([z.string().max(78).regex(/^\d+$/), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)])
+  .transform((v) => BigInt(v)).refine((v) => v < (1n << 256n), 'must fit uint256');
 const attestationSchema = z.object({
   message: z.object({
     wallet: addr, country: z.string().max(4), notUSPerson: z.boolean(), notInExcludedJurisdiction: z.boolean(),
-    rulesVersion: z.string().max(64), issuedAt: z.union([z.string(), z.number()]).transform((v) => BigInt(v)),
-    expiresAt: z.union([z.string(), z.number()]).transform((v) => BigInt(v)), nonce: z.string().max(64),
+    rulesVersion: z.string().max(64), issuedAt: uint256,
+    expiresAt: uint256, nonce: z.string().max(64),
   }),
   signature: hex,
 }).nullable().optional();
@@ -42,6 +47,10 @@ const attestationSchema = z.object({
 const buckets = new Map<string, { tokens: number; at: number }>();
 function rateLimit(ip: string, perMin: number): boolean {
   const now = Date.now();
+  if (!buckets.has(ip) && buckets.size >= 4096) {
+    for (const [key, bucket] of buckets) if (now - bucket.at >= 60_000) buckets.delete(key);
+    if (buckets.size >= 4096) return false;
+  }
   const b = buckets.get(ip) ?? { tokens: perMin, at: now };
   b.tokens = Math.min(perMin, b.tokens + ((now - b.at) / 60_000) * perMin);
   b.at = now;
@@ -50,10 +59,36 @@ function rateLimit(ip: string, perMin: number): boolean {
 }
 const clientIp = (c: Context) => c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
 
+function isProviderError(error: Error): boolean {
+  let current: unknown = error;
+  for (let depth = 0; current instanceof Error && depth < 16; depth++, current = current.cause) {
+    if (current instanceof HttpRequestError || current instanceof TimeoutError ||
+        current instanceof LimitExceededRpcError || current instanceof ResourceUnavailableRpcError) return true;
+    if (current instanceof InternalRpcError) {
+      const cause = current.cause;
+      let data: unknown = cause && typeof cause === 'object' && 'data' in cause ? cause.data : undefined;
+      if (data && typeof data === 'object' && 'data' in data) data = data.data;
+      if (!/execution reverted/i.test(current.details) && !(typeof data === 'string' && /^0x[0-9a-f]*$/i.test(data))) return true;
+    }
+    if (current.message === 'fetch failed' || ('code' in current && current.code === 'ECONNRESET')) return true;
+  }
+  return false;
+}
+
 export function createApp() {
   const app = new Hono();
 
   app.onError((err, c) => {
+    if (err instanceof Error && err.message === 'submitted build is immutable') {
+      return send(c, { error: { code: 'ALREADY_SUBMITTED', message: 'this build was already submitted' } }, 409);
+    }
+    if (err instanceof Error && err.message === 'build changed') {
+      return send(c, { error: { code: 'BUILD_CHANGED', message: 'this build changed; review the latest steps' } }, 409);
+    }
+    if (err instanceof Error && err.message === 'payload already assigned to another build') {
+      return send(c, { error: { code: 'PAYLOAD_ALREADY_ASSIGNED', message: 'This transaction is already associated with another build; use that build to track it.' } }, 409);
+    }
+    if (err instanceof BuildError && (err.code === 'SIMULATION_FAILED' || err.code === 'NO_ROUTE') && isProviderError(err)) return providerUnavailable(c, err);
     if (err instanceof QuoteError || err instanceof BuildError || err instanceof GateError || err instanceof SubmitError) {
       return send(c, { error: { code: err.code, message: err.message } }, (err as any).status ?? 400);
     }
@@ -61,14 +96,33 @@ export function createApp() {
       return send(c, { error: { code: err.code, message: err.message } }, /UNKNOWN/.test(err.code) ? 404 : 400);
     }
     if (err instanceof HistoryError) return send(c, { error: { code: err.code, message: err.message } }, err.code === 'UNKNOWN_TICKER' ? 404 : 400);
+    if (err instanceof CatalogFilterError) return send(c, { error: { code: err.code, message: err.message } }, 503);
     if (err instanceof z.ZodError) return send(c, { error: { code: 'BAD_REQUEST', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') } }, 400);
-    const name = (err as any)?.name ?? '';
-    if (/HttpRequestError|TimeoutError|RpcRequestError|LimitExceeded|InternalRpcError|ResourceUnavailable/.test(name) || /fetch failed|ECONNRESET|429/.test(String((err as any)?.message))) {
-      console.error('[api] provider', name, (err as any)?.shortMessage ?? (err as Error).message);
-      return send(c, { error: { code: 'PROVIDER_UNAVAILABLE', message: 'A blockchain data provider is not responding. Nothing was sent; try again shortly.' } }, 503);
-    }
+    if (isProviderError(err)) return providerUnavailable(c, err);
     console.error('[api]', err);
     return send(c, { error: { code: 'INTERNAL', message: 'internal error' } }, 500);
+  });
+
+  app.use('/v1/*', async (c, next) => {
+    if (c.req.method === 'POST' && c.req.raw.body) {
+      const reader = c.req.raw.body.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      let bytes = 0;
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.byteLength;
+        if (bytes > 64 * 1024) {
+          void reader.cancel().catch(() => {});
+          return send(c, { error: { code: 'REQUEST_TOO_LARGE', message: 'Request body exceeds 64 KiB.' } }, 413);
+        }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      text += decoder.decode();
+      c.req.raw = new Request(c.req.raw, { body: text });
+    }
+    await next();
   });
 
   // Sanctioned regions are refused on every endpoint, data included.
@@ -80,10 +134,11 @@ export function createApp() {
     await next();
   });
 
-  // Data-only mode: trading endpoints do not exist.
+  // Data-only mode retains read-only build history, but no trading actions.
   const TRADING_PATHS = [/^\/v1\/build/, /^\/v1\/attestation/];
   app.use('/v1/*', async (c, next) => {
-    if (env().DATA_ONLY && TRADING_PATHS.some((r) => r.test(c.req.path))) {
+    const buildStatus = c.req.method === 'GET' && /^\/v1\/build\/[^/]+$/.test(c.req.path);
+    if (env().DATA_ONLY && !buildStatus && TRADING_PATHS.some((r) => r.test(c.req.path))) {
       return send(c, { error: { code: 'DATA_ONLY', message: 'Kerb is running as an information service; trading is not available.' } }, 404);
     }
     await next();
@@ -101,7 +156,7 @@ export function createApp() {
   app.get('/v1/health', async (c) => send(c, {
     ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
     mode: env().DATA_ONLY ? 'data' : 'trade',
-    receiptSigner: env().DATA_ONLY ? null : await Promise.resolve().then(() => receiptSigner().address()).catch(() => null),
+    receiptSigner: env().DATA_ONLY ? null : await configuredReceiptSigner(),
   }));
 
   app.get('/v1/config', async (c) => {
@@ -112,23 +167,31 @@ export function createApp() {
       paymentToken: { symbol: 'USDG', address: ADDR.usdg, decimals: 6 },
       router: ADDR.universalRouter, permit2: ADDR.permit2,
       fee: { bps: effectiveFeeBps(), recipient: e.DATA_ONLY ? null : e.KERB_FEE_RECIPIENT ?? null, token: 'USDG' },
-      routingEnabled: e.ROUTING_ENABLED && !(await isPaused()),
+      routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED && !(await isPaused()),
       maxTradeUsd: e.MAX_TRADE_USD, defaultSlippageBps: e.DEFAULT_SLIPPAGE_BPS, quoteTtlMs: QUOTE_TTL_MS,
+      receiptSigner: e.DATA_ONLY ? null : await configuredReceiptSigner(),
       rulesVersion: RULES_VERSION, testerMode: testerMode(),
     });
   });
 
-  app.get('/v1/assets', (c) => send(c, {
-    tickers: enabledTickers().map((t) => ({
-      ticker: t.ticker, name: t.name, isin: t.isin,
-      listings: t.listings.map((l) => ({ listingId: listingId(l), issuer: l.issuer, symbol: l.symbol, address: l.address, decimals: l.decimals, conversion: l.conversion, verified: l.verified })),
-    })),
-  }));
+  app.get('/v1/assets', (c) => {
+    const query = c.req.queries();
+    if (Object.values(query).some((values) => values.length !== 1)) {
+      return send(c, { error: { code: 'BAD_REQUEST', message: 'Catalog filters must not be repeated' } }, 400);
+    }
+    const filters = catalogFilters.parse(Object.fromEntries(Object.entries(query).map(([key, values]) => [key, values[0] || undefined])));
+    return send(c, {
+      tickers: filteredTickers(filters).map((t) => ({
+        ticker: t.ticker, name: t.name, isin: t.isin,
+        listings: t.listings.map((l) => ({ listingId: listingId(l), issuer: l.issuer, symbol: l.symbol, address: l.address, decimals: l.decimals, conversion: l.conversion, verified: l.verified })),
+      })),
+    });
+  });
 
   app.get('/v1/quote', async (c) => {
     if (!rateLimit(clientIp(c), 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'too many quotes; slow down' } }, 429);
     const q = z.object({
-      ticker: z.string().min(1).max(10), side: z.enum(['buy', 'sell']), amount: z.string().regex(/^\d+(\.\d+)?$/),
+      ticker: z.string().min(1).max(10), side: z.enum(['buy', 'sell']), amount: z.string().max(32).regex(/^\d+(\.\d+)?$/),
       slippageBps: z.coerce.number().int().optional(),
     }).parse(c.req.query());
     const quote = await getQuote(q);
@@ -190,11 +253,12 @@ export function createApp() {
     const known = !!country && !UNKNOWN_COUNTRIES.has(country);
     const excluded = known && excludedForBuild().has(country!);
     const gates = await activeLegalGates();
-    const regionOpen = known && gates.some((g) => g.allowed_regions.includes(country!));
+    const regionOpen = known && gates.some((g) => g.allowed_regions.map((r) => r.toUpperCase()).includes(country!));
+    const paused = await isPaused();
     return send(c, {
       country, regionKnown: known, regionExcluded: excluded,
-      routingEnabled: e.ROUTING_ENABLED, paused: await isPaused(), legalSignOffCoversRegion: regionOpen,
-      canTrade: e.ROUTING_ENABLED && !(await isPaused()) && known && !excluded && regionOpen,
+      routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED, paused, legalSignOffCoversRegion: regionOpen,
+      canTrade: !e.DATA_ONLY && e.ROUTING_ENABLED && !paused && known && !excluded && regionOpen,
       testerMode: testerMode(), testerApproved,
       rulesVersion: RULES_VERSION,
     });
@@ -212,7 +276,7 @@ export function createApp() {
 
   app.post('/v1/build', async (c) => {
     const body = z.object({ quoteId: z.string(), routeId: z.string(), wallet: addr, attestation: attestationSchema }).parse(await c.req.json());
-    const gate = await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: body.wallet, attestation: body.attestation as any });
+    const gate = await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: body.wallet, attestation: body.attestation });
     const quote = await getQuoteById(body.quoteId);
     if (!quote) throw new BuildError('QUOTE_NOT_FOUND', 'unknown quote', 404);
     if (Date.parse(quote.expiresAt) < Date.now()) throw new BuildError('QUOTE_EXPIRED', 'quote expired; request a fresh one', 409);
@@ -227,19 +291,23 @@ export function createApp() {
     }
     await saveBuild(build);
     await audit(`wallet:${body.wallet}`, 'build', { buildId: build.buildId, quoteId: quote.quoteId, country: gate.country });
-    return send(c, { buildId: build.buildId, status: build.status, steps: all, expiresAt: build.expiresAt });
+    return send(c, { buildId: build.buildId, status: build.status, steps: all, expiresAt: build.expiresAt, recipientStatus: build.status === 'ready' ? 'simulation_passed' : 'unknown' });
   });
 
   /** Re-check after an approval confirms: returns the remaining steps. */
   app.post('/v1/build/:id/refresh', async (c) => {
+    const body = z.object({ attestation: attestationSchema }).parse(await c.req.json());
     const b = await getBuild(c.req.param('id'));
     if (!b) throw new BuildError('BUILD_NOT_FOUND', 'unknown build', 404);
     if (Date.parse(b.expiresAt) < Date.now()) throw new BuildError('BUILD_EXPIRED', 'build expired; request a fresh quote', 409);
+    if (b.status === 'submitted') throw new BuildError('ALREADY_SUBMITTED', 'this build was already submitted', 409);
+    const previous = structuredClone(b);
+    await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: b.user, attestation: body.attestation });
     const { build, steps } = await prepareSteps(b);
     let all = steps;
     if (build.status === 'ready') all = [(await finalizeSwap(build, null)).step];
-    await saveBuild(build);
-    return send(c, { buildId: build.buildId, status: build.status, steps: all });
+    await saveBuild(build, previous);
+    return send(c, { buildId: build.buildId, status: build.status, steps: all, recipientStatus: build.status === 'ready' ? 'simulation_passed' : 'unknown' });
   });
 
   app.post('/v1/build/:id/finalize', async (c) => {
@@ -248,16 +316,21 @@ export function createApp() {
     if (!b) throw new BuildError('BUILD_NOT_FOUND', 'unknown build', 404);
     if (Date.parse(b.expiresAt) < Date.now()) throw new BuildError('BUILD_EXPIRED', 'build expired; request a fresh quote', 409);
     if (b.status === 'submitted') throw new BuildError('ALREADY_SUBMITTED', 'this build was already submitted', 409);
-    await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: b.user, attestation: body.attestation as any });
+    const previous = structuredClone(b);
+    await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: b.user, attestation: body.attestation });
     const { build, step } = await finalizeSwap(b, body.permitSignature ?? null);
-    await saveBuild(build);
-    return send(c, { buildId: build.buildId, status: build.status, steps: [step] });
+    await saveBuild(build, previous);
+    return send(c, { buildId: build.buildId, status: build.status, steps: [step], recipientStatus: 'simulation_passed' });
   });
 
   app.post('/v1/build/:id/submission', async (c) => {
+    if (!rateLimit(`submission:${clientIp(c)}`, 30)) {
+      c.header('retry-after', '2');
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many submission reports; try again shortly.' } }, 429);
+    }
     const { txHash } = z.object({ txHash: z.string().refine((h) => isHash(h)) }).parse(await c.req.json());
     const sub = await reportSubmission(c.req.param('id'), txHash as Hex);
-    return send(c, { submissionId: sub.id, status: sub.status, txHash: sub.tx_hash });
+    return send(c, { submissionId: sub.id, status: sub.status, txHash: sub.tx_hash, detail: sub.detail });
   });
 
   app.get('/v1/build/:id', async (c) => {
@@ -284,6 +357,11 @@ export function createApp() {
   // ---- admin (operator only)
   const admin = new Hono();
   admin.use('*', async (c, next) => {
+    const path = c.req.path;
+    const known = (c.req.method === 'POST' && (path === '/admin/pause' || path === '/admin/legal-gate'))
+      || (c.req.method === 'GET' && path === '/admin/legal-gate')
+      || (c.req.method === 'DELETE' && /^\/admin\/legal-gate\/[^/]+$/.test(path));
+    if (!known) return send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404);
     const token = env().ADMIN_TOKEN;
     const got = c.req.header('authorization')?.replace(/^Bearer /, '');
     if (!token || !got || got.length !== token.length || !timingSafeEq(got, token)) return send(c, { error: { code: 'UNAUTHORIZED', message: 'admin token required' } }, 401);
@@ -315,8 +393,12 @@ export function createApp() {
   });
   app.route('/admin', admin);
 
-  app.use('/*', serveStatic({ root: './web/dist' }));
-  app.get('*', serveStatic({ path: './web/dist/index.html' }));
+  app.all('/v1', (c) => send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404));
+  app.all('/admin', (c) => send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404));
+  app.all('/v1/*', (c) => send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404));
+  app.all('/admin/*', (c) => send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404));
+  app.use('/*', serveStatic({ root: './frontend/dist' }));
+  app.get('*', serveStatic({ path: './frontend/dist/index.html' }));
   return app;
 }
 
