@@ -50,6 +50,24 @@ const expectCode = (fn: () => unknown, code: string) => {
   throw new Error(`expected ${code}`);
 };
 
+test('route labels follow Ondo buy and sell hops without changing Robinhood labels', () => {
+  const t = getTicker('TSLA')!;
+  const rh = t.listings.find((l) => l.issuer === 'robinhood')!;
+  const ondo = t.listings.find((l) => l.issuer === 'ondo')!;
+  for (const [kind, poolLabel] of [['v3', 'Uniswap v3 0.05%'], ['v4', 'Uniswap v4 0.30%']] as const) {
+    for (const side of ['buy', 'sell'] as const) {
+      const poolIndex = side === 'buy' ? 0 : 1;
+      const plan = enumerateRoutes(t, ondo, side).find((p) => p.hops[poolIndex].kind === kind)!;
+      expect(plan.label).toBe(side === 'buy' ? `${poolLabel} → Ondo StablePair` : `Ondo StablePair → ${poolLabel}`);
+      expect(plan.hops.map((h) => [h.tokenIn, h.tokenOut])).toEqual(side === 'buy'
+        ? [[ADDR.usdg, rh.address], [rh.address, ondo.address]]
+        : [[ondo.address, rh.address], [rh.address, ADDR.usdg]]);
+      expect(plan.hops[1 - poolIndex]).toMatchObject({ kind: 'v4', key: ondo.stablePair.key });
+      expect(enumerateRoutes(t, rh, side).find((p) => p.hops[0].kind === kind)!.label).toBe(poolLabel);
+    }
+  }
+});
+
 describe('validator accepts every route shape Kerb builds', () => {
   for (const ticker of ['AAPL', 'NVDA', 'TSLA', 'SPY', 'QQQ']) for (const side of ['buy', 'sell'] as const) {
     test(`${ticker} ${side}`, () => {
