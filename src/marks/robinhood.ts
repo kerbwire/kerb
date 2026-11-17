@@ -3,7 +3,8 @@
  *   /rhj/assets            token list, multiplier, status, trading capabilities per session
  *   /rhj/prices/{symbol}   underlying bid/ask (per SHARE) and tokenBid/tokenAsk (per TOKEN)
  */
-import { getAddress, type Address } from 'viem';
+import { isAddress, type Address } from 'viem';
+import { RHC_CHAIN_ID } from '../config/constants';
 import { pricePerShare, type PricePerShare } from '../normalize/units';
 
 const BASE = 'https://api.robinhood.com/rhj';
@@ -32,6 +33,7 @@ export interface ShareMark {
 }
 
 let assetsCache: { at: number; byAddr: Map<string, RhAsset> } | null = null;
+let assetsRequest = 0;
 
 async function getJson(path: string): Promise<any> {
   const r = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(8_000) });
@@ -39,19 +41,22 @@ async function getJson(path: string): Promise<any> {
   return r.json();
 }
 
-export async function getAssets(): Promise<Map<string, RhAsset>> {
-  if (assetsCache && Date.now() - assetsCache.at < 60_000) return assetsCache.byAddr;
+export async function getAssets(fresh = false): Promise<Map<string, RhAsset>> {
+  if (!fresh && assetsCache && Date.now() - assetsCache.at < 60_000) return assetsCache.byAddr;
+  const request = ++assetsRequest;
   const j = await getJson('/assets');
   const byAddr = new Map<string, RhAsset>();
   for (const a of j.assets as RhAsset[]) {
-    for (const d of a.deployments) byAddr.set(getAddress(d.contractAddress).toLowerCase(), a);
+    for (const d of a.deployments) {
+      if (d.chainId === RHC_CHAIN_ID && isAddress(d.contractAddress, { strict: false })) byAddr.set(d.contractAddress.toLowerCase(), a);
+    }
   }
-  assetsCache = { at: Date.now(), byAddr };
+  if (request === assetsRequest) assetsCache = { at: Date.now(), byAddr };
   return byAddr;
 }
 
-export async function getAsset(token: Address): Promise<RhAsset | undefined> {
-  return (await getAssets()).get(token.toLowerCase());
+export async function getAsset(token: Address, fresh = false): Promise<RhAsset | undefined> {
+  return (await getAssets(fresh)).get(token.toLowerCase());
 }
 
 /** Underlying per-share mark. Returns null rather than a fabricated price. */
@@ -61,8 +66,11 @@ export async function getShareMark(symbol: string): Promise<ShareMark | null> {
     const q = j.quotes?.[0];
     if (!q || !q.bid || !q.ask) return null;
     const bid = pricePerShare(q.bid), ask = pricePerShare(q.ask);
-    if (bid.lte(0) || ask.lte(0) || ask.lt(bid)) return null;
+    if (!bid.isFinite() || !ask.isFinite() || bid.lte(0) || ask.lte(0) || ask.lt(bid)) return null;
     const generatedAt = q.generatedAt as string;
+    const generatedMs = typeof generatedAt === 'string' ? Date.parse(generatedAt) : NaN;
+    const ageMs = Date.now() - generatedMs;
+    if (!Number.isFinite(ageMs) || ageMs < 0) return null;
     return {
       source: 'robinhood_rhj',
       basis: 'per_share',
@@ -70,7 +78,7 @@ export async function getShareMark(symbol: string): Promise<ShareMark | null> {
       mid: bid.plus(ask).div(2) as PricePerShare,
       isTradingHalt: Boolean(q.isTradingHalt),
       generatedAt,
-      staleSeconds: Math.max(0, Math.round((Date.now() - Date.parse(generatedAt)) / 1000)),
+      staleSeconds: Math.round(ageMs / 1000),
     };
   } catch {
     return null;
