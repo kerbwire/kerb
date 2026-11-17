@@ -61,11 +61,11 @@ export interface RouteOption {
   expectedNetUsd: string | null;   // sell only
   minNetUsd: string | null;        // sell only
   execPricePerShare: string;       // pool execution price, excluding Kerb fee and gas
-  allInPricePerShare: string;      // including Kerb fee and gas
+  allInPricePerShare: string | null; // including Kerb fee and gas; null if gas cannot be priced
   gas: { units: string; eth: string; usd: string | null };
   premiumBps: number | null;
   impactBps: number | null;
-  score: string;
+  score: string | null;
   flags: Flag[];
   conversion: { source: string; readAt: string; normalizationVersion: string; pending: ConversionState['pending'] };
 }
@@ -103,7 +103,7 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
   if (!amount.isFinite() || amount.lte(0)) throw new QuoteError('AMOUNT_TOO_SMALL', 'amount must be positive');
 
   const [ref, gasPrice, ethPx] = await Promise.all([getShareMark(t.ticker), rhcClient().getGasPrice(), ethUsd()]);
-  const refMid = ref ? pricePerShare(ref.mid) : null;
+  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= REF_STALE_S ? pricePerShare(ref.mid) : null;
   if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
   if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
   if (req.side === 'buy' && amount.lt(1)) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum 1 USD');
@@ -131,18 +131,18 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
     const good = results.filter((r): r is RouteOption => !('error' in r));
     const bad = results.filter((r): r is { error: Error; plan: RoutePlan } => 'error' in r);
     if (!good.length) {
-      const sanity = bad.find((b) => b.error instanceof QuoteError && (b.error.code === 'PRICE_SANITY_FAILED' || b.error.code === 'IMPACT_TOO_HIGH'));
+      const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
       if (sanity) return refuse((sanity.error as QuoteError).code as RefusalCode, sanity.error.message);
       return refuse('NO_ROUTE', 'Every route for this listing failed to quote.');
     }
-    good.sort((a, b) => new Decimal(b.score).cmp(a.score));
+    good.sort((a, b) => compareRoutes(a, b, req.side));
     const best = good[0];
     if (rhAsset && !Object.values(rhAsset.tradingCapabilities ?? {}).some((c) => c.fractional === 'TRADING_STATUS_TRADABLE')) best.flags.push('ISSUER_SESSION_CLOSED');
     if (ref?.isTradingHalt) best.flags.push('TRADING_HALT');
     routes.push(best);
   }));
 
-  routes.sort((a, b) => new Decimal(b.score).cmp(a.score));
+  routes.sort((a, b) => compareRoutes(a, b, req.side));
 
   const chainlink = [];
   for (const l of t.listings) if (l.issuer === 'robinhood') {
@@ -167,6 +167,7 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
     disclosures: [
       'Prices are compared in underlying-share equivalents. Different issuers grant different legal rights; a token is not a share.',
       'Robinhood Stock Tokens and Ondo tokens are issued by different entities with different terms, redemption and corporate-action handling.',
+      ...(ethPx == null || !Number.isFinite(ethPx) || ethPx <= 0 ? ['Gas cannot be priced in USD; all-in prices and scores are unavailable, and routes are ordered by execution price only.'] : []),
       ...(e.DATA_ONLY
         ? ['Information only. Kerb does not execute trades, and nothing here is an offer, a solicitation or investment advice.',
            'Prices are what the on-chain pools would pay or charge right now for this size, before any fee.']
@@ -186,11 +187,11 @@ async function priceRoute(
   const flags: Flag[] = [];
   if (conv.pending) flags.push('CORPORATE_ACTION_PENDING');
   if (!ref) flags.push('REFERENCE_UNAVAILABLE');
-  else if (ref.staleSeconds > REF_STALE_S) flags.push('REFERENCE_STALE');
+  else if (!refMid) flags.push('REFERENCE_STALE');
   if (listing.issuer === 'ondo') flags.push('ONDO_COMPLIANCE_CHECKED_ON_TRANSFER');
 
   let totalIn: bigint, swapIn: bigint, feeRaw: bigint, expectedOut: bigint, minOut: bigint;
-  let expectedShares: Shares, minShares: Shares, execPx: Decimal, allInPx: Decimal, score: Decimal;
+  let expectedShares: Shares, minShares: Shares, execPx: Decimal, allInPx: Decimal | null, score: Decimal | null;
   let expectedNetUsd: Decimal | null = null, minNetUsd: Decimal | null = null;
   let gasUnits: bigint;
 
@@ -199,17 +200,19 @@ async function priceRoute(
     feeRaw = feeOf(totalIn, feeBps);
     swapIn = totalIn - feeRaw;
     const q = await quotePlan(plan, swapIn);
-    if (q.amountOut === 0n) throw new QuoteError('NO_ROUTE', 'zero output');
+    if (q.amountOut === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'route output rounds to zero');
     expectedOut = q.amountOut;
     minOut = applySlippage(expectedOut, slippageBps);
+    if (minOut === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum output rounds to zero');
     expectedShares = toShares(raw(expectedOut), listing.decimals, m);
     minShares = toShares(raw(minOut), listing.decimals, m);
     gasUnits = q.gasEstimate + GAS_OVERHEAD;
     const swapUsd = toTokenAmount(raw(swapIn), USDG_DECIMALS);
     execPx = swapUsd.div(expectedShares);
-    const gasUsd = ethPx ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : new Decimal(0);
-    allInPx = amount.plus(gasUsd).div(expectedShares);
-    score = expectedShares.div(amount.plus(gasUsd));
+    const gasUsd = ethPx != null && Number.isFinite(ethPx) && ethPx > 0 ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : null;
+    const totalUsd = toTokenAmount(raw(totalIn), USDG_DECIMALS);
+    allInPx = gasUsd ? totalUsd.plus(gasUsd).div(expectedShares) : null;
+    score = gasUsd ? expectedShares.div(totalUsd.plus(gasUsd)) : null;
   } else {
     const sharesIn = amount as Shares;
     totalIn = sharesToRaw(sharesIn, listing.decimals, m);
@@ -217,18 +220,21 @@ async function priceRoute(
     if (totalIn === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'amount rounds to zero tokens');
     const q = await quotePlan(plan, swapIn);
     expectedOut = q.amountOut; // gross USDG
+    if (expectedOut === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'route output rounds to zero');
+    if (toTokenAmount(raw(expectedOut), USDG_DECIMALS).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
     feeRaw = feeOf(expectedOut, feeBps);
     const net = expectedOut - feeRaw;
     minOut = applySlippage(net, slippageBps); // net USDG the user must receive
+    if (minOut === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum output rounds to zero');
     expectedShares = toShares(raw(totalIn), listing.decimals, m);
     minShares = expectedShares;
     gasUnits = q.gasEstimate + GAS_OVERHEAD;
-    const gasUsd = ethPx ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : new Decimal(0);
+    const gasUsd = ethPx != null && Number.isFinite(ethPx) && ethPx > 0 ? new Decimal((gasUnits * gasPrice).toString()).div('1e18').mul(ethPx) : null;
     const grossUsd = toTokenAmount(raw(expectedOut), USDG_DECIMALS);
     expectedNetUsd = toTokenAmount(raw(net), USDG_DECIMALS);
     minNetUsd = toTokenAmount(raw(minOut), USDG_DECIMALS);
     execPx = grossUsd.div(expectedShares);
-    allInPx = expectedNetUsd.minus(gasUsd).div(expectedShares);
+    allInPx = gasUsd ? expectedNetUsd.minus(gasUsd).div(expectedShares) : null;
     score = allInPx;
   }
 
@@ -280,14 +286,22 @@ async function priceRoute(
     expectedNetUsd: expectedNetUsd?.toFixed(6) ?? null,
     minNetUsd: minNetUsd?.toFixed(6) ?? null,
     execPricePerShare: execPx.toDecimalPlaces(6).toString(),
-    allInPricePerShare: allInPx.toDecimalPlaces(6).toString(),
-    gas: { units: gasUnits.toString(), eth: gasEth.toSignificantDigits(6).toString(), usd: ethPx ? gasEth.mul(ethPx).toDecimalPlaces(4).toString() : null },
+    allInPricePerShare: allInPx?.toDecimalPlaces(6).toString() ?? null,
+    gas: { units: gasUnits.toString(), eth: gasEth.toSignificantDigits(6).toString(), usd: ethPx != null && Number.isFinite(ethPx) && ethPx > 0 ? gasEth.mul(ethPx).toDecimalPlaces(4).toString() : null },
     premiumBps: prem,
     impactBps: impact,
-    score: score.toSignificantDigits(20).toString(),
+    score: score?.toSignificantDigits(20).toString() ?? null,
     flags,
     conversion: { source: conv.source, readAt: conv.readAt, normalizationVersion: conv.normalizationVersion, pending: conv.pending },
   };
+}
+
+function compareRoutes(a: RouteOption, b: RouteOption, side: Side): number {
+  if (a.score !== null && b.score !== null) return new Decimal(b.score).cmp(a.score);
+  if (a.score !== null) return -1;
+  if (b.score !== null) return 1;
+  const cmp = new Decimal(a.execPricePerShare).cmp(b.execPricePerShare);
+  return side === 'buy' ? cmp : -cmp;
 }
 
 export class QuoteError extends Error {
