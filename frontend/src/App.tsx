@@ -1,0 +1,19 @@
+import { useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { Pause, Play } from 'lucide-react';
+import { Home } from './Home';
+import { Dashboard } from './Dashboard';
+import { DocsPage } from './Docs';
+import { MotionContext } from './components/motion';
+export function navigate(to:string){history.pushState(null,'',to);window.dispatchEvent(new PopStateEvent('popstate'));}
+function anchorFor(hash:string){try{return hash?document.getElementById(decodeURIComponent(hash.slice(1))):null}catch{return null}}
+function focusAnchor(anchor:HTMLElement){anchor.scrollIntoView({behavior:'instant'});if(!anchor.hasAttribute('tabindex'))anchor.setAttribute('tabindex','-1');anchor.focus({preventScroll:true})}
+export default function App(){
+ const [url,setUrl]=useState(location.pathname+location.search);
+ const [paused,setPaused]=useState(false);
+ const [hash,setHash]=useState(location.hash);
+ const previousPath=useRef<string|null>(null);
+ useEffect(()=>{const onPop=()=>{setUrl(location.pathname+location.search);setHash(location.hash)};window.addEventListener('popstate',onPop);window.addEventListener('hashchange',onPop);const onLink=(e:MouseEvent)=>{const a=e.target instanceof Element?e.target.closest('a'):null;if(a&&a.origin===location.origin&&!a.hasAttribute('download')&&!a.target&&!e.defaultPrevented&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();const to=a.pathname+a.search+a.hash;if(to===location.pathname+location.search+location.hash){const anchor=anchorFor(a.hash);if(anchor)focusAnchor(anchor)}else navigate(to)}};document.addEventListener('click',onLink);return()=>{window.removeEventListener('popstate',onPop);window.removeEventListener('hashchange',onPop);document.removeEventListener('click',onLink);};},[]);
+ useEffect(()=>{const path=url.split('?')[0];const names:Record<string,string>={'/':'Home','/dashboard':'Overview','/dashboard/compare':'Compare','/dashboard/watchlist':'Watchlist','/dashboard/receipts':'Receipts','/docs':'Field guide','/privacy':'Privacy','/terms':'Terms'};document.title=`${names[path]||'Not found'} — KERB AGENTS`;const changed=previousPath.current!==null&&previousPath.current!==path;previousPath.current=path;const anchor=anchorFor(hash);if(anchor)focusAnchor(anchor);else if(changed){window.scrollTo({top:0,behavior:'instant'});const main=document.querySelector<HTMLElement>('main');if(main){if(!main.hasAttribute('tabindex'))main.setAttribute('tabindex','-1');main.focus({preventScroll:true})}}},[url.split('?')[0],hash]);
+ return <MotionConfig reducedMotion="user"><MotionContext.Provider value={paused}><a className="skip-link" href="#main">Skip to content</a>{url.startsWith('/dashboard')?<Dashboard url={url}/>:url.startsWith('/docs')||url.startsWith('/privacy')||url.startsWith('/terms')?<DocsPage path={url}/>:url==='/'||url.startsWith('/?')?<Home/>:<DocsPage path="/not-found"/>}<button className="motion-control" onClick={()=>setPaused(!paused)} aria-label={paused?'Play ambient motion':'Pause ambient motion'} title={paused?'Play ambient motion':'Pause ambient motion'}>{paused?<Play size={13}/>:<Pause size={13}/>}</button></MotionContext.Provider></MotionConfig>
+}
