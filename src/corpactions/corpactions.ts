@@ -17,6 +17,7 @@
 import Decimal from 'decimal.js';
 import { db } from '../db/db';
 import { enabledTickers, type TickerEntry } from '../config/registry';
+import { RHC_CHAIN_ID } from '../config/constants';
 
 export type CorporateActionKind =
   | 'cash_dividend' | 'stock_split' | 'reverse_split' | 'multiplier_change' | 'shares_per_token_change' | 'other';
@@ -140,11 +141,12 @@ function robinhoodTargets(tickers: TickerEntry[]) {
     }
   }
   return (deployments: unknown, tokenSymbol: unknown): RhTarget | undefined => {
-    if (Array.isArray(deployments)) {
+    if (Array.isArray(deployments) && deployments.length) {
       for (const d of deployments) {
-        const hit = typeof d?.contractAddress === 'string' ? byAddr.get(d.contractAddress.toLowerCase()) : undefined;
+        const hit = d?.chainId === RHC_CHAIN_ID && typeof d.contractAddress === 'string' ? byAddr.get(d.contractAddress.toLowerCase()) : undefined;
         if (hit) return hit;
       }
+      return undefined;
     }
     return typeof tokenSymbol === 'string' ? bySymbol.get(tokenSymbol.toUpperCase()) : undefined;
   };
@@ -181,7 +183,9 @@ function showPct(from: Decimal, to: Decimal): string {
 function processDate(pd: any): string | null {
   const y = Number(pd?.year), m = Number(pd?.month), d = Number(pd?.day);
   if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d) || y <= 0 || m < 1 || m > 12 || d < 1 || d > 31) return null;
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const date = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
 }
 
 const dayMs = (date: string) => Date.parse(date.length === 10 ? `${date}T00:00:00Z` : date);
@@ -275,8 +279,9 @@ function pendingEvents(json: any, tickers: TickerEntry[]): CorporateActionEvent[
   for (const a of json.assets as any[]) {
     if (!a || typeof a !== 'object') continue;
     const pending = dec(a.pendingMultiplier);
-    const current = dec(a.currentMultiplier);
-    if (!pending || (current && pending.eq(current))) continue;
+    const rawCurrent = dec(a.currentMultiplier);
+    const current = rawCurrent?.gt(0) ? rawCurrent : null;
+    if (!pending || !pending.gt(0) || (current && pending.eq(current))) continue;
     const hit = target(a.deployments, a.tokenSymbol);
     if (!hit) continue;
     const details: Record<string, unknown> = {
