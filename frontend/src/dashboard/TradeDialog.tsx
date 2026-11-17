@@ -1,0 +1,380 @@
+import { useEffect, useRef, useState } from 'react';
+import { decodeFunctionData, encodeAbiParameters, erc20Abi, getAddress, isAddress, isHash, keccak256, type Hex } from 'viem';
+import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Attestation, type BuildResponse, type BuildStatusResponse, type Quote, type RouteOption, type SignedReceipt, type SubmissionResponse } from '../../../src/client';
+import { Button } from '../components/ui/button';
+import { Dialog } from '../components/ui/dialog';
+import { assertSwapDeadline, connectWallet, ensureSession, isWalletRejection, sendTransaction, signTypedData, SwapDeadlineError, WalletSessionChangedError, type WalletSession } from '../wallet';
+import { readTrackedBuilds, resolveTrackedSend, runTrackedSend } from '../storage';
+import { TradeReceipt } from './ReceiptDetails';
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  config: ApiConfig;
+  assets: Asset[] | null;
+  quote: Quote;
+  route: RouteOption;
+  wallet: WalletSession | null;
+  onWallet: (wallet: WalletSession | null) => void;
+  onTracked: (buildId: string, txHash?: string, kind?: 'approval' | 'swap') => Promise<void>;
+};
+
+type Step = BuildResponse['steps'][number];
+const attestationTypes = { KerbAttestation: [
+  { name: 'wallet', type: 'address' }, { name: 'country', type: 'string' },
+  { name: 'notUSPerson', type: 'bool' }, { name: 'notInExcludedJurisdiction', type: 'bool' },
+  { name: 'rulesVersion', type: 'string' }, { name: 'issuedAt', type: 'uint256' },
+  { name: 'expiresAt', type: 'uint256' }, { name: 'nonce', type: 'string' },
+] } as const;
+const permitTypes = {
+  PermitSingle: [{ name: 'details', type: 'PermitDetails' }, { name: 'spender', type: 'address' }, { name: 'sigDeadline', type: 'uint256' }],
+  PermitDetails: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }],
+} as const;
+const sameAddress = (a: string, b: string) => isAddress(a) && isAddress(b) && getAddress(a) === getAddress(b);
+const expired = (date: string) => !Number.isFinite(Date.parse(date)) || Date.parse(date) <= Date.now();
+
+export function TradeDialog({ open, onOpenChange, config, assets, quote, route, wallet, onWallet, onTracked }: Props) {
+  const api = createKerbClient();
+  const [affirmed, setAffirmed] = useState(false);
+  const [country, setCountry] = useState<string | null>(null);
+  const [attestation, setAttestation] = useState<Attestation | null>(null);
+  const [build, setBuild] = useState<BuildResponse | null>(null);
+  const [buildExpiry, setBuildExpiry] = useState<string | null>(null);
+  const [approvalHash, setApprovalHash] = useState<Hex | null>(null);
+  const [txHash, setTxHash] = useState<Hex | null>(null);
+  const [uncertain, setUncertain] = useState<'approval' | 'swap' | null>(null);
+  const [recoveryHash, setRecoveryHash] = useState('');
+  const [reported, setReported] = useState(false);
+  const [reportResult, setReportResult] = useState<SubmissionResponse | null>(null);
+  const [status, setStatus] = useState<BuildStatusResponse | null>(null);
+  const [receipt, setReceipt] = useState<SignedReceipt | null>(null);
+  const [receiptVerified, setReceiptVerified] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const invalidated = useRef(false);
+  const busyRef = useRef(false);
+  const buildWallet = useRef<string | null>(null);
+  const buildRef = useRef<string | null>(null);
+  const buildQuote = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!wallet) return;
+    invalidated.current = false;
+    const invalidate = () => {
+      invalidated.current = true;
+      setAttestation(null);
+      setCountry(null);
+      setAffirmed(false);
+      setError('Wallet account or network changed. Reconnect before continuing; do not repeat an uncertain transaction.');
+      onWallet(null);
+    };
+    wallet.provider.on('accountsChanged', invalidate);
+    wallet.provider.on('chainChanged', invalidate);
+    wallet.provider.on('disconnect', invalidate);
+    return () => {
+      wallet.provider.removeListener('accountsChanged', invalidate);
+      wallet.provider.removeListener('chainChanged', invalidate);
+      wallet.provider.removeListener('disconnect', invalidate);
+    };
+  }, [wallet, onWallet]);
+
+  useEffect(() => {
+    if (!open || !reported || !build) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await api.buildStatus(build.buildId);
+        if (stopped) return;
+        setStatus(next);
+        const sub = next.submissions.find(item => item.txHash.toLowerCase() === txHash?.toLowerCase());
+        const terminal = sub && ['confirmed', 'reverted', 'replaced', 'dropped', 'rejected'].includes(sub.status);
+        if (next.receipt) {
+          const receipt = await api.receipt(next.receipt.id);
+          if (stopped) return;
+          setReceipt(receipt);
+          setReceiptVerified(null);
+          const trustedSigner = config.receiptSigner;
+          const verified = receipt.body.buildId === build.buildId && receipt.body.txHash.toLowerCase() === txHash?.toLowerCase() && !!trustedSigner && await verifyReceipt(receipt, trustedSigner);
+          if (stopped) return;
+          setReceiptVerified(verified);
+          if (!verified) setError('Receipt signature could not be verified against the configured signer.');
+        }
+        if (!terminal || ((sub?.status === 'confirmed' || sub?.status === 'reverted') && !next.receipt)) timer = setTimeout(poll, 5000);
+      } catch (err) {
+        if (!stopped) { setError(`Status unavailable: ${message(err)}. Tracking will retry.`); timer = setTimeout(poll, 5000); }
+      }
+    };
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [open, reported, build?.buildId, txHash, config.receiptSigner]);
+
+  async function run(action: () => Promise<void>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true); setError('');
+    try { await action(); }
+    catch (err) {
+      if (err instanceof WalletSessionChangedError) {
+        invalidated.current = true;
+        setAttestation(null); setCountry(null); setAffirmed(false); onWallet(null);
+      }
+      setError(isWalletRejection(err) ? 'Wallet request rejected. No new signature or transaction was authorized by this request.' : message(err));
+    }
+    finally { busyRef.current = false; setBusy(false); }
+  }
+
+  async function checkGate(session: WalletSession) {
+    if (buildWallet.current && !sameAddress(buildWallet.current, session.address)) throw new Error('Reconnect the wallet that created this build.');
+    if (buildQuote.current && buildQuote.current !== `${quote.quoteId}:${route.routeId}`) throw new Error('The selected quote changed. Return to the original build to continue.');
+    await ensureSession(session, config);
+    if (invalidated.current) throw new Error('Wallet session changed. Reconnect before continuing.');
+    const [live, eligibility] = await Promise.all([api.config(), api.eligibility(session.address)]);
+    if (live.mode !== 'trade' || !live.routingEnabled || !eligibility.canTrade || live.chainId !== config.chainId || !sameAddress(live.permit2, config.permit2) || !sameAddress(live.router, config.router)) {
+      throw new Error('Trading is unavailable for this wallet or region, or the routing configuration changed.');
+    }
+    if (!eligibility.country) throw new Error('Your region could not be determined.');
+    if (invalidated.current) throw new Error('Wallet session changed. Reconnect before continuing.');
+    return eligibility;
+  }
+
+  function requireWallet() {
+    if (!wallet) throw new Error('Connect your wallet before continuing.');
+    return wallet;
+  }
+  function requireBuild() {
+    if (!build || !attestation) throw new Error('A build and signed declaration are required.');
+    if (!buildExpiry || expired(buildExpiry)) throw new Error('Build expired. Request a fresh quote before trading.');
+    return { build, attestation };
+  }
+  async function checkCountry() {
+    const eligibility = await checkGate(requireWallet());
+    setCountry(eligibility.country);
+    setAffirmed(false);
+  }
+
+  function acceptBuild(next: BuildResponse) {
+    setBuild(next);
+    if (next.expiresAt) setBuildExpiry(next.expiresAt);
+  }
+  function track(id: string, hash?: string, kind?: 'approval' | 'swap') {
+    return onTracked(id, hash, kind);
+  }
+
+  async function declare() {
+    const session = requireWallet();
+    if (!country || !affirmed) throw new Error('Check your country and affirm both statements before signing the declaration.');
+    if (!build && expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
+    const eligibility = await checkGate(session);
+    const typed = await api.attestation(session.address);
+    const m = typed.message;
+    if (!sameAddress(m.wallet, session.address) || m.country !== eligibility.country || m.country !== country || !m.notUSPerson || !m.notInExcludedJurisdiction || m.rulesVersion !== eligibility.rulesVersion || typed.domain.name !== 'Kerb' || typed.domain.version !== '1' || typed.domain.chainId !== config.chainId || typed.primaryType !== 'KerbAttestation' || BigInt(m.expiresAt) <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('The declaration does not match the wallet, country or current rules.');
+    setCountry(m.country);
+    await checkGate(session);
+    const signature = await signTypedData(session, config, { domain: typed.domain, types: attestationTypes, primaryType: 'KerbAttestation', message: { ...m, issuedAt: BigInt(m.issuedAt), expiresAt: BigInt(m.expiresAt) } });
+    if (invalidated.current) throw new Error('Wallet session changed while signing; the declaration was discarded.');
+    setAttestation({ message: m, signature });
+  }
+
+  async function createBuild() {
+    const session = requireWallet();
+    if (!attestation) throw new Error('Sign the region declaration first.');
+    if (buildRef.current) throw new Error('A build already exists. Continue tracking it rather than creating another.');
+    if (expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
+    await checkGate(session);
+    if (expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
+    const next = await api.build({ quoteId: quote.quoteId, routeId: route.routeId, wallet: session.address, attestation });
+    buildRef.current = next.buildId;
+    buildWallet.current = session.address;
+    buildQuote.current = `${quote.quoteId}:${route.routeId}`;
+    acceptBuild(next);
+    await track(next.buildId);
+  }
+
+  async function approve(step: Extract<Step, { kind: 'approve' }>) {
+    const session = requireWallet(); const current = requireBuild();
+    if (approvalHash || uncertain) throw new Error('An approval may already be pending. Check its status before proceeding.');
+    await checkGate(session);
+    requireBuild();
+    const tx = step.tx;
+    const decoded = decodeFunctionData({ abi: erc20Abi, data: tx.data as Hex });
+    if (decoded.functionName !== 'approve' || !sameAddress(tx.to, route.tokenIn) || !sameAddress(decoded.args[0], config.permit2) || decoded.args[1] !== BigInt(route.totalInRaw) || tx.value !== '0') throw new Error('Approval does not match the exact quoted spending cap and token.');
+    await track(current.build.buildId);
+    let hash: Hex;
+    try {
+      hash = await runTrackedSend(localStorage, navigator.locks, current.build.buildId, 'approval', async () => {
+        await track(current.build.buildId);
+        const result = await sendTransaction(session, config, tx);
+        if (!isHash(result)) throw new Error('Wallet returned an invalid approval hash.');
+        return result;
+      }, err => err instanceof WalletSessionChangedError || isWalletRejection(err));
+    } catch (err) {
+      try {
+        if (readTrackedBuilds(localStorage).some(item => item.id === current.build.buildId && item.pending === 'approval')) setUncertain('approval');
+        await track(current.build.buildId);
+      } catch (storageError) { setUncertain('approval'); throw new Error(`${message(err)}. Recovery storage unavailable: ${message(storageError)}.`); }
+      throw err;
+    }
+    setApprovalHash(hash);
+    try { await track(current.build.buildId, hash, 'approval'); }
+    catch (err) { throw new Error(`Approval ${hash} was sent, but could not be saved locally: ${message(err)}. Record this hash and check its status.`); }
+  }
+
+  async function checkApproval() {
+    const session = requireWallet(); const current = requireBuild();
+    if (!approvalHash) throw new Error('No approval hash is available. Check your wallet before trying again.');
+    await ensureSession(session, config);
+    const receipt = await session.provider.request({ method: 'eth_getTransactionReceipt', params: [approvalHash] });
+    if (!receipt) throw new Error('Approval is pending. Check again after it confirms.');
+    if (receipt.status !== '0x1') throw new Error('Approval reverted. Check your wallet; no swap was sent.');
+    await checkGate(session);
+    const next = await api.refresh(current.build.buildId, current.attestation);
+    if (next.steps.some(item => item.kind === 'approve')) throw new Error('The approval is confirmed, but the required allowance is not yet available. Check again.');
+    acceptBuild(next); setApprovalHash(null); setUncertain(null);
+  }
+
+  async function permit(step: Extract<Step, { kind: 'permit' }>) {
+    const session = requireWallet(); const current = requireBuild();
+    await checkGate(session);
+    requireBuild();
+    const typed = step.typedData; const p = typed.message; const now = Math.floor(Date.now() / 1000);
+    if (typed.domain.name !== 'Permit2' || typed.domain.chainId !== config.chainId || !sameAddress(typed.domain.verifyingContract, config.permit2) || typed.primaryType !== 'PermitSingle' || !sameAddress(p.details.token, route.tokenIn) || !sameAddress(p.spender, config.router) || BigInt(p.details.amount) !== BigInt(route.totalInRaw) || BigInt(p.details.amount) <= 0n || BigInt(p.details.amount) >= 2n ** 160n || !Number.isSafeInteger(p.details.nonce) || p.details.nonce < 0 || p.details.nonce >= 2 ** 48 || !Number.isSafeInteger(p.details.expiration) || p.details.expiration <= now || p.details.expiration > now + 1800 || BigInt(p.sigDeadline) <= BigInt(now) || BigInt(p.sigDeadline) > BigInt(now + 1800)) throw new Error('Permit2 request does not match the quoted token, exact amount, spender or validity window.');
+    await track(current.build.buildId);
+    const signature = await signTypedData(session, config, { domain: typed.domain, types: permitTypes, primaryType: 'PermitSingle', message: { ...p, details: { ...p.details, amount: BigInt(p.details.amount) }, sigDeadline: BigInt(p.sigDeadline) } });
+    if (invalidated.current) throw new Error('Wallet session changed while signing; the permit was discarded.');
+    await checkGate(session);
+    acceptBuild(await api.finalize(current.build.buildId, signature, current.attestation));
+  }
+
+  async function sendSwap(step: Extract<Step, { kind: 'swap' }>) {
+    const session = requireWallet(); const current = requireBuild();
+    if (txHash || uncertain) throw new Error('A swap may already have been sent. Recover the original transaction instead of sending again.');
+    await checkGate(session);
+    requireBuild();
+    const tx = step.tx;
+    const expectedHash = keccak256(encodeAbiParameters(
+      [{ type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint256' }, { type: 'bytes' }],
+      [BigInt(tx.chainId), tx.from, tx.to, BigInt(tx.value), tx.data],
+    ));
+    if (tx.chainId !== config.chainId || !sameAddress(tx.from, session.address) || !sameAddress(tx.to, config.router) || tx.value !== '0' || expectedHash.toLowerCase() !== step.payloadHash.toLowerCase()) throw new Error('Final transaction does not match the connected wallet, configured router or validated payload hash.');
+    assertSwapDeadline(tx.data);
+    await track(current.build.buildId);
+    let hash: Hex;
+    try {
+      hash = await runTrackedSend(localStorage, navigator.locks, current.build.buildId, 'swap', async () => {
+        await track(current.build.buildId);
+        const result = await sendTransaction(session, config, step.tx);
+        if (!isHash(result)) throw new Error('Wallet returned an invalid transaction hash.');
+        return result;
+      }, err => err instanceof SwapDeadlineError || err instanceof WalletSessionChangedError || isWalletRejection(err));
+    } catch (err) {
+      try {
+        if (readTrackedBuilds(localStorage).some(item => item.id === current.build.buildId && item.pending === 'swap')) setUncertain('swap');
+        await track(current.build.buildId);
+      } catch (storageError) { setUncertain('swap'); throw new Error(`${message(err)}. Recovery storage unavailable: ${message(storageError)}.`); }
+      throw err;
+    }
+    setTxHash(hash);
+    try { await track(current.build.buildId, hash); }
+    catch (err) { setUncertain('swap'); throw new Error(`Transaction ${hash} was sent, but could not be saved locally: ${message(err)}. Record this hash and do not send again.`); }
+    try { setReportResult(await api.report(current.build.buildId, hash, current.attestation)); setReported(true); }
+    catch (err) {
+      try {
+        if (await recoverReported(current.build.buildId, hash)) return;
+      } catch (statusError) {
+        throw new Error(`Transaction ${hash} was sent; reporting failed: ${message(err)}. Status lookup also failed: ${message(statusError)}. Retry the original hash; do not send again.`);
+      }
+      throw new Error(`Transaction ${hash} was sent, but reporting failed: ${message(err)}. Retry reporting the same hash; do not send again.`);
+    }
+  }
+
+  async function recoverReported(buildId: string, hash: Hex) {
+    const current = await api.buildStatus(buildId);
+    if (!current.submissions.some(item => item.txHash.toLowerCase() === hash.toLowerCase())) return false;
+    setStatus(current);
+    setReported(true);
+    return true;
+  }
+
+  async function reportHash(hash: Hex) {
+    if (!build) throw new Error('No build is available for this transaction.');
+    let storageError = '';
+    try { await track(build.buildId, hash); } catch (err) { storageError = message(err); }
+    try {
+      setReportResult(await api.report(build.buildId, hash));
+    } catch (err) {
+      try {
+        if (!await recoverReported(build.buildId, hash)) throw err;
+      } catch (statusError) {
+        if (statusError === err) throw err;
+        throw new Error(`Reporting failed: ${message(err)}. Status lookup also failed: ${message(statusError)}. Keep the original hash and do not send again.`);
+      }
+    }
+    setReported(true);
+    if (storageError) throw new Error(`Transaction reported, but the hash could not be saved locally: ${storageError}. Record ${hash} for recovery.`);
+  }
+
+  async function recoverHash() {
+    if (!isHash(recoveryHash)) throw new Error('Enter the original transaction hash from your wallet.');
+    if (!build) throw new Error('No build is available for this transaction.');
+    if (readTrackedBuilds(localStorage).find(item => item.id === build.buildId)?.pending) await resolveTrackedSend(localStorage, navigator.locks, build.buildId, recoveryHash);
+    if (uncertain === 'approval') {
+      if (!build) throw new Error('No build is available for this approval.');
+      setApprovalHash(recoveryHash);
+      await track(build.buildId, recoveryHash, 'approval');
+      return;
+    }
+    setTxHash(recoveryHash);
+    await reportHash(recoveryHash);
+  }
+
+  const step = build?.steps[0];
+  const submission = status?.submissions.find(item => item.txHash.toLowerCase() === txHash?.toLowerCase());
+  const unavailable = config.mode !== 'trade' || !config.routingEnabled;
+  return <Dialog open={open} onOpenChange={onOpenChange} title="Review your route." description="Your wallet signs locally. Submission is not settlement.">
+    <dl className="quote-details" style={{ overflowWrap: 'anywhere' }}>
+      <div><dt>Issuer / listing</dt><dd>{route.issuer} / {route.symbol}</dd></div>
+      <div><dt>Side / amount</dt><dd>{quote.side} {quote.amount} {quote.side === 'buy' ? config.paymentToken.symbol : 'shares'}</dd></div>
+      <div><dt>Expected / minimum</dt><dd>{quote.side === 'buy' ? `${route.expectedShares} / ${route.minShares} shares` : `${route.expectedNetUsd ?? 'Unavailable'} / ${route.minNetUsd ?? 'Unavailable'} USDG`}</dd></div>
+      <div><dt>Input / output tokens</dt><dd>{route.tokenIn} / {route.tokenOut}</dd></div>
+      <div><dt>Gas estimate</dt><dd>{route.gas.eth} ETH{route.gas.usd === null ? '' : ` (USD ${route.gas.usd})`}</dd></div>
+      <div><dt>Kerb fee</dt><dd>{route.kerbFee.bps} bps · {route.kerbFee.raw} raw units</dd></div>
+      <div><dt>Quote expires</dt><dd>{quote.expiresAt}</dd></div>
+      {wallet && <div><dt>Wallet / chain</dt><dd>{wallet.address} / {config.chainName} ({config.chainId})</dd></div>}
+      {country && <div><dt>Detected country</dt><dd>{country}</dd></div>}
+      {build && <div><dt>Build</dt><dd>{build.buildId}</dd></div>}
+      {build && <div><dt>Recipient check</dt><dd>{build.recipientStatus === 'simulation_passed' ? 'Exact swap simulation passed; settlement may differ.' : 'Unknown until exact swap simulation.'}</dd></div>}
+      {buildExpiry && <div><dt>Build expires</dt><dd>{buildExpiry}</dd></div>}
+      {approvalHash && <div><dt>Approval transaction</dt><dd>{approvalHash}</dd></div>}
+      {txHash && <div><dt>Swap transaction</dt><dd>{txHash}</dd></div>}
+      {reportResult && !submission && <div><dt>Report status</dt><dd>{reportResult.status}{reportResult.detail ? `: ${reportResult.detail}` : ''}</dd></div>}
+      {submission && <div><dt>Submission status</dt><dd>{submission.status}{submission.detail ? `: ${submission.detail}` : ''}</dd></div>}
+    </dl>
+    {unavailable && <p className="field-error">Routing is disabled or this service is data-only. No signing is available.</p>}
+    {uncertain && <p className="field-error">The wallet or network response was uncertain. Check your wallet and the original transaction before taking further action. Do not send again.</p>}
+    {uncertain && !approvalHash && !txHash && <><label htmlFor="recovery-hash">Original {uncertain} transaction hash from your wallet</label><input id="recovery-hash" value={recoveryHash} onChange={event => setRecoveryHash(event.target.value)} autoComplete="off"/><Button className="full-width" disabled={busy} onClick={() => void run(recoverHash)}>Recover original transaction</Button></>}
+    <TradeReceipt receipt={receipt} buildId={build?.buildId} txHash={txHash} config={config} assets={assets} verified={receiptVerified}/>
+    <p role="alert" className="field-error">{error}</p>
+    {!wallet && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(async () => onWallet(await connectWallet(config)))}>Connect wallet</Button>}
+    {wallet && !attestation && <>
+      {!country && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkCountry)}>Check eligibility and country</Button>}
+      {country && <><label><input type="checkbox" checked={affirmed} onChange={event => setAffirmed(event.target.checked)}/> I affirm that my country is {country}, I am not a US person, and I am not in an excluded jurisdiction. The declaration includes my wallet and country.</label>
+      <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(declare)}>Sign region declaration</Button></>}
+    </>}
+    {wallet && attestation && !build && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(createBuild)}>Build route</Button>}
+    {wallet && build && !txHash && !uncertain && step?.kind === 'approve' && !approvalHash && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => approve(step))}>Approve exact spending amount</Button>}
+    {wallet && approvalHash && !txHash && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkApproval)}>Check approval and refresh</Button>}
+    {wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'permit' && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => permit(step))}>Sign Permit2 authorization</Button>}
+    {wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'swap' && <>
+      <p>Validated transaction to {step.tx.to}; value {step.tx.value}; payload hash {step.payloadHash}. Review the transaction in your wallet before sending.</p>
+      <details style={{ overflowWrap: 'anywhere' }}><summary>Transaction calldata and gas limit</summary><p>{step.tx.data}</p><p>Gas limit: {step.tx.gas ?? 'Wallet estimate'}</p></details>
+      <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => sendSwap(step))}>Send reviewed swap</Button>
+    </>}
+    {txHash && !reported && <Button className="full-width" disabled={busy} onClick={() => void run(() => reportHash(txHash))}>Retry reporting original hash</Button>}
+    {txHash && reported && <p role="status">Tracking the original transaction. A reported or pending transaction is not a confirmed trade.</p>}
+  </Dialog>;
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
