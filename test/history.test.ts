@@ -130,6 +130,21 @@ describe('getPremiumHistory', () => {
     expect(tsla.sellVsRefBps).toBe(-10);
   });
 
+  test('stale board references are not recorded as historical market prices', async () => {
+    const b = board('2026-03-10T16:00:00Z', [401, 399], [402, 398]);
+    b.rows = [b.rows[0]];
+    b.rows[0].ticker = 'QQQ';
+    b.rows[0].reference = { ...b.rows[0].reference!, staleSeconds: 901 };
+    for (const l of b.rows[0].listings) {
+      l.buyVsRefBps = null;
+      l.sellVsRefBps = null;
+    }
+    await recordBoardSnapshot(b);
+    const history = await getPremiumHistory({ ticker: 'QQQ', from: '2026-03-10T16:00:00Z', to: '2026-03-10T16:01:00Z', interval: '1m' });
+    expect(history.points[0].reference).toBeNull();
+    expect(history.points[0].listings[0].buyPerShare).toBe('401');
+  });
+
   test('a 1d bucket spanning the week covers both sessions', async () => {
     const h = await getPremiumHistory({ ticker: 'TSLA', from: '2026-03-08T00:00:00Z', to: '2026-03-16T00:00:00Z' });
     expect(h.interval).toBe('1h'); // auto: 8 days
@@ -204,6 +219,21 @@ describe('getPremiumStats', () => {
     expect(s.symbols).toEqual([]);
     expect(s.days).toBe(1);
     await expect(getPremiumStats('XYZ')).rejects.toThrow(/Unknown or disabled ticker/);
+  });
+
+  test('one-sided zero deviation is attributed correctly and future observations are excluded', async () => {
+    const now = new Date();
+    const b = board(now.toISOString(), [400, 400], [400, 400]);
+    b.rows = [{ ticker: 'QQQ', name: 'QQQ', reference: b.rows[0].reference, crossIssuerBuyGapBps: null, error: null,
+      listings: [listing('QQQ', 'robinhood', null, 400)] }];
+    await recordBoardSnapshot(b);
+    const future = structuredClone(b);
+    future.asOf = new Date(now.getTime() + 86_400_000).toISOString();
+    future.rows[0].listings[0].sellVsRefBps = 999;
+    await recordBoardSnapshot(future);
+    const stats = await getPremiumStats('QQQ', 1);
+    expect(stats.symbols[0].overall.samples).toBe(1);
+    expect(stats.symbols[0].overall.largestDeviation).toMatchObject({ side: 'sell', bps: 0 });
   });
 });
 
