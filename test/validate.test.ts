@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getAddress, toHex, type Address, type Hex } from 'viem';
-import { ADDR, CMD, RHC_CHAIN_ID } from '../src/config/constants';
+import { ADDR, CMD, RHC_CHAIN_ID, V4_ACTION } from '../src/config/constants';
 import { getTicker } from '../src/config/registry';
 import { enumerateRoutes, type RoutePlan } from '../src/venues/routes';
 import { encodeSwap, type SwapIntent } from '../src/build/encode';
@@ -101,6 +101,43 @@ describe('validator refuses tampered transactions', () => {
   test('disclosed fee silently dropped', () => {
     const s = intentFor(sellV4, 'sell');
     expectCode(() => validateTx(tx(encodeSwap({ ...s, feeRecipient: null }).data), vIntent(s)), 'FEE_MISSING');
+  });
+
+  test('a sell cannot charge the disclosed percentage twice or after the sweep', () => {
+    const i = intentFor(sellV4, 'sell');
+    const data = encodeSwap(i).data;
+    const duplicate = rebuild(data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.PAY_PORTION);
+      cmds.splice(k, 0, cmds[k]); ins.splice(k, 0, ins[k]);
+    });
+    expectCode(() => validateTx(tx(duplicate), vIntent(i)), 'UNEXPECTED_FEE');
+    const afterSweep = rebuild(data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.PAY_PORTION);
+      cmds.push(...cmds.splice(k, 1)); ins.push(...ins.splice(k, 1));
+    });
+    expectCode(() => validateTx(tx(afterSweep), vIntent(i)), 'UNEXPECTED_FEE');
+  });
+
+  test('v4 actions cannot repeat a swap while accounting for only one input', () => {
+    const i = intentFor(sellV4, 'sell');
+    const data = rebuild(encodeSwap(i).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V4_SWAP);
+      const [actions, params] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], ins[k]);
+      const bytes = Array.from(Buffer.from(actions.slice(2), 'hex'));
+      const swap = bytes.indexOf(V4_ACTION.SWAP_EXACT_IN);
+      bytes.splice(swap, 0, bytes[swap]);
+      const changed = [...params]; changed.splice(swap, 0, changed[swap]);
+      ins[k] = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], [toHex(new Uint8Array(bytes)), changed]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(i)), 'ACTION_ORDER');
+  });
+
+  test('permit deadlines must not exceed the approved validity window', () => {
+    const i = intentFor(buyV3, 'buy');
+    const expired = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, sigDeadline: BigInt(NOW - 1) } } };
+    const long = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, sigDeadline: BigInt(NOW + 1801) } } };
+    expectCode(() => validateTx(tx(encodeSwap(expired).data), vIntent(i)), 'PERMIT_EXPIRY');
+    expectCode(() => validateTx(tx(encodeSwap(long).data), vIntent(i)), 'PERMIT_EXPIRY');
   });
 
   test('extra TRANSFER command smuggled in', () => {
