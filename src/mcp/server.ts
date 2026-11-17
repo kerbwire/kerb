@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { enabledTickers, getTicker, listingId, type TickerEntry } from '../config/registry';
+import { catalogFilters, enabledTickers, filteredTickers, getTicker, listingId, type TickerEntry } from '../config/registry';
 import { getBoard } from '../quote/board';
 import { getQuote, QuoteError, type Quote } from '../quote/engine';
 import { getDepth } from '../quote/depth';
@@ -142,9 +142,10 @@ export function buildMcpServer(): McpServer {
   server.registerTool('kerb_list_assets', {
     title: 'List assets',
     description: `List the enabled underlying tickers and each issuer token that represents them (issuer, symbol, address, decimals, conversion model, verified). ${NOT_ADVICE}`,
+    inputSchema: catalogFilters,
     annotations: { ...READ_ONLY, openWorldHint: false },
-  }, async () => run(() => ({
-    tickers: enabledTickers().map((t) => ({ ticker: t.ticker, name: t.name, isin: t.isin, listings: t.listings.map(listingView) })),
+  }, async (filters) => run(() => ({
+    tickers: filteredTickers(filters).map((t) => ({ ticker: t.ticker, name: t.name, isin: t.isin, listings: t.listings.map(listingView) })),
   })));
 
   server.registerTool('kerb_resolve_ticker', {
@@ -251,6 +252,10 @@ export function buildMcpServer(): McpServer {
 const buckets = new Map<string, { tokens: number; at: number }>();
 function rateLimit(ip: string, perMin: number, cost = 1): boolean {
   const now = Date.now();
+  if (!buckets.has(ip) && buckets.size >= 4096) {
+    for (const [key, bucket] of buckets) if (now - bucket.at >= 60_000) buckets.delete(key);
+    if (buckets.size >= 4096) return false;
+  }
   const b = buckets.get(ip) ?? { tokens: perMin, at: now };
   b.tokens = Math.min(perMin, b.tokens + ((now - b.at) / 60_000) * perMin);
   b.at = now;
@@ -287,8 +292,23 @@ export function createMcpApp(): Hono {
     // Stateless server: no SSE stream to open (GET) and no session to end (DELETE).
     if (c.req.method !== 'POST') return rpcError(c, 405, -32000, 'Method not allowed. Send JSON-RPC requests with POST.', { allow: 'POST' });
 
-    const text = await c.req.text();
-    if (text.length > MAX_BODY_BYTES) return rpcError(c, 413, -32600, 'Request body too large.');
+    const reader = c.req.raw.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    if (reader) {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.byteLength;
+        if (bytes > MAX_BODY_BYTES) {
+          await reader.cancel();
+          return rpcError(c, 413, -32600, 'Request body too large.');
+        }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      text += decoder.decode();
+    }
     let body: unknown;
     try { body = JSON.parse(text); } catch { return rpcError(c, 400, -32700, 'Parse error: invalid JSON.'); }
 
