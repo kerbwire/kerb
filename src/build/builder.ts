@@ -9,10 +9,11 @@ import { encodeFunctionData, getAddress, parseEther, recoverTypedDataAddress, ty
 import { randomUUID } from 'node:crypto';
 import { rhcClient } from '../chain/clients';
 import { erc20Abi, permit2Abi } from '../chain/abis';
-import { tokenOverride } from '../chain/overrides';
 import { ADDR, RHC_CHAIN_ID } from '../config/constants';
-import { env } from '../config/env';
 import { findListing } from '../config/registry';
+import { assertRobinhoodCanonical } from '../chain/canonical';
+import { readConversion } from '../issuers/conversions';
+import { getQuoteById } from '../db/repo';
 import { enumerateRoutes, quotePlan, type RoutePlan } from '../venues/routes';
 import type { RouteOption } from '../quote/engine';
 import { encodeSwap, payloadHash, permitTypedData, type PermitSingle, type SwapIntent } from './encode';
@@ -22,7 +23,7 @@ export const PERMIT_TTL_S = 30 * 60;
 export const TX_DEADLINE_S = 10 * 60;
 
 export class BuildError extends Error {
-  constructor(public code: string, message: string, public status = 400) { super(message); }
+  constructor(public code: string, message: string, public status = 400, options?: ErrorOptions) { super(message, options); }
 }
 
 export function planFromOption(opt: Pick<RouteOption, 'listingId' | 'routeKey'> & { side?: 'buy' | 'sell' }, side?: 'buy' | 'sell'): RoutePlan {
@@ -84,8 +85,9 @@ export async function readAllowances(user: Address, token: Address) {
 
 /** Re-quote the exact route; refuse if the pool can no longer deliver the approved minimum. */
 export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigint, side: 'buy' | 'sell', feeBps: number) {
-  const q = await quotePlan(plan, swapIn).catch(() => null);
-  if (!q) throw new BuildError('NO_ROUTE', 'the route no longer quotes; request a fresh quote', 409);
+  const q = await quotePlan(plan, swapIn).catch((cause: unknown) => {
+    throw new BuildError('NO_ROUTE', 'the route no longer quotes; request a fresh quote', 409, { cause });
+  });
   const userGets = side === 'buy' ? q.amountOut : q.amountOut - (q.amountOut * BigInt(feeBps)) / 10_000n;
   if (userGets < minOut) throw new BuildError('PRICE_MOVED', 'the price moved past your minimum; request a fresh quote', 409);
   return q;
@@ -94,7 +96,6 @@ export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigi
 export function newBuild(args: {
   quoteId: string; opt: RouteOption; side: 'buy' | 'sell'; user: Address; eligibilitySnapshot: string; ttlMs: number;
 }): BuildRecord {
-  const e = env();
   const { opt } = args;
   return {
     buildId: `b_${randomUUID()}`,
@@ -111,7 +112,7 @@ export function newBuild(args: {
     minOut: opt.minOutRaw,
     feeBps: opt.kerbFee.bps,
     feeRaw: opt.kerbFee.raw,
-    feeRecipient: e.KERB_FEE_BPS > 0 ? e.KERB_FEE_RECIPIENT! : null,
+    feeRecipient: opt.kerbFee.bps > 0 ? opt.kerbFee.recipient : null,
     permit: null,
     status: 'awaiting_approval',
     tx: null,
@@ -123,14 +124,46 @@ export function newBuild(args: {
   };
 }
 
+async function checkIssuerState(b: BuildRecord) {
+  const found = findListing(b.listingId);
+  if (!found || !found.listing.verified) throw new BuildError('LISTING_NOT_ENABLED', 'listing is no longer verified', 409);
+  const quote = await getQuoteById(b.quoteId);
+  const option = quote?.routes.find((r) => r.routeId === b.routeId && r.listingId === b.listingId && r.routeKey === b.routeKey);
+  if (!option) throw new BuildError('QUOTE_NOT_FOUND', 'original quote is unavailable; request a fresh quote', 409);
+  const rh = found.ticker.listings.find((l) => l.issuer === 'robinhood');
+  if (!rh) throw new BuildError('LISTING_NOT_ENABLED', 'route token is unavailable', 409);
+  await assertRobinhoodCanonical(rhcClient(), rh.address);
+  const [symbol, decimals] = await Promise.all([
+    rhcClient().readContract({ address: rh.address, abi: erc20Abi, functionName: 'symbol' }),
+    rhcClient().readContract({ address: rh.address, abi: erc20Abi, functionName: 'decimals' }),
+  ]);
+  if (symbol !== rh.symbol || decimals !== rh.decimals) throw new BuildError('LISTING_NOT_ENABLED', 'route token identity changed', 409);
+  for (const listing of found.listing.issuer === 'robinhood' ? [found.listing] : [found.listing, rh]) {
+    const conversion = await readConversion(listing, true).catch(() => {
+      throw new BuildError('CONVERSION_READ_FAILED', 'Could not verify issuer conversion and controls; try again later', 503);
+    });
+    if (conversion.paused) throw new BuildError('TOKEN_PAUSED', 'issuer has paused a route token', 409);
+    if (conversion.pending) throw new BuildError('CORPORATE_ACTION_PENDING', 'issuer has a pending conversion change; request a fresh quote after it takes effect', 409);
+    if (listing.address === found.listing.address &&
+        (conversion.normalizationVersion !== option.conversion.normalizationVersion || !conversion.sharesPerToken.eq(option.sharesPerToken))) {
+      throw new BuildError('CONVERSION_CHANGED', 'issuer conversion changed; request a fresh quote', 409);
+    }
+  }
+}
+
 /** Compute the steps the wallet must take now. Mutates and returns the build record. */
 export async function prepareSteps(b: BuildRecord): Promise<{ build: BuildRecord; steps: Step[] }> {
+  await checkIssuerState(b);
+  const plan = planFromOption({ listingId: b.listingId, routeKey: b.routeKey }, b.side);
+  await requoteGuard(plan, BigInt(b.swapIn), BigInt(b.minOut), b.side, b.feeBps);
   const now = Math.floor(Date.now() / 1000);
   const totalIn = BigInt(b.totalIn);
   const a = await readAllowances(b.user, b.tokenIn);
   if (a.balance < totalIn) throw new BuildError('INSUFFICIENT_BALANCE', `wallet holds ${a.balance} of ${b.tokenIn}, needs ${totalIn}`);
   if (a.eth === 0n) throw new BuildError('NO_GAS', 'wallet has no ETH on Robinhood Chain for gas');
 
+  b.tx = null;
+  b.payloadHash = null;
   const steps: Step[] = [];
   if (a.erc20ToPermit2 < totalIn) {
     b.status = 'awaiting_approval';
@@ -159,13 +192,18 @@ export async function prepareSteps(b: BuildRecord): Promise<{ build: BuildRecord
 
 /** Build, validate and simulate the final swap transaction. */
 export async function finalizeSwap(b: BuildRecord, permitSignature: Hex | null): Promise<{ build: BuildRecord; step: Extract<Step, { kind: 'swap' }> }> {
+  await checkIssuerState(b);
   const plan = planFromOption({ listingId: b.listingId, routeKey: b.routeKey }, b.side);
   const now = Math.floor(Date.now() / 1000);
   let permit: SwapIntent['permit'];
   if (b.permit) {
     if (!permitSignature) throw new BuildError('PERMIT_SIGNATURE_REQUIRED', 'sign the Permit2 message first');
-    const signer = await recoverTypedDataAddress({ ...(permitTypedData(b.permit) as any), signature: permitSignature });
-    if (signer.toLowerCase() !== b.user.toLowerCase()) throw new BuildError('BAD_PERMIT_SIGNATURE', 'permit was not signed by the trading wallet');
+    const typedData = permitTypedData(b.permit);
+    const signer = await recoverTypedDataAddress({ ...typedData, signature: permitSignature }).catch(() => null);
+    if ((!signer || signer.toLowerCase() !== b.user.toLowerCase()) &&
+        !(await rhcClient().verifyTypedData({ address: b.user, ...typedData, message: { ...typedData.message }, signature: permitSignature }))) {
+      throw new BuildError('BAD_PERMIT_SIGNATURE', 'permit was not signed by the trading wallet');
+    }
     if (Number(b.permit.sigDeadline) <= now) throw new BuildError('PERMIT_EXPIRED', 'permit expired; rebuild');
     permit = { permit: b.permit, signature: permitSignature };
   }
@@ -179,7 +217,7 @@ export async function finalizeSwap(b: BuildRecord, permitSignature: Hex | null):
     chainId: RHC_CHAIN_ID, user: b.user, side: b.side, plan, totalIn: intent.totalIn, minOut: intent.minOut,
     feeBps: b.feeBps, feeRaw: intent.feeRaw, feeRecipient: b.feeRecipient, maxDeadlineSeconds: PERMIT_TTL_S, nowSeconds: now,
   });
-  const gas = await simulate(b.user, data, plan.tokenIn, intent.totalIn);
+  const gas = await simulate(b.user, data);
   const hash = payloadHash({ chainId: RHC_CHAIN_ID, from: b.user, to: ADDR.universalRouter, value: 0n, data });
   b.tx = { to: ADDR.universalRouter, data, value: '0', gas: gas ? ((gas * 13n) / 10n).toString() : null };
   b.payloadHash = hash;
@@ -190,24 +228,15 @@ export async function finalizeSwap(b: BuildRecord, permitSignature: Hex | null):
   };
 }
 
-/**
- * Simulate from the user's address on current state. If the ERC-20 approval to Permit2 is still pending
- * (the user just sent it), simulate with that approval overridden so the user is not blocked on inclusion;
- * the wallet's own estimate will catch a still-missing approval.
- */
-async function simulate(user: Address, data: Hex, tokenIn: Address, totalIn: bigint): Promise<bigint | null> {
+/** Simulate the exact transaction from the actual recipient without overriding token state. */
+async function simulate(user: Address, data: Hex): Promise<bigint | null> {
   const c = rhcClient();
   try {
     await c.call({ account: user, to: ADDR.universalRouter, data, value: 0n });
     return await c.estimateGas({ account: user, to: ADDR.universalRouter, data, value: 0n }).catch(() => null);
-  } catch (first: any) {
-    try {
-      const o = await tokenOverride(c, tokenIn, user, await c.readContract({ address: tokenIn, abi: erc20Abi, functionName: 'balanceOf', args: [user] }), [{ spender: ADDR.permit2, amount: totalIn }]);
-      await c.call({ account: user, to: ADDR.universalRouter, data, value: 0n, stateOverride: [o] });
-      return null;
-    } catch (e: any) {
-      throw new BuildError('SIMULATION_FAILED', `swap simulation reverted: ${e.shortMessage ?? first.shortMessage ?? 'unknown'}`, 422);
-    }
+  } catch (e: unknown) {
+    const detail = e && typeof e === 'object' && 'shortMessage' in e && typeof e.shortMessage === 'string' ? e.shortMessage : 'recipient restrictions or current chain state could not be verified';
+    throw new BuildError('SIMULATION_FAILED', `swap simulation failed: ${detail}`, 422, { cause: e });
   }
 }
 
