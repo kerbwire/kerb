@@ -36,6 +36,7 @@ export function enumerateRoutes(t: TickerEntry, listing: Listing, side: Side): R
   const rh = t.listings.find((l) => l.issuer === 'robinhood')!;
   const plans: RoutePlan[] = [];
   for (const p of t.usdgPools) {
+    const poolLabel = p.venue === 'uniswap-v3' ? `Uniswap v3 ${pct(p.fee)}` : `Uniswap v4 ${pct(p.key.fee)}`;
     if (listing.issuer === 'robinhood') {
       const hop = poolHop(p, side === 'buy' ? ADDR.usdg : rh.address, side === 'buy' ? rh.address : ADDR.usdg);
       plans.push({
@@ -43,7 +44,7 @@ export function enumerateRoutes(t: TickerEntry, listing: Listing, side: Side): R
         tokenIn: side === 'buy' ? ADDR.usdg : listing.address,
         tokenOut: side === 'buy' ? listing.address : ADDR.usdg,
         hops: [hop],
-        label: p.venue === 'uniswap-v3' ? `Uniswap v3 ${pct(p.fee)}` : `Uniswap v4 ${pct(p.key.fee)}`,
+        label: poolLabel,
       });
     } else if (listing.issuer === 'ondo') {
       // USDG <-> RH token on a v3 or v4 pool, then the Ondo StablePair (v4). A v3 first hop makes a mixed route.
@@ -56,7 +57,7 @@ export function enumerateRoutes(t: TickerEntry, listing: Listing, side: Side): R
         tokenIn: side === 'buy' ? ADDR.usdg : listing.address,
         tokenOut: side === 'buy' ? listing.address : ADDR.usdg,
         hops,
-        label: `${p.venue === 'uniswap-v3' ? `Uniswap v3 ${pct(p.fee)}` : `Uniswap v4 ${pct(p.key.fee)}`} → Ondo StablePair`,
+        label: side === 'buy' ? `${poolLabel} → Ondo StablePair` : `Ondo StablePair → ${poolLabel}`,
       });
     }
   }
