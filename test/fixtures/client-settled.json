@@ -1,0 +1,31 @@
+{
+  "build": {
+    "buildId": "b_1bc2d5db-b640-4b4e-9e50-bf2e685e44a8", "status": "submitted", "side": "buy",
+    "listingId": "rhc:0x322F0929c4625eD5bAd873c95208D54E1c003b2d", "totalIn": "1000000000", "minOut": "2614530178499588011", "feeBps": 10,
+    "payloadHash": "0x959f9dfec81e1a3b028453a4d76a8d55075e9371997ef37cc49ac20411a2fdc1", "expiresAt": "2026-11-16T23:24:04.495Z"
+  },
+  "submissions": [{
+    "id": "s_9bf82ea8-0203-4c9e-8849-53fb9d4384f3", "txHash": "0x084e0b6619880d38fabf0c2f51b4b7d4513f2b317a98affc40290db2352357fa",
+    "status": "confirmed", "detail": "settled", "blockNumber": 116120757,
+    "reconciliation": { "ok": true, "issues": [], "minOut": "2614530178499588011", "amountIn": "1000000000", "amountOut": "2627668521105113579", "quotedOut": null, "feeTransferred": "1000000" }
+  }],
+  "receipt": {
+    "id": "rc_431d8bab-8420-450f-ba3a-829121abe2e4",
+    "body": {
+      "v": 1,
+      "fee": { "bps": 10, "token": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", "amount": "1000000", "recipient": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" },
+      "gas": { "used": "250145", "ethPaid": "1.751015e-12", "effectiveGasPrice": "7" },
+      "side": "buy", "usdg": "1000.000000", "route": "Uniswap v3 0.05%",
+      "actual": { "issues": [], "amountIn": "1000000000", "amountOut": "2627668521105113579" },
+      "issuer": "robinhood", "quoted": { "minOut": "2614530178499588011", "totalIn": "1000000000", "expectedOut": "2627668521105113579" },
+      "signer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "status": "settled", "ticker": "TSLA",
+      "txHash": "0x084e0b6619880d38fabf0c2f51b4b7d4513f2b317a98affc40290db2352357fa", "wallet": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "buildId": "b_1bc2d5db-b640-4b4e-9e50-bf2e685e44a8", "chainId": 4663,
+      "listing": { "id": "rhc:0x322F0929c4625eD5bAd873c95208D54E1c003b2d", "symbol": "TSLA", "address": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d" },
+      "quoteId": "q_dee0a4e3-0ec9-4666-99d7-8f7dc2499e0c", "routeId": "r_b577e53a", "tokenIn": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", "issuedAt": "2026-11-16T22:54:25.677Z", "tokenOut": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+      "receiptId": "rc_431d8bab-8420-450f-ba3a-829121abe2e4", "blockNumber": "116120757", "payloadHash": "0x959f9dfec81e1a3b028453a4d76a8d55075e9371997ef37cc49ac20411a2fdc1",
+      "submissionId": "s_9bf82ea8-0203-4c9e-8849-53fb9d4384f3", "sharesPerToken": "1", "underlyingShares": "2.62766852110511", "eligibilitySnapshot": "0xb825733c18d4988d447cdf5519491b7254d3a6af46a3cec8621d1143701278bb", "normalizationVersion": "kerb-norm-1"
+    },
+    "bodyHash": "0x4cba4aef55f7635c094ebcdb57f08e237208eddc752bc3e8cbcbe9e5287d2ce8", "signer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "signature": "0x586f2f6978849d9534ae31e00f463b3c1b84ccedef1199ec0c6a63f3db914a706e43f347c482bf59ecfe624b5c432950d63b596b7c7411d4c3dcfaf6360ca79f1c"
+  }
+}
