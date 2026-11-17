@@ -1,6 +1,8 @@
 import { getAddress, type Address, type Hex } from 'viem';
+import { z } from 'zod';
 import registryJson from './registry.rhc.json';
 import { env } from './env';
+import { RHC_CHAIN_ID } from './constants';
 
 export interface V4PoolKey { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address }
 
@@ -53,6 +55,37 @@ export function getRegistry(): Registry {
 export function enabledTickers(): TickerEntry[] {
   const allow = new Set(env().ENABLED_TICKERS.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean));
   return registry.tickers.filter((t) => allow.has(t.ticker));
+}
+
+export const catalogFilters = z.object({
+  class: z.enum(['stock', 'etf', 'gold', 'commodity', 'treasury', 'credit', 'real_estate', 'stable_quote']).optional(),
+  chain: z.enum(['rhc', 'ethereum', 'solana', 'bnb', 'base', 'arbitrum', 'plume', 'hyperliquid']).optional(),
+  routeMode: z.enum(['dex_route', 'data_only', 'skip']).optional(),
+  tier: z.enum(['T1', 'T1-data', 'T2', 'T3', 'skip']).optional(),
+}).strict();
+
+const assetClasses: Record<string, 'stock' | 'etf'> = {
+  AAPL: 'stock', NVDA: 'stock', TSLA: 'stock', META: 'stock', GOOGL: 'stock', MSTR: 'stock',
+  CRCL: 'stock', SPCX: 'stock', GME: 'stock', AMZN: 'stock', MSFT: 'stock', COIN: 'stock', PLTR: 'stock',
+  SPY: 'etf', QQQ: 'etf',
+};
+
+export class CatalogFilterError extends Error {
+  code = 'FILTER_METADATA_UNAVAILABLE';
+  constructor() { super('Catalog metadata is unavailable for this filter'); }
+}
+
+export function filteredTickers(filters: z.infer<typeof catalogFilters>): TickerEntry[] {
+  const tickers = enabledTickers();
+  if ((filters.class && tickers.some((t) => !assetClasses[t.ticker]))
+    || (filters.chain && registry.chainId !== RHC_CHAIN_ID)
+    || ((filters.routeMode || filters.tier) && tickers.some((t) => t.listings.some((l) => !['robinhood', 'ondo'].includes(l.issuer))))
+    || (filters.routeMode && tickers.some((t) => !t.usdgPools.length || !t.listings.some((l) => l.issuer === 'robinhood')
+      || t.listings.some((l) => l.issuer === 'ondo' && !l.stablePair)))) throw new CatalogFilterError();
+  // T1 is the roadmap's issuer tier, not proof of current execution eligibility.
+  if ((filters.chain && filters.chain !== 'rhc') || (filters.routeMode && filters.routeMode !== 'dex_route')
+    || (filters.tier && filters.tier !== 'T1')) return [];
+  return tickers.filter((t) => !filters.class || assetClasses[t.ticker] === filters.class);
 }
 
 export function getTicker(ticker: string): TickerEntry | undefined {
