@@ -3,7 +3,7 @@
  * Built from the same quote engine as trading (buy and sell of ~$100), so the numbers are what the pools would
  * actually pay or charge right now, not a mid-price estimate. Cached briefly to protect the RPC.
  */
-import { enabledTickers } from '../config/registry';
+import { enabledTickers, listingId, type Listing } from '../config/registry';
 import { getQuote, type Quote, type RouteOption } from './engine';
 import { Decimal } from '../normalize/units';
 
@@ -58,17 +58,21 @@ export async function getBoard(): Promise<Board> {
 export function clearBoardCache() { cache = null; }
 
 async function buildBoard(): Promise<Board> {
+  const tickers = enabledTickers();
   const rows: BoardRow[] = [];
-  // Sequential per ticker keeps the public RPC within rate limits; each ticker's buy/sell run in parallel.
-  for (const t of enabledTickers()) {
-    try {
-      const buy = await getQuote({ ticker: t.ticker, side: 'buy', amount: BOARD_PROBE_USD });
-      const refMid = buy.reference ? new Decimal(buy.reference.mid) : buy.routes[0] ? new Decimal(buy.routes[0].execPricePerShare) : null;
-      const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(BOARD_PROBE_USD).div(refMid).toDecimalPlaces(8).toString() }).catch(() => null) : null;
-      rows.push(toRow(t.ticker, t.name, buy, sell, t.listings.map((l) => ({ symbol: l.symbol, issuer: l.issuer }))));
-    } catch (err) {
-      rows.push({ ticker: t.ticker, name: t.name, reference: null, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message });
-    }
+  // Limit concurrent tickers to avoid a cold board overwhelming the public RPC.
+  for (let i = 0; i < tickers.length; i += 3) {
+    const batch = await Promise.all(tickers.slice(i, i + 3).map(async (t): Promise<BoardRow> => {
+      try {
+        const buy = await getQuote({ ticker: t.ticker, side: 'buy', amount: BOARD_PROBE_USD });
+        const refMid = buy.reference ? new Decimal(buy.reference.mid) : buy.routes[0] ? new Decimal(buy.routes[0].execPricePerShare) : null;
+        const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(BOARD_PROBE_USD).div(refMid).toDecimalPlaces(8).toString() }).catch(() => null) : null;
+        return toRow(t.ticker, t.name, buy, sell, t.listings);
+      } catch (err) {
+        return { ticker: t.ticker, name: t.name, reference: null, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message };
+      }
+    }));
+    rows.push(...batch);
   }
   return {
     asOf: new Date().toISOString(),
@@ -78,17 +82,18 @@ async function buildBoard(): Promise<Board> {
   };
 }
 
-function toRow(ticker: string, name: string, buy: Quote, sell: Quote | null, listings: { symbol: string; issuer: string }[]): BoardRow {
-  const ref = buy.reference ? new Decimal(buy.reference.mid) : null;
+function toRow(ticker: string, name: string, buy: Quote, sell: Quote | null, listings: Listing[]): BoardRow {
+  const ref = buy.reference && Number.isFinite(buy.reference.staleSeconds) && buy.reference.staleSeconds <= 15 * 60 ? new Decimal(buy.reference.mid) : null;
   const vsRef = (p: string | null) => (p && ref ? new Decimal(p).div(ref).minus(1).mul(10_000).toDecimalPlaces(1).toNumber() : null);
-  const out: BoardListing[] = listings.map(({ symbol, issuer }) => {
+  const out: BoardListing[] = listings.map((listing) => {
+    const { symbol, issuer } = listing;
     const b = buy.routes.find((r) => r.symbol === symbol) as RouteOption | undefined;
     const s = sell?.routes.find((r) => r.symbol === symbol) as RouteOption | undefined;
     const refusal = buy.refusals.find((r) => r.symbol === symbol);
     const buyPx = b?.execPricePerShare ?? null;
     const sellPx = s?.execPricePerShare ?? null;
     return {
-      listingId: b?.listingId ?? s?.listingId ?? refusal?.listingId ?? '',
+      listingId: listingId(listing),
       symbol, issuer,
       sharesPerToken: b?.sharesPerToken ?? s?.sharesPerToken ?? null,
       buyPerShare: buyPx, sellPerShare: sellPx,
