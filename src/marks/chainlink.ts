@@ -27,6 +27,7 @@ export async function readFeed(feed: Address): Promise<FeedReading | null> {
     ]);
     if (rd[1] <= 0n) return null;
     const updatedAt = Number(rd[3]);
+    if (!Number.isSafeInteger(updatedAt) || updatedAt <= 0 || updatedAt > Math.floor(Date.now() / 1000)) return null;
     return {
       feed,
       price: formatUnits(rd[1], dec),
