@@ -7,7 +7,9 @@
  *
  * Seed addresses below came from discovery on 4 Nov 2026 (docs/STAGE1_FINDINGS.md). Every one is re-read here.
  */
+import { isDeepStrictEqual } from 'node:util';
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, parseUnits, formatUnits, type Address, type Hex } from 'viem';
+import { assertRobinhoodCanonical } from '../src/chain/canonical';
 import { rhcClient, ethClient, bscClient } from '../src/chain/clients';
 import { ADDR, RHC_CHAIN_ID, V4_DYNAMIC_FEE_FLAG, ZERO_ADDRESS } from '../src/config/constants';
 import { erc20Abi, rhStockTokenAbi, ondoSharesOracleAbi, ondoGmTokenAbi, chainlinkAbi, v3FactoryAbi, v3QuoterV2Abi, v4QuoterAbi } from '../src/chain/abis';
@@ -41,12 +43,11 @@ const V4_TIERS = [ [100, 1], [500, 10], [3000, 60], [10000, 200] ] as const;
 const V3_FEES = [100, 500, 3000, 10000] as const;
 const PROBE_USD = '100';
 
-const rhc = rhcClient();
-const eth = ethClient();
-const bsc = bscClient();
-const fails: string[] = [];
-const fail = (m: string) => { fails.push(m); console.error('  ✗', m); };
-const ok = (m: string) => console.log('  ✓', m);
+export async function finalizeRegistry(registry: Registry, failures: readonly string[], checkOnly: boolean, output: string): Promise<boolean> {
+  if (failures.length) return false;
+  if (!checkOnly) await Bun.write(output, JSON.stringify(registry, null, 2) + '\n');
+  return true;
+}
 
 export function v4PoolId(k: V4PoolKey): Hex {
   return keccak256(encodeAbiParameters(
@@ -64,9 +65,16 @@ const stateViewAbi = parseAbi([
 ]);
 
 async function main() {
+  const rhc = rhcClient();
+  const eth = ethClient();
+  const bsc = bscClient();
+  const fails: string[] = [];
+  const fail = (m: string) => { fails.push(m); console.error('  ✗', m); };
+  const ok = (m: string) => console.log('  ✓', m);
   console.log('Chain');
   const chainId = await rhc.getChainId();
-  chainId === RHC_CHAIN_ID ? ok(`chainId ${chainId}`) : fail(`chainId ${chainId} != ${RHC_CHAIN_ID}`);
+  if (chainId !== RHC_CHAIN_ID) throw new Error(`chainId ${chainId} != ${RHC_CHAIN_ID}`);
+  ok(`chainId ${chainId}`);
   for (const [name, a] of Object.entries(ADDR)) {
     if (name === 'ondoSharesOracleEth' || name === 'ondoSharesOracleBsc') continue;
     const code = await rhc.getCode({ address: a });
@@ -91,6 +99,8 @@ async function main() {
     if (!asset) { fail(`${ticker} not in Robinhood /rhj/assets`); continue; }
     const dep = asset.deployments.find((d: any) => d.chainId === RHC_CHAIN_ID);
     const rhToken = getAddress(dep.contractAddress);
+    const canonical = await assertRobinhoodCanonical(rhc, rhToken);
+    ok(`RH token beacon ${canonical.beacon}, implementation ${canonical.implementation}`);
 
     // Robinhood listing
     const [sym, dec, ui] = await Promise.all([
@@ -217,20 +227,32 @@ async function main() {
 
   if (CHECK_ONLY) {
     const committed: Registry = JSON.parse(await Bun.file(OUT).text());
+    if (committed.chainId !== RHC_CHAIN_ID) fail(`registry chainId ${committed.chainId} != ${RHC_CHAIN_ID}`);
+    if (!committed.tickers.length) fail('registry has no tickers');
     for (const t of committed.tickers) {
       const live = tickers.find((x) => x.ticker === t.ticker);
       if (!live) { fail(`${t.ticker} no longer verifies`); continue; }
+      if (t.name !== live.name || t.isin !== live.isin) fail(`${t.ticker} metadata changed`);
+      if (t.listings.length !== live.listings.length) fail(`${t.ticker} listings changed`);
       for (const l of t.listings) {
         const ll = live.listings.find((x) => x.issuer === l.issuer);
-        if (!ll || ll.address !== l.address) fail(`${t.ticker}/${l.issuer} address changed`);
-        if (l.verified && !ll?.verified) fail(`${t.ticker}/${l.issuer} conversion no longer verifies`);
+        if (!ll) { fail(`${t.ticker}/${l.issuer} no longer verifies`); continue; }
+        const { verified: wasVerified, ...recorded } = l;
+        const { verified: isVerified, ...current } = ll;
+        if (!isDeepStrictEqual(recorded, current)) fail(`${t.ticker}/${l.issuer} listing changed`);
+        if (wasVerified && !isVerified) fail(`${t.ticker}/${l.issuer} conversion no longer verifies`);
+      }
+      for (const pool of t.usdgPools) {
+        if (!live.usdgPools.some((current) => isDeepStrictEqual(pool, current))) fail(`${t.ticker} pool no longer verifies`);
       }
     }
-  } else {
-    await Bun.write(OUT, JSON.stringify(registry, null, 2) + '\n');
-    console.log(`\nWrote ${OUT}`);
   }
-  if (fails.length) { console.error(`\n${fails.length} check(s) failed`); process.exit(1); }
+  if (!await finalizeRegistry(registry, fails, CHECK_ONLY, OUT)) {
+    console.error(`\n${fails.length} check(s) failed`);
+    process.exitCode = 1;
+    return;
+  }
+  if (!CHECK_ONLY) console.log(`\nWrote ${OUT}`);
   console.log('\nAll checks passed');
 }
 
