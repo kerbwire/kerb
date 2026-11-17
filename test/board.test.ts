@@ -21,7 +21,7 @@ mock.module('../src/quote/engine', () => ({
     peak = Math.max(peak, running);
     try {
       await Promise.resolve();
-      if (request.ticker === 'TSLA') throw new Error('test provider failure');
+      if (request.ticker === 'TSLA' || request.ticker === 'AAPL') throw new Error('max 10 USD per trade');
       return {
         quoteId: request.ticker, ticker: request.ticker, name: request.ticker, side: request.side,
         amount: request.amount, slippageBps: 50, createdAt: '', expiresAt: '', routes: [], refusals: [],
@@ -39,6 +39,14 @@ describe('board cold build', () => {
   test('shares in-flight work, bounds ticker concurrency, preserves order and reports individual failures', async () => {
     setEnvForTests({ DATA_ONLY: 'false', ROUTING_ENABLED: 'true' });
     clearBoardCache();
+    const originalFetch = globalThis.fetch;
+    const generatedAt = new Date(Date.now() - 10_000).toISOString();
+    globalThis.fetch = Object.assign(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/TSLA')) return Response.json({ quotes: [{ bid: '100', ask: '102', generatedAt, isTradingHalt: false }] });
+      if (url.endsWith('/AAPL')) return Response.json({ quotes: [{ bid: 'NaN', ask: '102', generatedAt }] });
+      throw new Error(`Unexpected fetch: ${url}`);
+    }, { preconnect: originalFetch.preconnect });
     active = true;
     try {
       const expected = enabledTickers().map((t) => t.ticker);
@@ -50,8 +58,17 @@ describe('board cold build', () => {
       const available = first.rows.find((r) => !r.error)!;
       const entry = enabledTickers().find((t) => t.ticker === available.ticker)!;
       expect(available.listings.map((l) => l.listingId)).toEqual(entry.listings.map((l) => `rhc:${getAddress(l.address)}`));
-      expect(first.rows.find((r) => r.ticker === 'TSLA')?.error).toBe('test provider failure');
+      const failed = first.rows.find((r) => r.ticker === 'TSLA')!;
+      expect(failed.error).toBe('max 10 USD per trade');
+      expect(failed.reference).toEqual({ source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt, staleSeconds: expect.any(Number) });
+      expect(failed.listings).toEqual([]);
+      expect(failed.crossIssuerBuyGapBps).toBeNull();
+      const unavailable = first.rows.find((r) => r.ticker === 'AAPL')!;
+      expect(unavailable.error).toBe('max 10 USD per trade');
+      expect(unavailable.reference).toBeNull();
+      expect(unavailable.listings).toEqual([]);
     } finally {
+      globalThis.fetch = originalFetch;
       active = false;
       clearBoardCache();
     }
