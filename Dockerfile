@@ -5,8 +5,19 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
-# Offline test suite + typecheck gate the image; the web client is built here.
-RUN bun run web:build && bun test && bunx tsc --noEmit -p .
+# Backend checks are independent of the supplied React/Vite package.
+RUN bun test && bunx tsc --noEmit -p .
+
+FROM node:24-alpine AS frontend-build
+WORKDIR /app
+RUN npm install --global pnpm@11.25.0
+COPY --from=build /app/node_modules ./node_modules
+COPY src/client.ts ./src/client.ts
+COPY src/chain/abis.ts ./src/chain/abis.ts
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/
+RUN pnpm --dir frontend install --frozen-lockfile
+COPY frontend ./frontend
+RUN pnpm --dir frontend build
 
 FROM oven/bun:1.4.4-slim
 WORKDIR /app
@@ -16,7 +27,7 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/src ./src
 COPY --from=build /app/migrations ./migrations
 COPY --from=build /app/scripts ./scripts
-COPY --from=build /app/web/dist ./web/dist
+COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 EXPOSE 8787
 USER bun
