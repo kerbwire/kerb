@@ -1,0 +1,71 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ApiConfig, Asset, SignedReceipt } from '../../src/client';
+import { ReceiptDetails, TradeReceipt } from '../src/dashboard/ReceiptDetails';
+
+const receipt: SignedReceipt = JSON.parse(readFileSync(new URL('./fixtures/recovered-buy-receipt.json', import.meta.url), 'utf8'));
+const config: Pick<ApiConfig, 'chainId' | 'chainName' | 'paymentToken'> = {
+  chainId: 4663, chainName: 'Robinhood Chain', paymentToken: { symbol: 'USDG', address: receipt.body.tokenIn, decimals: 6 },
+};
+const assets: Asset[] = [{ ticker: 'TSLA', name: 'Tesla', isin: '', listings: [{ listingId: receipt.body.listing.id, issuer: 'robinhood', symbol: 'TSLA', address: receipt.body.tokenOut, decimals: 18, conversion: 'erc8056_ui_multiplier', verified: true }] }];
+const verification = 'Signature and body match the server-advertised signer. This is not independent trust or proof of settlement.';
+const render = (value: SignedReceipt, catalog: Asset[] | null = assets) => renderToStaticMarkup(<ReceiptDetails receipt={value} config={config} assets={catalog} verification={verification}/>);
+
+describe('signed receipt details', () => {
+  test('renders the settled fork buy with actual, quoted and normalized values in their proper units', () => {
+    const html = render(receipt);
+    expect(html).toContain('<dt>Receipt-reported status</dt><dd>Settled</dd>');
+    expect(html).toContain('<dt>Actual input</dt><dd>1,000 USDG</dd>');
+    expect(html).toContain('<dt>Actual output</dt><dd><span aria-label="2.625610819132047125 TSLA tokens" title="2.625610819132047125 TSLA tokens">≈2.62561 TSLA tokens</span></dd>');
+    expect(html).toContain('<dt>Normalized output</dt><dd><span aria-label="2.62561081913204 underlying shares" title="2.62561081913204 underlying shares">≈2.62561 underlying shares</span></dd>');
+    expect(html).toContain('<dt>Fee transferred</dt><dd>1 USDG</dd>');
+    const [primary, technical] = html.split('<details><summary>Technical and quoted details</summary>');
+    expect(primary).not.toContain('Transaction hash');
+    expect(primary).not.toContain('Quoted output');
+    expect(technical).toContain('<dt>Actual output (exact)</dt><dd>2.625610819132047125 TSLA tokens</dd>');
+    expect(technical).toContain('<dt>Normalized output (exact)</dt><dd>2.62561081913204 underlying shares</dd>');
+    expect(technical).toContain(receipt.body.txHash);
+    expect(html).toContain('<dt>Quoted output</dt><dd>2.625610819132047125 TSLA tokens</dd>');
+    expect(html).toContain('<dt>Minimum output</dt><dd>2.612482765036386889 TSLA tokens</dd>');
+    expect(html).toContain(receipt.body.txHash);
+    expect(html).toContain(verification);
+    expect(html).not.toContain('2625610819132047125');
+  });
+
+  test('renders a synthetic sell with token input, shares and USDG output', () => {
+    const sell: SignedReceipt = { ...receipt, body: { ...receipt.body, side: 'sell', tokenIn: receipt.body.tokenOut, tokenOut: receipt.body.tokenIn, actual: { amountIn: '250000000000000000', amountOut: '95904000', issues: [] }, underlyingShares: '0.25', quoted: { totalIn: '250000000000000000', expectedOut: '96000000', minOut: '90000000' }, fee: { ...receipt.body.fee, amount: '96000' } } };
+    const html = render(sell);
+    expect(html).toContain('<dt>Actual input</dt><dd>0.25 TSLA tokens</dd>');
+    expect(html).toContain('<dt>Actual output</dt><dd>95.904 USDG</dd>');
+    expect(html).toContain('<dt>Normalized input</dt><dd>0.25 underlying shares</dd>');
+    expect(html).toContain('<dt>Fee transferred</dt><dd>0.096 USDG</dd>');
+    expect(html).toContain('<dt>Minimum output</dt><dd>90 USDG</dd>');
+  });
+
+  test('does not claim settlement for reverted, incomplete or inconsistent records', () => {
+    const reverted = render({ ...receipt, body: { ...receipt.body, status: 'reverted', actual: null, underlyingShares: null } });
+    expect(reverted).toContain('<dt>Receipt-reported status</dt><dd>Reverted</dd>');
+    expect(reverted).toContain('<dt>Actual output</dt><dd>—</dd>');
+    expect(reverted).toContain('<dt>Fee transferred</dt><dd>—</dd>');
+    expect(render({ ...receipt, body: { ...receipt.body, actual: null } })).toContain('Settlement reported; actual amounts unavailable');
+    expect(render({ ...receipt, body: { ...receipt.body, actual: { amountIn: '1000000000', amountOut: '1', issues: [] } } })).toContain('Settlement reported with issues');
+    const unknown = render(receipt, null);
+    expect(unknown).toContain('Settlement reported; asset details unavailable');
+    expect(unknown).toContain('<dt>Actual output</dt><dd>—</dd>');
+  });
+
+  test('post-trade view only displays the exact matching receipt and distinguishes verification state', () => {
+    const props = { receipt, buildId: receipt.body.buildId, txHash: receipt.body.txHash, config, assets };
+    const html = renderToStaticMarkup(<TradeReceipt {...props} verified={true}/>);
+    expect(html).toContain('<dt>Actual input</dt><dd>1,000 USDG</dd>');
+    expect(html).toContain('≈2.62561 TSLA tokens');
+    expect(html).toContain('aria-label="2.625610819132047125 TSLA tokens"');
+    expect(html).toContain('Export exact receipt');
+    expect(html).toContain('server-advertised signer');
+    expect(renderToStaticMarkup(<TradeReceipt {...props} verified={false}/>)).toContain('could not be verified');
+    expect(renderToStaticMarkup(<TradeReceipt {...props} verified={null}/>)).toContain('Checking signature integrity');
+    expect(renderToStaticMarkup(<TradeReceipt {...props} buildId="another-build" verified={true}/>)).toBe('');
+    expect(renderToStaticMarkup(<TradeReceipt {...props} txHash="0xwrong" verified={true}/>)).toBe('');
+  });
+});
