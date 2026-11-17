@@ -81,7 +81,8 @@ export function validateTx(tx: { chainId: number; to: Address; value: bigint; da
         if (!eq(p.details.token, plan.tokenIn)) fail('PERMIT_TOKEN', `permit token ${p.details.token}`);
         if (!eq(p.spender, ADDR.universalRouter)) fail('PERMIT_SPENDER', `spender ${p.spender}`);
         if (p.details.amount > intent.totalIn) fail('PERMIT_CAP', `permit ${p.details.amount} > cap ${intent.totalIn}`);
-        if (Number(p.details.expiration) > intent.nowSeconds + intent.maxDeadlineSeconds) fail('PERMIT_EXPIRY', 'permit expiration too long');
+        if (Number(p.details.expiration) <= intent.nowSeconds || Number(p.details.expiration) > intent.nowSeconds + intent.maxDeadlineSeconds ||
+            p.sigDeadline <= BigInt(intent.nowSeconds) || p.sigDeadline > BigInt(intent.nowSeconds + intent.maxDeadlineSeconds)) fail('PERMIT_EXPIRY', 'permit validity outside the approved window');
         break;
       }
       case CMD.PERMIT2_TRANSFER_FROM: {
@@ -132,6 +133,10 @@ export function validateTx(tx: { chainId: number; to: Address; value: bigint; da
         const [actionsHex, params] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], input);
         const actions = Array.from(hexToBytes(actionsHex));
         if (actions.length !== params.length) fail('MALFORMED', 'actions/params mismatch');
+        const expectedActions = first
+          ? [V4_ACTION.SWAP_EXACT_IN, V4_ACTION.SETTLE_ALL, side === 'buy' && last ? V4_ACTION.TAKE_ALL : V4_ACTION.TAKE]
+          : [V4_ACTION.SETTLE, V4_ACTION.SWAP_EXACT_IN, side === 'buy' && last ? V4_ACTION.TAKE_ALL : V4_ACTION.TAKE];
+        if (actions.length !== expectedActions.length || actions.some((action, index) => action !== expectedActions[index])) fail('ACTION_ORDER', 'unexpected v4 action sequence');
         let swapIn: bigint | null = null, settled = false, taken = false, routerFunded = false;
         actions.forEach((a, j) => {
           const p = params[j];
@@ -186,7 +191,7 @@ export function validateTx(tx: { chainId: number; to: Address; value: bigint; da
         break;
       }
       case CMD.PAY_PORTION: {
-        if (side !== 'sell' || segIdx !== segs.length) fail('UNEXPECTED_FEE', 'portion fee only after a completed sell');
+        if (side !== 'sell' || segIdx !== segs.length || feeBips !== null || sweepSeen) fail('UNEXPECTED_FEE', 'one portion fee is allowed after a completed sell and before the sweep');
         const [token, recipient, bips] = decodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], input);
         if (!eq(token, ADDR.usdg)) fail('FEE_TOKEN', `${token}`);
         if (!intent.feeRecipient || !eq(recipient, intent.feeRecipient)) fail('FEE_RECIPIENT', `${recipient}`);
@@ -195,7 +200,7 @@ export function validateTx(tx: { chainId: number; to: Address; value: bigint; da
         break;
       }
       case CMD.SWEEP: {
-        if (side !== 'sell' || segIdx !== segs.length) fail('UNEXPECTED_SWEEP', 'sweep only after a completed sell');
+        if (side !== 'sell' || segIdx !== segs.length || sweepSeen) fail('UNEXPECTED_SWEEP', 'one sweep is allowed after a completed sell');
         const [token, recipient, amountMin] = decodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], input);
         if (!eq(token, plan.tokenOut)) fail('SWEEP_TOKEN', `${token}`);
         if (!eq(recipient, user)) fail('RECIPIENT_MISMATCH', `sweep to ${recipient}`);
