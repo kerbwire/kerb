@@ -26,6 +26,7 @@ const PAUSE_MANAGER = getAddress('0x00000000000000000000000000000000000000aa');
 // Per-test knobs.
 let conversionImpl: (l: any) => Promise<any>;
 let failTotalSupply = false;
+let feedUpdatedAt = 0n;
 
 const okConversion = (l: any) => Promise.resolve({
   sharesPerToken: sharesPerToken(l.issuer === 'ondo' ? '1.0123' : '1'),
@@ -38,6 +39,8 @@ const okConversion = (l: any) => Promise.resolve({
 
 const fakeClient = {
   readContract: async ({ functionName }: { functionName: string }) => {
+    if (functionName === 'latestRoundData') return [1n, 25050000000n, feedUpdatedAt, feedUpdatedAt, 1n] as const;
+    if (functionName === 'decimals') return 8;
     if (functionName === 'totalSupply') {
       if (failTotalSupply) throw new Error('rpc timeout');
       return 1234n * 10n ** 18n;
@@ -50,11 +53,11 @@ const fakeClient = {
 
 mock.module('../src/issuers/conversions', () => ({
   ...realConversions,
-  readConversion: (l: any) => (active ? conversionImpl(l) : realReadConversion(l)),
+  readConversion: (...args: Parameters<typeof realReadConversion>) => (active ? conversionImpl(args[0]) : realReadConversion(...args)),
 }));
 mock.module('../src/marks/robinhood', () => ({
   ...realRobinhood,
-  getAsset: (token: Address) => (active
+  getAsset: (...args: Parameters<typeof realGetAsset>) => (active
     ? Promise.resolve({
       tokenSymbol: 'TSLA', tokenName: 'Tesla', isin: 'US88160R1014', status: 'ASSET_STATUS_ACTIVE',
       currentMultiplier: '1', pendingMultiplier: '', tokenDecimals: 18,
@@ -62,9 +65,9 @@ mock.module('../src/marks/robinhood', () => ({
         REGULAR: { fractional: 'TRADING_STATUS_TRADABLE', whole: 'TRADING_STATUS_TRADABLE' },
         OVERNIGHT: { fractional: 'TRADING_STATUS_UNTRADABLE', whole: 'TRADING_STATUS_UNTRADABLE' },
       },
-      deployments: [{ contractAddress: token, chainId: 4663 }],
+      deployments: [{ contractAddress: args[0], chainId: 4663 }],
     })
-    : realGetAsset(token)),
+    : realGetAsset(...args)),
 }));
 mock.module('../src/marks/chainlink', () => ({
   ...realChainlink,
@@ -93,6 +96,15 @@ beforeEach(() => {
 afterAll(() => { active = false; });
 
 describe('token passport', () => {
+  test('Chainlink readings reject missing and future update timestamps', async () => {
+    feedUpdatedAt = BigInt(Math.floor(Date.now() / 1000) - 60);
+    expect((await realReadFeed(rh.chainlinkFeed))?.price).toBe('250.5');
+    feedUpdatedAt = 0n;
+    expect(await realReadFeed(rh.chainlinkFeed)).toBeNull();
+    feedUpdatedAt = BigInt(Math.floor(Date.now() / 1000) + 60);
+    expect(await realReadFeed(rh.chainlinkFeed)).toBeNull();
+  });
+
   test('Robinhood passport', async () => {
     const p = await getPassport(listingId(rh));
     expect(p.ticker).toBe('TSLA');
