@@ -5,7 +5,12 @@
 .pgdata
 scratch
 node_modules
-web/dist
+frontend/node_modules
+frontend/dist
+frontend/docs
+frontend/design
+frontend/verification
+docs
 .claude
 *.log
 .factory

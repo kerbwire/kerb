@@ -2,7 +2,8 @@ node_modules
 .env
 .env.*
 !.env.example
-web/dist
+frontend/dist
+frontend/*.tsbuildinfo
 scratch
 *.log
 .pgdata
@@ -10,6 +11,7 @@ scratch
 .claude/settings.local.json
 .railway
 .DS_Store
+*.zip
 
 # Local tooling and generated reports
 .factory/
