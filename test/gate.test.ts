@@ -6,6 +6,7 @@ import { checkExecutionGate, GateError } from '../src/eligibility/gate';
 import { attestationTypedData } from '../src/eligibility/attestation';
 import { setEnvForTests } from '../src/config/env';
 import { rejectKeyMaterial } from '../src/api/keyguard';
+import { receiptSigner, setReceiptSignerForTests } from '../src/receipts/signer';
 
 // Ephemeral keys are generated only for offline tests.
 const acct = privateKeyToAccount(generatePrivateKey());
@@ -72,9 +73,28 @@ describe('execution gate', () => {
     expect(await code(checkExecutionGate({ country: 'DE', wallet: acct.address, attestation: expired }))).toBe('ATTESTATION_EXPIRED');
   });
 
+  test('rejects a signed declaration whose expiry precedes its issue time', async () => {
+    const td = attestationTypedData(acct.address, 'DE');
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    td.message.issuedAt = now + 200n;
+    td.message.expiresAt = now + 100n;
+    const signature = await acct.signTypedData(td);
+    expect(await code(checkExecutionGate({ country: 'DE', wallet: acct.address, attestation: { message: td.message, signature } }))).toBe('ATTESTATION_INVALID');
+  });
+
   test('operator pause refuses even with everything else in place', async () => {
     await setSetting('execution', { paused: true });
     expect(await code(checkExecutionGate({ country: 'DE', wallet: acct.address, attestation: await signed('DE') }))).toBe('EXECUTION_PAUSED');
+  });
+
+  test('unavailable receipt signing refuses execution explicitly', async () => {
+    const original = receiptSigner();
+    setReceiptSignerForTests({ address: async () => { throw new Error('KMS unavailable'); }, signHash: original.signHash });
+    try {
+      expect(await code(checkExecutionGate({ country: 'DE', wallet: acct.address, attestation: await signed('DE') }))).toBe('RECEIPT_SIGNER_UNAVAILABLE');
+    } finally {
+      setReceiptSignerForTests(original);
+    }
   });
 });
 
