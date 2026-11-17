@@ -7,7 +7,7 @@ import { rhcClient, ethClient, bscClient } from '../chain/clients';
 import { rhStockTokenAbi, ondoSharesOracleAbi } from '../chain/abis';
 import { ADDR } from '../config/constants';
 import type { Listing } from '../config/registry';
-import { sharesPerTokenFromWad, type SharesPerToken, NormalizationError } from '../normalize/units';
+import { Decimal, sharesPerTokenFromWad, type SharesPerToken, NormalizationError } from '../normalize/units';
 import { getAsset } from '../marks/robinhood';
 
 export interface ConversionState {
@@ -26,37 +26,55 @@ export const NORMALIZATION_VERSION = 'kerb-norm-1';
 const cache = new Map<string, { at: number; value: ConversionState }>();
 const TTL_MS = 5_000;
 
-export async function readConversion(l: Listing): Promise<ConversionState> {
+export async function readConversion(l: Listing, fresh = false): Promise<ConversionState> {
   const hit = cache.get(l.address);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-  const value = l.conversion === 'erc8056_ui_multiplier' ? await readRobinhood(l.address) : await readOndo(l as any);
+  if (!fresh && hit && Date.now() - hit.at < TTL_MS) return hit.value;
+  const value = l.conversion === 'erc8056_ui_multiplier' ? await readRobinhood(l.address, fresh) : await readOndo(l);
   cache.set(l.address, { at: Date.now(), value });
   return value;
 }
 
 export function clearConversionCache() { cache.clear(); }
 
-async function readRobinhood(token: Address): Promise<ConversionState> {
+async function readRobinhood(token: Address, fresh: boolean): Promise<ConversionState> {
   const c = rhcClient();
-  const [ui, next, eff] = await Promise.all([
+  const [ui, next, eff, paused] = await Promise.all([
     c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'uiMultiplier' }),
-    c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'newUIMultiplier' }).catch(() => 0n),
-    c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'effectiveAt' }).catch(() => 0n),
+    c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'newUIMultiplier' }),
+    c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'effectiveAt' }),
+    c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'paused' }),
   ]);
-  const paused = await c.readContract({ address: token, abi: rhStockTokenAbi, functionName: 'paused' }).catch(() => false);
-  const nowS = BigInt(Math.floor(Date.now() / 1000));
-  const pending = next > 0n && next !== ui && eff > nowS
-    ? { next: sharesPerTokenFromWad(next).toString(), effectiveAt: new Date(Number(eff) * 1000).toISOString() }
+  const pending = next > 0n && next !== ui
+    ? { next: sharesPerTokenFromWad(next).toString(), effectiveAt: eff > 0n ? new Date(Number(eff) * 1000).toISOString() : 'unknown' }
     : null;
   // Robinhood's API is a second source; a disagreement means one read is wrong, so refuse.
-  const api = await getAsset(token).catch(() => null);
+  const api = fresh ? await getAsset(token, true) : await getAsset(token).catch(() => null);
+  if (fresh && !api) throw new NormalizationError('ISSUER_ASSET_UNAVAILABLE', 'issuer API did not return the route token');
   const m = sharesPerTokenFromWad(ui);
-  if (api && Math.abs(Number(api.currentMultiplier) / m.toNumber() - 1) > 1e-6) {
-    throw new NormalizationError('MULTIPLIER_SOURCES_DISAGREE', `on-chain ${m} vs API ${api.currentMultiplier}`);
+  if (api) {
+    let current: Decimal;
+    try { current = new Decimal(api.currentMultiplier); }
+    catch { throw new NormalizationError('CURRENT_MULTIPLIER_INVALID', 'issuer current multiplier is invalid'); }
+    if (!current.isFinite() || current.lte(0)) throw new NormalizationError('CURRENT_MULTIPLIER_INVALID', 'issuer current multiplier is invalid');
+    if (current.div(m).minus(1).abs().gt('0.000001')) {
+      throw new NormalizationError('MULTIPLIER_SOURCES_DISAGREE', `on-chain ${m} vs API ${api.currentMultiplier}`);
+    }
+  }
+  let apiPending: ConversionState['pending'] = null;
+  if (api?.pendingMultiplier != null && api.pendingMultiplier !== '') {
+    let value: Decimal;
+    try {
+      if (typeof api.pendingMultiplier !== 'string') throw new Error('invalid type');
+      value = new Decimal(api.pendingMultiplier);
+    } catch {
+      throw new NormalizationError('PENDING_MULTIPLIER_INVALID', 'issuer pending multiplier is invalid');
+    }
+    if (!value.isFinite() || value.lte(0)) throw new NormalizationError('PENDING_MULTIPLIER_INVALID', 'issuer pending multiplier is invalid');
+    if (!value.eq(m)) apiPending = { next: value.toString(), effectiveAt: 'unknown' };
   }
   return {
     sharesPerToken: m,
-    pending: pending ?? (api?.pendingMultiplier ? { next: api.pendingMultiplier, effectiveAt: 'unknown' } : null),
+    pending: pending ?? apiPending,
     paused: Boolean(paused) || (api ? api.status !== 'ASSET_STATUS_ACTIVE' : false),
     source: 'rhc:uiMultiplier()',
     readAt: new Date().toISOString(),
