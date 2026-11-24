@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getAddress, toHex, type Address, type Hex } from 'viem';
 import { ADDR, CMD, RHC_CHAIN_ID, V4_ACTION } from '../src/config/constants';
 import { getTicker } from '../src/config/registry';
-import { enumerateRoutes, type RoutePlan } from '../src/venues/routes';
+import { enumerateRoutes, type RoutePlan } from '../src/venues/plan';
 import { encodeSwap, type SwapIntent } from '../src/build/encode';
 import { validateTx, ValidationError, type ValidationIntent } from '../src/build/validate';
 import { universalRouterAbi } from '../src/chain/abis';
