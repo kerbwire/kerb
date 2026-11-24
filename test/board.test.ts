@@ -59,12 +59,12 @@ describe('board cold build', () => {
       const entry = enabledTickers().find((t) => t.ticker === available.ticker)!;
       expect(available.listings.map((l) => l.listingId)).toEqual(entry.listings.map((l) => `rhc:${getAddress(l.address)}`));
       const failed = first.rows.find((r) => r.ticker === 'TSLA')!;
-      expect(failed.error).toBe('max 10 USD per trade');
+      expect(failed.error).toBe('Quote unavailable; try again later.');
       expect(failed.reference).toEqual({ source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt, staleSeconds: expect.any(Number) });
       expect(failed.listings).toEqual([]);
       expect(failed.crossIssuerBuyGapBps).toBeNull();
       const unavailable = first.rows.find((r) => r.ticker === 'AAPL')!;
-      expect(unavailable.error).toBe('max 10 USD per trade');
+      expect(unavailable.error).toBe('Quote unavailable; try again later.');
       expect(unavailable.reference).toBeNull();
       expect(unavailable.listings).toEqual([]);
     } finally {

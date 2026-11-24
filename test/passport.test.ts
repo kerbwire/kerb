@@ -180,13 +180,13 @@ describe('token passport', () => {
     conversionImpl = () => Promise.reject(new NormalizationError('MULTIPLIER_SOURCES_DISAGREE', 'on-chain 1 vs API 2'));
     failTotalSupply = true;
     const p = await getPassport(listingId(ondo));
-    expect(p.conversion).toEqual({ unavailable: 'MULTIPLIER_SOURCES_DISAGREE: on-chain 1 vs API 2' });
+    expect(p.conversion).toEqual({ unavailable: 'shares-per-token could not be verified; try again later' });
     if (p.controls.issuer !== 'ondo') throw new Error('expected ondo controls');
     expect(p.controls.sValuePaused).toBeNull();
     expect(p.controls.totalSupply).toBeNull();
     expect(p.controls.compliance?.address).toBe(COMPLIANCE);
-    expect(p.warnings.some((w) => w.startsWith('conversion: MULTIPLIER_SOURCES_DISAGREE'))).toBe(true);
-    expect(p.warnings.some((w) => w.startsWith('totalSupply:'))).toBe(true);
+    expect(p.warnings).toContain('conversion: shares-per-token could not be verified; try again later');
+    expect(p.warnings).toContain('totalSupply: unavailable; try again later');
   });
 
   test('passports are cached for 60 s', async () => {

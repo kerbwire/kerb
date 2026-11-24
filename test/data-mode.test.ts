@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { connect, migrate, setDbForTests } from '../src/db/db';
 import { createApp } from '../src/api/app';
+import { createMcpApp } from '../src/mcp/server';
+import { buildCommit } from '../src/api/release-commit';
 import { setEnvForTests, effectiveFeeBps, loadEnv } from '../src/config/env';
 
 const app = createApp();
@@ -95,8 +97,12 @@ describe('data-only mode', () => {
   });
 
   test('data mode needs no fee wallet or KMS in production, and cannot be combined with routing', () => {
-    const base = { NODE_ENV: 'production', DATA_ONLY: 'true', TRUST_GEO_HEADER: 'true', ADMIN_TOKEN: 'x'.repeat(24), RHC_RPC_URL: 'https://example-rpc.invalid' };
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgres://localhost/kerb_test', EDGE_ORIGIN_TOKEN: 'e'.repeat(32), DATA_ONLY: 'true', TRUST_GEO_HEADER: 'true', ADMIN_TOKEN: 'x'.repeat(24), RHC_RPC_URL: 'https://example-rpc.invalid' };
     expect(() => loadEnv(base)).not.toThrow();
+    expect(() => loadEnv({ ...base, EDGE_ORIGIN_TOKEN: '' })).toThrow(/EDGE_ORIGIN_TOKEN/);
+    expect(() => loadEnv({ ...base, EDGE_ORIGIN_TOKEN: 'not header safe '.repeat(3) })).toThrow();
+    expect(() => loadEnv({ ...base, DATABASE_URL: 'memory' })).toThrow(/DATABASE_URL/);
+    expect(() => loadEnv({ ...base, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
     expect(() => loadEnv({ ...base, ROUTING_ENABLED: 'true' })).toThrow(/cannot both/);
     expect(() => loadEnv({ ...base, DATA_ONLY: 'false' })).toThrow();
   });
@@ -109,5 +115,39 @@ describe('health in data-only mode', () => {
     const j = await r.json();
     expect(j.ok).toBe(true);
     expect(j.mode).toBe('data');
+  });
+
+  test('production origin authentication covers API, admin, SPA and standalone MCP', async () => {
+    const token = 'e'.repeat(32);
+    setEnvForTests({ NODE_ENV: 'production', DATABASE_URL: 'postgres://localhost/kerb_test', EDGE_ORIGIN_TOKEN: token, DATA_ONLY: 'true', ROUTING_ENABLED: 'false', TRUST_GEO_HEADER: 'true', ADMIN_TOKEN: 'x'.repeat(24), RHC_RPC_URL: 'https://paid.example.invalid/private' });
+    try {
+      const isolated = createApp();
+      const health = await isolated.request('/v1/health');
+      expect(health.status).toBe(200);
+      expect(health.headers.get('cache-control')).toBe('no-store');
+      expect((await isolated.request('/v1/health', { headers: { 'cf-ipcountry': 'IR' } })).status).toBe(200);
+      expect(await health.json()).toMatchObject({ commit: buildCommit, mode: 'data', receiptSigner: null });
+      for (const path of ['/v1/config', '/admin/legal-gate', '/mcp', '/']) {
+        const denied = await isolated.request(path);
+        expect(denied.status).toBe(401);
+        if (path !== '/') expect(denied.headers.get('cache-control')).toBe('no-store');
+        expect((await isolated.request(path, { headers: { 'x-kerb-origin-token': 'wrong' } })).status).toBe(401);
+      }
+      const headers = { 'x-kerb-origin-token': token, 'cf-ipcountry': 'DE' };
+      const config = await isolated.request('/v1/config', { headers });
+      expect(config.status).toBe(200);
+      expect(config.headers.get('cache-control')).toBe('no-store');
+      expect((await config.json()).rpcUrl).toBe('https://rpc.mainnet.chain.robinhood.com');
+      expect((await isolated.request('/v1/assets', { headers })).status).toBe(200);
+      expect((await isolated.request('/mcp', { headers })).status).toBe(405);
+      const admin = await isolated.request('/admin/legal-gate', { headers: { ...headers, authorization: `Bearer ${'x'.repeat(24)}` } });
+      expect(admin.status).toBe(200);
+      expect(admin.headers.get('cache-control')).toBe('no-store');
+      const mcp = createMcpApp();
+      expect((await mcp.request('/')).status).toBe(401);
+      expect((await mcp.request('/', { headers })).status).toBe(405);
+    } finally {
+      setEnvForTests({ DATA_ONLY: 'true', ROUTING_ENABLED: 'false' });
+    }
   });
 });

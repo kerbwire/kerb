@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { z } from 'zod';
+import { setEnvForTests } from '../src/config/env';
 
 let active = true;
 const tryImport = async (p: string): Promise<Record<string, any>> => { try { return await import(p); } catch { return {}; } };
@@ -193,33 +194,41 @@ describe('mcp server', () => {
   });
 
   test('tool calls are rate limited per IP', async () => {
-    let last = 200;
-    for (let i = 0; i < 61; i++) last = (await rpc('tools/call', { name: 'kerb_list_assets', arguments: {} })).status;
-    expect(last).toBe(429);
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      for (let i = 0; i < 60; i++) expect((await rpc('tools/call', { name: 'kerb_list_assets', arguments: {} })).status).toBe(200);
+      expect((await rpc('tools/call', { name: 'kerb_list_assets', arguments: {} })).status).toBe(429);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test('bounds IP buckets, retains existing budgets, and reclaims stale entries', async () => {
     const now = Date.now();
+    const token = 'e'.repeat(32);
+    setEnvForTests({ EDGE_ORIGIN_TOKEN: token });
     const clock = spyOn(Date, 'now').mockReturnValue(now);
     const tool = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'kerb_list_assets', arguments: {} } };
     const request = (ip: string, body: unknown) => app.request('/', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-connecting-ip': ip, 'mcp-protocol-version': '2025-06-18' },
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-kerb-origin-token': token, 'cf-connecting-ip': ip, 'mcp-protocol-version': '2025-06-18' },
       body: JSON.stringify(body),
     });
     try {
       const oversizedBatch = Array.from({ length: 61 }, () => tool);
       for (let i = 0; i < 4096; i++) {
-        expect((await request(`2001:db8::${i}`, oversizedBatch)).status).toBe(429);
+        expect((await request(`2001:db8::${i.toString(16)}`, oversizedBatch)).status).toBe(429);
       }
-      expect((await request('new-ip', tool)).status).toBe(429);
-      expect((await app.request('/', { method: 'GET', headers: { 'cf-connecting-ip': 'other-ip' } })).status).toBe(405);
-      expect((await request('other-ip', tool)).status).toBe(429);
+      expect((await request('2001:db8:1::1', tool)).status).toBe(429);
+      expect((await app.request('/', { method: 'GET', headers: { 'x-kerb-origin-token': token, 'cf-connecting-ip': '2001:db8:1::2' } })).status).toBe(405);
+      expect((await request('2001:db8:1::2', tool)).status).toBe(429);
       expect((await request('2001:db8::0', tool)).status).toBe(200);
       expect((await request('2001:db8::0', Array.from({ length: 60 }, () => tool))).status).toBe(429);
       clock.mockReturnValue(now + 60_000);
-      expect((await request('new-ip', tool)).status).toBe(200);
+      expect((await request('2001:db8:1::1', tool)).status).toBe(200);
     } finally {
+      setEnvForTests({});
       clock.mockRestore();
     }
   });
