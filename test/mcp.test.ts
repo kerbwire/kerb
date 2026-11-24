@@ -51,7 +51,10 @@ mock.module('../src/quote/engine', () => ({
 }));
 mock.module('../src/quote/board', () => ({
   ...realBoard,
-  getBoard: () => (active ? Promise.resolve({ asOf: 'now', probeUsd: '100', rows: [], note: 'stub' }) : realGetBoard()),
+  getBoard: () => (active ? Promise.resolve({
+    asOf: '2026-01-05T15:00:00.000Z', probeUsd: '100', note: 'stub',
+    rows: [{ ticker: 'TSLA', listings: [{ symbol: 'TSLA', issuer: 'robinhood', buyPerShare: '404', sellPerShare: '398' }] }],
+  }) : realGetBoard()),
 }));
 mock.module('../src/quote/depth', () => ({
   ...realDepth,
@@ -59,7 +62,7 @@ mock.module('../src/quote/depth', () => ({
 }));
 mock.module('../src/history/history', () => ({
   ...realHistory,
-  getPremiumHistory: (q: any) => (active ? Promise.resolve({ ticker: q.ticker, points: [] }) : (realGetHistory ?? notStubbed('getPremiumHistory'))(q)),
+  getPremiumHistory: (q: { ticker: string; from?: string; to?: string; interval?: string }) => (active ? Promise.resolve({ ...q, points: [] }) : (realGetHistory ?? notStubbed('getPremiumHistory'))(q)),
   getPremiumStats: (t: string, d?: number) => (active ? Promise.resolve({ ticker: t, days: d ?? null, sessions: [] }) : (realGetStats ?? notStubbed('getPremiumStats'))(t, d)),
 }));
 
@@ -171,6 +174,41 @@ describe('mcp server', () => {
     expect(JSON.parse((await call('kerb_premium_history', { ticker: 'TSLA', interval: '1h' })).content[0].text).ticker).toBe('TSLA');
     expect(JSON.parse((await call('kerb_premium_stats', { ticker: 'TSLA', days: 7 })).content[0].text).days).toBe(7);
     expect((await call('kerb_board')).structuredContent.note).toBe('stub');
+  });
+
+  test('comparison tools preserve requested terms and reject unsupported requests', async () => {
+    const board = await call('kerb_board');
+    expect(board.isError).toBeUndefined();
+    expect(board.structuredContent).toMatchObject({
+      probeUsd: '100', rows: [{ ticker: 'TSLA', listings: [{ symbol: 'TSLA', issuer: 'robinhood', buyPerShare: '404', sellPerShare: '398' }] }],
+    });
+    const history = await call('kerb_premium_history', {
+      ticker: 'tsla', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', interval: '5m',
+    });
+    expect(history.isError).toBeUndefined();
+    expect(history.structuredContent).toMatchObject({
+      ticker: 'TSLA', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', interval: '5m', points: [],
+    });
+    for (const name of ['kerb_depth', 'kerb_best_price', 'kerb_premium_history', 'kerb_premium_stats', 'kerb_passport', 'kerb_corporate_actions']) {
+      const args = name === 'kerb_best_price' ? { ticker: 'ZZZZ', side: 'buy', amount: '1' } : { ticker: 'ZZZZ' };
+      const result = await call(name, args);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('TICKER_NOT_ENABLED');
+    }
+    const reversed = await call('kerb_premium_history', {
+      ticker: 'TSLA', from: '2026-01-02T00:00:00Z', to: '2026-01-01T00:00:00Z',
+    });
+    expect(reversed.isError).toBe(true);
+    expect(reversed.content[0].text).toContain('BAD_REQUEST');
+    for (const [name, args] of [
+      ['kerb_premium_history', { ticker: 'TSLA', interval: '2m' }],
+      ['kerb_premium_stats', { ticker: 'TSLA', days: 181 }],
+      ['kerb_best_price', { ticker: 'TSLA', side: 'buy', amount: '1', slippageBps: 501 }],
+    ] as const) {
+      const result = await call(name, args);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(/validation/i);
+    }
   });
 
   test('sanctioned country -> 451', async () => {
