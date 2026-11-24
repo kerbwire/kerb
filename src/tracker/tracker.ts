@@ -25,6 +25,12 @@ export class SubmitError extends Error {
 
 const CONFIRMATIONS = 2n;
 
+export function publicSubmissionDetail(detail: string | null): string | null {
+  if (detail?.startsWith('check error; settlement unverified:')) return 'check error; settlement unverified';
+  if (detail?.startsWith('receipt issuance failed; retrying:')) return 'receipt issuance failed; retrying';
+  return detail;
+}
+
 export async function reportSubmission(buildId: string, txHash: Hash): Promise<SubmissionRow> {
   const b = await getBuild(buildId);
   if (!b) throw new SubmitError('BUILD_NOT_FOUND', 'unknown build', 404);
@@ -88,8 +94,8 @@ function verifyMatchesBuild(tx: { hash: Hash; chainId?: number; from: string; to
 export async function processPending(): Promise<number> {
   const due = await duePendingSubmissions();
   for (const s of due) {
-    try { await checkOne(s); } catch (err) {
-      await updateSubmission(s.id, { status: s.status === 'pending' ? undefined : 'pending', detail: `check error; settlement unverified: ${(err as Error).message}`.slice(0, 500), delayMs: 15_000, expectedAttempts: s.attempts });
+    try { await checkOne(s); } catch {
+      await updateSubmission(s.id, { status: s.status === 'pending' ? undefined : 'pending', detail: 'check error; settlement unverified', delayMs: 15_000, expectedAttempts: s.attempts });
     }
   }
   return due.length;
@@ -181,10 +187,10 @@ async function checkOne(s: SubmissionRow) {
   if (await update({ status, block_number: rcpt.blockNumber, reconciliation: rec, detail, txNonce: tx.nonce, wallet: tx.from, settlementEvidence: evidence })) {
     try {
       await issueReceipt(b, s, rcpt, rec, attempts);
-    } catch (err) {
+    } catch {
       await updateSubmission(s.id, {
         status, settlementEvidence: evidence, expectedAttempts: attempts, delayMs: 15_000,
-        detail: `receipt issuance failed; retrying: ${(err as Error).message}`.slice(0, 500),
+        detail: 'receipt issuance failed; retrying',
       });
     }
   }
@@ -281,7 +287,7 @@ async function issueReceipt(b: BuildRecord, s: SubmissionRow, rcpt: { blockNumbe
 
 export async function runWorker(signal?: AbortSignal) {
   while (!signal?.aborted) {
-    const n = await processPending().catch((e) => { console.error('[worker]', e); return 0; });
+    const n = await processPending().catch(() => { console.error('[worker] processing failed'); return 0; });
     await new Promise((r) => setTimeout(r, n ? 500 : 2_000));
   }
 }
