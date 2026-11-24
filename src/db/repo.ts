@@ -234,13 +234,25 @@ export async function activeLegalGates(): Promise<LegalGateRow[]> {
 export async function addLegalGate(g: { allowedRegions: string[]; opinionHash: string; signedBy: string }) {
   const id = `lg_${randomUUID()}`;
   await (await db()).query(
-    `INSERT INTO legal_gate (id, scope, allowed_regions, opinion_hash, signed_by) VALUES ($1,'routing:global',$2,$3,$4)`,
-    [id, g.allowedRegions, g.opinionHash, g.signedBy],
+    `WITH added AS (
+       INSERT INTO legal_gate (id, scope, allowed_regions, opinion_hash, signed_by)
+       VALUES ($1,'routing:global',$2,$3,$4) RETURNING id
+     )
+     INSERT INTO audit_log (actor, action, detail) SELECT 'admin', 'legal_gate_add', $5::jsonb FROM added`,
+    [id, g.allowedRegions, g.opinionHash, g.signedBy, j({ id, ...g })],
   );
   return id;
 }
 export async function revokeLegalGate(id: string) {
-  await (await db()).query('UPDATE legal_gate SET revoked_at = now() WHERE id = $1', [id]);
+  const rows = await (await db()).query(
+    `WITH revoked AS (
+       UPDATE legal_gate SET revoked_at = now()
+       WHERE id = $1 AND scope = 'routing:global' AND revoked_at IS NULL RETURNING id
+     )
+     INSERT INTO audit_log (actor, action, detail) SELECT 'admin', 'legal_gate_revoke', $2::jsonb FROM revoked RETURNING id`,
+    [id, j({ id })],
+  );
+  return rows.length === 1;
 }
 export async function audit(actor: string, action: string, detail?: unknown) {
   await (await db()).query('INSERT INTO audit_log (actor, action, detail) VALUES ($1,$2,$3::jsonb)', [actor, action, j(detail ?? null)]);
