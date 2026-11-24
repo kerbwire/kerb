@@ -3,7 +3,7 @@
  *   build -> approve step -> refresh -> permit step -> finalize (signed permit) -> swap tx -> report hash
  *   -> worker confirms + reconciles from logs -> signed receipt; plus the failure states.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { createPublicClient, custom, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, keccak256, pad, TimeoutError, toHex, TransactionNotFoundError, TransactionReceiptNotFoundError, verifyMessage, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { connect, db, migrate, setDbForTests } from '../src/db/db';
@@ -14,7 +14,7 @@ import { createApp } from '../src/api/app';
 import { attestationTypedData } from '../src/eligibility/attestation';
 import { ADDR, CMD, RHC_CHAIN_ID } from '../src/config/constants';
 import { getTicker, listingId } from '../src/config/registry';
-import { enumerateRoutes, routeKey } from '../src/venues/routes';
+import { enumerateRoutes, routeKey } from '../src/venues/plan';
 import { processPending } from '../src/tracker/tracker';
 import { setEnvForTests } from '../src/config/env';
 import type { Quote } from '../src/quote/engine';
@@ -42,7 +42,10 @@ const fake: any = {
     throw new Error(`unexpected read ${functionName}`);
   },
   async getBalance() { return state.eth; },
-  async simulateContract() { return { result: [state.quoteOut, 0n, 0, 150_000n] }; },
+  async simulateContract({ args }: { args: [{ amountIn: bigint }] }) {
+    const amount = args[0].amountIn;
+    return { result: [amount === 5_000_000n ? state.quoteOut * amount / 99_900_000n : state.quoteOut, 0n, 0, 150_000n] };
+  },
   async call() { if (state.failSimulation) throw new Error('recipient blocked'); return { data: '0x' }; },
   async estimateGas() { return 260_000n; },
   async getTransaction({ hash }: { hash: Hex }) { const t = state.txs.get(hash); if (!t) throw new TransactionNotFoundError({ hash }); return { ...t, hash, nonce: t.nonce ?? 1 }; },
@@ -137,18 +140,68 @@ describe('trade lifecycle through the API', () => {
     }
   });
 
+  test('trading admission has a separate bounded budget from submission recovery', async () => {
+    const isolated = createApp();
+    const token = 'e'.repeat(32);
+    setEnvForTests({ ROUTING_ENABLED: 'true', EDGE_ORIGIN_TOKEN: token });
+    const headers = { ...h, 'x-kerb-origin-token': token, 'cf-connecting-ip': '192.0.2.1' };
+    const clock = spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      for (let i = 0; i < 120; i++) {
+        const path = i % 3 === 0 ? '/v1/build' : `/v1/build/example/${i % 3 === 1 ? 'refresh' : 'finalize'}`;
+        const response = await isolated.request(path, { method: 'POST', headers, body: '{}' });
+        expect(response.status).not.toBe(429);
+      }
+      const limited = await isolated.request('/v1/build', { method: 'POST', headers, body: '{}' });
+      expect(limited.status).toBe(429);
+      expect((await limited.json()).error.code).toBe('RATE_LIMITED');
+      expect((await isolated.request('/v1/build', { method: 'POST', headers: { ...headers, 'cf-connecting-ip': '192.0.2.2' }, body: '{}' })).status).not.toBe(429);
+      const submission = await isolated.request('/v1/build/example/submission', { method: 'POST', headers, body: '{}' });
+      expect(submission.status).toBe(400);
+    } finally {
+      setEnvForTests({ ROUTING_ENABLED: 'true' });
+      clock.mockRestore();
+    }
+  });
+
+  test('concurrent trading admission is released when requests finish', async () => {
+    const isolated = createApp();
+    const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const started: Promise<void>[] = [];
+    const pending = Array.from({ length: 8 }, () => {
+      let ready!: () => void;
+      started.push(new Promise<void>((resolve) => { ready = resolve; }));
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) { controllers.push(controller); },
+        pull() { ready(); },
+      }, { highWaterMark: 0 });
+      return isolated.request('/v1/build', { method: 'POST', headers: h, body, duplex: 'half' } as RequestInit);
+    });
+    try {
+      await Promise.all(started);
+      const limited = await isolated.request('/v1/build', { method: 'POST', headers: h, body: '{}' });
+      expect(limited.status).toBe(429);
+    } finally {
+      for (const controller of controllers) controller.close();
+      await Promise.all(pending);
+    }
+    expect((await isolated.request('/v1/build', { method: 'POST', headers: h, body: '{}' })).status).not.toBe(429);
+  });
+
   test('submission reports have an independent per-IP rate limit', async () => {
-    const headers = { ...h, 'cf-connecting-ip': 'submission-rate-test' };
+    const headers = { ...h };
+    const isolated = createApp();
+    const report = () => isolated.request('/v1/build/not-a-build/submission', { method: 'POST', headers, body: JSON.stringify({ txHash: 'invalid' }) });
     for (let i = 0; i < 30; i++) {
-      const response = await post('/v1/build/not-a-build/submission', { txHash: 'invalid' }, headers);
+      const response = await report();
       expect(response.status).toBe(400);
       expect((await response.json()).error.code).toBe('BAD_REQUEST');
     }
-    const limited = await post('/v1/build/not-a-build/submission', { txHash: 'invalid' }, headers);
+    const limited = await report();
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe('2');
     expect((await limited.json()).error.code).toBe('RATE_LIMITED');
-    const quote = await app.request('/v1/quote', { headers });
+    const quote = await isolated.request('/v1/quote', { headers });
     expect(quote.status).toBe(400);
   });
 
@@ -264,6 +317,7 @@ describe('trade lifecycle through the API', () => {
     const original = fake.readContract;
     const q = fixtureQuote(); await saveQuote(q, 'DE');
     const att = await attestation();
+    const log = spyOn(console, 'error').mockImplementation(() => {});
     try {
       for (const [error, expected] of [
         [Object.assign(new Error('historical state is not available'), { code: -32603 }), 503],
@@ -282,8 +336,10 @@ describe('trade lifecycle through the API', () => {
         expect(response.status).toBe(expected);
         const body = await response.json();
         expect(body.error.code).toBe(expected === 503 ? 'PROVIDER_UNAVAILABLE' : 'INTERNAL');
+        expect(log.mock.calls.at(-1)).toEqual([expected === 503 ? '[api] provider unavailable' : '[api] internal error']);
       }
     } finally {
+      log.mockRestore();
       fake.readContract = original;
     }
   });
@@ -466,7 +522,8 @@ describe('trade lifecycle through the API', () => {
     const hash = '0x' + 'ab'.repeat(32);
     await setSetting('execution', { paused: true });
     r = await post(`/v1/build/${buildId}/submission`, { txHash: hash });
-    expect((await r.json()).status).toBe('pending');
+    const submitted = await r.json();
+    expect(submitted.status).toBe('pending');
     await setSetting('execution', { paused: false });
     expect(await processPending()).toBe(1); // not visible yet -> stays pending
     state.txs.set(hash, { chainId: RHC_CHAIN_ID, from: user.address, to: ADDR.universalRouter, value: 0n, input: swap.tx.data });
@@ -478,10 +535,14 @@ describe('trade lifecycle through the API', () => {
     // force due and process
     await (await db()).query(`UPDATE submissions SET next_check_at = now() - interval '1 second'`);
     await processPending();
+    await (await db()).query('UPDATE submissions SET detail = $1 WHERE id = $2', ['check error; settlement unverified: provider diagnostic', submitted.submissionId]);
+    const repeated = await post(`/v1/build/${buildId}/submission`, { txHash: hash });
+    expect((await repeated.json()).detail).toBe('check error; settlement unverified');
 
     r = await get(`/v1/build/${buildId}`);
     j = await r.json();
     const sub = j.submissions.find((s: any) => s.txHash === hash);
+    expect(sub.detail).toBe('check error; settlement unverified');
     expect(sub.status).toBe('confirmed');
     expect(j.receipt.body.status).toBe('settled');
     expect(j.receipt.body.actual.amountOut).toBe('259000000000000000');
@@ -581,7 +642,10 @@ describe('trade lifecycle through the API', () => {
     state.failSimulation = true;
     const failedSimulation = await post(`/v1/build/${buildId}/finalize`, { permitSignature, attestation: att });
     expect(failedSimulation.status).toBe(422);
-    expect((await failedSimulation.json()).error.code).toBe('SIMULATION_FAILED');
+    const failure = await failedSimulation.json();
+    expect(failure.error.code).toBe('SIMULATION_FAILED');
+    expect(failure.error.message).toBe('swap simulation failed: recipient restrictions or current chain state could not be verified');
+    expect(failure.error.message).not.toContain('recipient blocked');
     state.failSimulation = false;
     state.erc20ToPermit2 = 0n;
   });
@@ -618,6 +682,23 @@ describe('trade lifecycle through the API', () => {
     await post('/admin/pause', { paused: false }, { ...h, authorization: 'Bearer test-admin-token-0123456789abcdef' });
     r = await post('/admin/legal-gate', { allowedRegions: ['US'], opinionHash: 'c'.repeat(64), signedBy: 'counsel-of-record' }, { ...h, authorization: 'Bearer test-admin-token-0123456789abcdef' });
     expect((await r.json()).error.code).toBe('REGION_EXCLUDED');
+    r = await post('/admin/legal-gate', { allowedRegions: ['ZZ'], opinionHash: 'c'.repeat(64), signedBy: 'counsel-of-record' }, { ...h, authorization: 'Bearer test-admin-token-0123456789abcdef' });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.code).toBe('BAD_REQUEST');
+  });
+
+  test('only admins can revoke an active approval and no repeat can overwrite it', async () => {
+    const id = await addLegalGate({ allowedRegions: ['DE'], opinionHash: 'd'.repeat(64), signedBy: 'test-counsel' });
+    const path = `/admin/legal-gate/${id}`;
+    expect((await app.request(path, { method: 'DELETE' })).status).toBe(401);
+    expect((await activeLegalGates()).some((gate) => gate.id === id)).toBe(true);
+    const revoke = () => app.request(path, { method: 'DELETE', headers: { authorization: 'Bearer test-admin-token-0123456789abcdef' } });
+    const response = await revoke();
+    expect(response.status).toBe(200);
+    expect((await activeLegalGates()).some((gate) => gate.id === id)).toBe(false);
+    const repeated = await revoke();
+    expect(repeated.status).toBe(404);
+    expect((await repeated.json()).error.code).toBe('LEGAL_GATE_NOT_FOUND');
   });
 
   test('equal issuer API pending multiplier is not a change; unequal or malformed values fail closed', async () => {
