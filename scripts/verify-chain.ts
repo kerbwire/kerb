@@ -4,6 +4,7 @@
  *
  *   bun scripts/verify-chain.ts            # verify and rewrite the registry
  *   bun scripts/verify-chain.ts --check    # verify only; exit 1 if the committed registry is stale or wrong
+ *   bun scripts/verify-chain.ts --output /tmp/registry.json # write a candidate outside the repository
  *
  * Seed addresses below came from discovery on 4 Nov 2026 (docs/STAGE1_FINDINGS.md). Every one is re-read here.
  */
@@ -16,7 +17,11 @@ import { erc20Abi, rhStockTokenAbi, ondoSharesOracleAbi, ondoGmTokenAbi, chainli
 import type { Registry, TickerEntry, PoolRef, V4PoolKey, Listing } from '../src/config/registry';
 
 const CHECK_ONLY = process.argv.includes('--check');
-const OUT = new URL('../src/config/registry.rhc.json', import.meta.url).pathname;
+const outputIndex = process.argv.indexOf('--output');
+if (outputIndex !== -1 && (!process.argv[outputIndex + 1] || process.argv[outputIndex + 1].startsWith('--') || CHECK_ONLY)) {
+  throw new Error('--output requires a path and cannot be combined with --check');
+}
+const OUT = outputIndex === -1 ? new URL('../src/config/registry.rhc.json', import.meta.url).pathname : process.argv[outputIndex + 1]!;
 
 /** Ondo addresses match Ondo's official GM token list (docs.ondo.finance/addresses -> token CSV). */
 const SEED: Record<string, { chainlink: Address; ondoRhc?: Address; ondoEth?: Address; ondoBsc?: Address }> = {
@@ -49,6 +54,54 @@ export async function finalizeRegistry(registry: Registry, failures: readonly st
   return true;
 }
 
+export async function verifyOndoConversion(
+  readPrimary: () => Promise<readonly [bigint, boolean]>,
+  readRatio: () => Promise<bigint>,
+  ui: bigint,
+  decimals: number,
+): Promise<{ s: bigint; dev: number }> {
+  const [s, paused] = await readPrimary();
+  if (s <= 0n || paused || ui <= 0n) throw new Error('primary conversion unavailable');
+  const got = Number(formatUnits(await readRatio(), decimals)) * 10;
+  const expected = Number(formatUnits(ui, 18)) / Number(formatUnits(s, 18));
+  const dev = (got / expected - 1) * 1e4;
+  if (!Number.isFinite(dev) || Math.abs(dev) > 150) throw new Error('StablePair ratio unavailable or outside tolerance');
+  return { s, dev: Math.round(dev) };
+}
+
+export function isSanePoolPrice(execPx: number, tokenAsk: number): boolean {
+  return Number.isFinite(execPx) && execPx > 0 && Number.isFinite(tokenAsk) && tokenAsk > 0
+    && execPx >= tokenAsk * 0.97 && execPx <= tokenAsk * 1.03;
+}
+
+export function registryDifferences(committed: Registry, live: Registry): string[] {
+  const failures: string[] = [];
+  if (committed.chainId !== live.chainId) failures.push('registry chainId changed');
+  if (!committed.tickers.length) failures.push('registry has no tickers');
+  if (committed.tickers.length !== live.tickers.length) failures.push('registry ticker count changed');
+  if (new Set(committed.tickers.map((t) => t.ticker)).size !== committed.tickers.length) failures.push('registry has duplicate tickers');
+  for (const t of committed.tickers) {
+    const current = live.tickers.find((x) => x.ticker === t.ticker);
+    if (!current) { failures.push(`${t.ticker} no longer verifies`); continue; }
+    if (t.name !== current.name || t.isin !== current.isin) failures.push(`${t.ticker} metadata changed`);
+    if (t.listings.length !== current.listings.length) failures.push(`${t.ticker} listings changed`);
+    if (new Set(t.listings.map((l) => l.issuer)).size !== t.listings.length) failures.push(`${t.ticker} has duplicate issuers`);
+    if (!t.usdgPools.length) failures.push(`${t.ticker} has no configured USDG pool`);
+    for (const listing of t.listings) {
+      const found = current.listings.find((x) => x.issuer === listing.issuer);
+      if (!found) { failures.push(`${t.ticker}/${listing.issuer} no longer verifies`); continue; }
+      const { verified: wasVerified, ...recorded } = listing;
+      const { verified: isVerified, ...observed } = found;
+      if (!isDeepStrictEqual(recorded, observed)) failures.push(`${t.ticker}/${listing.issuer} listing changed`);
+      if (wasVerified && !isVerified) failures.push(`${t.ticker}/${listing.issuer} conversion no longer verifies`);
+    }
+    for (const pool of t.usdgPools) {
+      if (!current.usdgPools.some((p) => isDeepStrictEqual(pool, p))) failures.push(`${t.ticker} pool no longer verifies`);
+    }
+  }
+  return failures;
+}
+
 export function v4PoolId(k: V4PoolKey): Hex {
   return keccak256(encodeAbiParameters(
     [{ type: 'address' }, { type: 'address' }, { type: 'uint24' }, { type: 'int24' }, { type: 'address' }],
@@ -68,6 +121,7 @@ async function main() {
   const rhc = rhcClient();
   const eth = ethClient();
   const bsc = bscClient();
+  const committed: Registry = JSON.parse(await Bun.file(new URL('../src/config/registry.rhc.json', import.meta.url)).text());
   const fails: string[] = [];
   const fail = (m: string) => { fails.push(m); console.error('  ✗', m); };
   const ok = (m: string) => console.log('  ✓', m);
@@ -75,6 +129,7 @@ async function main() {
   const chainId = await rhc.getChainId();
   if (chainId !== RHC_CHAIN_ID) throw new Error(`chainId ${chainId} != ${RHC_CHAIN_ID}`);
   ok(`chainId ${chainId}`);
+  if (await eth.getChainId() !== 1 || await bsc.getChainId() !== 56) throw new Error('incorrect oracle chain');
   for (const [name, a] of Object.entries(ADDR)) {
     if (name === 'ondoSharesOracleEth' || name === 'ondoSharesOracleBsc') continue;
     const code = await rhc.getCode({ address: a });
@@ -128,47 +183,48 @@ async function main() {
       const ondoRhc = getAddress(seed.ondoRhc), ondoEth = getAddress(seed.ondoEth);
       const ondoSym = await rhc.readContract({ address: ondoRhc, abi: erc20Abi, functionName: 'symbol' });
       const ondoDec = await rhc.readContract({ address: ondoRhc, abi: erc20Abi, functionName: 'decimals' });
-      const compliance = await rhc.readContract({ address: ondoRhc, abi: ondoGmTokenAbi, functionName: 'compliance' }).catch(() => null);
+      const compliance = await rhc.readContract({ address: ondoRhc, abi: ondoGmTokenAbi, functionName: 'compliance' });
       ondoSym === `${ticker}on` ? ok(`Ondo token ${ondoSym} at ${ondoRhc}`) : fail(`Ondo symbol ${ondoSym}`);
       const ondoBsc = seed.ondoBsc ? getAddress(seed.ondoBsc) : null;
-      // Primary: Ondo's BNB oracle. Cross-check: Ondo's Ethereum oracle, where it carries the asset.
       let sWad: bigint | null = null;
-      if (ondoBsc) {
-        const bscSym = await bsc.readContract({ address: ondoBsc, abi: erc20Abi, functionName: 'symbol' }).catch(() => '?');
-        try {
-          const [s, paused] = await bsc.readContract({ address: ADDR.ondoSharesOracleBsc, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoBsc] });
-          sWad = s;
-          ok(`Ondo sValue ${formatUnits(s, 18)} (paused=${paused}) via BNB ${bscSym}`);
-        } catch { console.log(`  ! Ondo sValue not readable on the BNB oracle for ${bscSym}`); }
-      }
+      let conversionVerified = false;
       let ethCarries = false;
-      try {
-        const [s] = await eth.readContract({ address: ADDR.ondoSharesOracleEth, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoEth] });
-        ethCarries = true;
-        if (sWad === null) sWad = s;
-        else s === sWad ? ok('Ethereum oracle agrees') : fail(`sValue disagrees: BNB ${sWad} vs Ethereum ${s}`);
-      } catch { /* Ethereum oracle does not carry this asset */ }
       const spKey = sortKey(rhToken, ondoRhc, V4_DYNAMIC_FEE_FLAG, 1, ADDR.ondoStablePairHook);
       const spId = v4PoolId(spKey);
       const spLiq = await rhc.readContract({ address: ADDR.v4StateView, abi: stateViewAbi, functionName: 'getLiquidity', args: [spId] });
-      spLiq > 0n ? ok(`StablePair ${spId.slice(0, 10)}… liquidity ${spLiq}`) : fail('StablePair pool has no liquidity');
-      // Independent check of the conversion: the StablePair should trade 1 RH token for about multiplier/sValue Ondo tokens.
-      if (sWad !== null && ui !== null) {
+      if (ondoBsc && ui !== null && spLiq > 0n) {
         try {
-          const { result } = await rhc.simulateContract({ address: ADDR.v4Quoter, abi: v4QuoterAbi, functionName: 'quoteExactInputSingle', args: [{ poolKey: spKey, zeroForOne: spKey.currency0 === rhToken, exactAmount: 10n ** 17n, hookData: '0x' }] });
-          const got = Number(formatUnits(result[0], ondoDec)) * 10;
-          const expected = Number(formatUnits(ui, 18)) / Number(formatUnits(sWad, 18));
-          const dev = Math.round((got / expected - 1) * 1e4);
-          Math.abs(dev) <= 150 ? ok(`StablePair ratio ${got.toFixed(6)} vs multiplier/sValue ${expected.toFixed(6)} (${dev} bps)`) : fail(`StablePair ratio off by ${dev} bps: conversion model in doubt`);
-        } catch { console.log('  ! StablePair ratio quote reverted'); }
+          const result = await verifyOndoConversion(
+            () => bsc.readContract({ address: ADDR.ondoSharesOracleBsc, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoBsc] }),
+            async () => (await rhc.simulateContract({ address: ADDR.v4Quoter, abi: v4QuoterAbi, functionName: 'quoteExactInputSingle', args: [{ poolKey: spKey, zeroForOne: spKey.currency0 === rhToken, exactAmount: 10n ** 17n, hookData: '0x' }] })).result[0],
+            ui, ondoDec,
+          );
+          sWad = result.s;
+          conversionVerified = true;
+          ok(`Ondo BNB sValue ${formatUnits(result.s, 18)}; StablePair ratio deviation ${result.dev} bps`);
+        } catch { fail('Ondo primary conversion or StablePair ratio could not be verified'); }
+      } else {
+        fail('Ondo primary conversion or StablePair prerequisites missing');
       }
-      if (sWad === null) console.log('  ! no Ondo sValue source -> listing marked conversion-unverified');
-      if (sWad !== null && !ondoBsc) fail('Ondo listing needs a BNB address for the primary oracle');
+      try {
+        const [s] = await eth.readContract({ address: ADDR.ondoSharesOracleEth, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoEth] });
+        ethCarries = true;
+        if (sWad !== null && s !== sWad) {
+          conversionVerified = false;
+          fail('Ondo BNB and Ethereum sValues disagree');
+        } else if (sWad !== null) ok('Ethereum oracle agrees');
+      } catch {
+        const previous = committed.tickers.find((t) => t.ticker === ticker)?.listings.find((l) => l.issuer === 'ondo');
+        if (previous?.issuer === 'ondo' && previous.ondoOracleAsset) {
+          conversionVerified = false;
+          fail('Configured Ethereum oracle cross-check unavailable');
+        }
+      }
       ondoListing = {
         issuer: 'ondo', symbol: ondoSym, address: ondoRhc, decimals: ondoDec,
         conversion: 'ondo_svalue', ondoOracleAssetBsc: ondoBsc ?? ondoEth, ondoOracleAsset: ethCarries ? ondoEth : null,
         compliance: compliance ? getAddress(compliance) : null,
-        stablePair: { key: spKey, id: spId }, verified: sWad !== null && !!ondoBsc,
+        stablePair: { key: spKey, id: spId }, verified: conversionVerified,
       };
     } else {
       console.log('  - no Ondo counterpart on Robinhood Chain');
@@ -177,6 +233,7 @@ async function main() {
     // Reference price for sanity (Robinhood token ask)
     const px = (await (await fetch(`https://api.robinhood.com/rhj/prices/${ticker}`)).json()).quotes[0];
     const tokenAsk = Number(px.tokenAsk);
+    if (!Number.isFinite(tokenAsk) || tokenAsk <= 0) { fail(`${ticker} reference price unavailable`); continue; }
 
     // USDG <-> RH token pools: hookless only
     const pools: PoolRef[] = [];
@@ -187,9 +244,12 @@ async function main() {
         const { result } = await rhc.simulateContract({ address: ADDR.v3QuoterV2, abi: v3QuoterV2Abi, functionName: 'quoteExactInputSingle', args: [{ tokenIn: ADDR.usdg, tokenOut: rhToken, amountIn: parseUnits(PROBE_USD, 6), fee, sqrtPriceLimitX96: 0n }] });
         const execPx = Number(PROBE_USD) / Number(formatUnits(result[0], 18));
         const dev = Math.round((execPx / tokenAsk - 1) * 1e4);
-        if (Math.abs(dev) <= 300) { pools.push({ venue: 'uniswap-v3', fee, address: getAddress(pool) }); ok(`v3 ${fee} ${pool} probe dev ${dev}bps`); }
+        if (isSanePoolPrice(execPx, tokenAsk)) { pools.push({ venue: 'uniswap-v3', fee, address: getAddress(pool) }); ok(`v3 ${fee} ${pool} probe dev ${dev}bps`); }
         else console.log(`  - v3 ${fee} rejected: ${dev}bps from reference`);
-      } catch { console.log(`  - v3 ${fee} quote reverted`); }
+      } catch {
+        console.log(`  - v3 ${fee} quote reverted`);
+        if (committed.tickers.find((t) => t.ticker === ticker)?.usdgPools.some((p) => p.venue === 'uniswap-v3' && p.fee === fee && p.address === getAddress(pool))) fail(`${ticker} configured v3 ${fee} quote unavailable`);
+      }
     }
     for (const [fee, ts] of V4_TIERS) {
       const key = sortKey(ADDR.usdg, rhToken, fee, ts, ZERO_ADDRESS);
@@ -200,9 +260,12 @@ async function main() {
         const { result } = await rhc.simulateContract({ address: ADDR.v4Quoter, abi: v4QuoterAbi, functionName: 'quoteExactInputSingle', args: [{ poolKey: key, zeroForOne: key.currency0 === ADDR.usdg, exactAmount: parseUnits(PROBE_USD, 6), hookData: '0x' }] });
         const execPx = Number(PROBE_USD) / Number(formatUnits(result[0], 18));
         const dev = Math.round((execPx / tokenAsk - 1) * 1e4);
-        if (Math.abs(dev) <= 300) { pools.push({ venue: 'uniswap-v4', key, id }); ok(`v4 ${fee}/${ts} ${id.slice(0, 10)}… probe dev ${dev}bps`); }
+        if (isSanePoolPrice(execPx, tokenAsk)) { pools.push({ venue: 'uniswap-v4', key, id }); ok(`v4 ${fee}/${ts} ${id.slice(0, 10)}… probe dev ${dev}bps`); }
         else console.log(`  - v4 ${fee}/${ts} rejected: ${dev}bps from reference`);
-      } catch { console.log(`  - v4 ${fee}/${ts} quote reverted`); }
+      } catch {
+        console.log(`  - v4 ${fee}/${ts} quote reverted`);
+        if (committed.tickers.find((t) => t.ticker === ticker)?.usdgPools.some((p) => p.venue === 'uniswap-v4' && p.id === id)) fail(`${ticker} configured v4 ${fee}/${ts} quote unavailable`);
+      }
     }
     if (!pools.length) fail(`${ticker}: no sane USDG pool`);
 
@@ -226,24 +289,15 @@ async function main() {
   };
 
   if (CHECK_ONLY) {
-    const committed: Registry = JSON.parse(await Bun.file(OUT).text());
-    if (committed.chainId !== RHC_CHAIN_ID) fail(`registry chainId ${committed.chainId} != ${RHC_CHAIN_ID}`);
-    if (!committed.tickers.length) fail('registry has no tickers');
-    for (const t of committed.tickers) {
-      const live = tickers.find((x) => x.ticker === t.ticker);
-      if (!live) { fail(`${t.ticker} no longer verifies`); continue; }
-      if (t.name !== live.name || t.isin !== live.isin) fail(`${t.ticker} metadata changed`);
-      if (t.listings.length !== live.listings.length) fail(`${t.ticker} listings changed`);
-      for (const l of t.listings) {
-        const ll = live.listings.find((x) => x.issuer === l.issuer);
-        if (!ll) { fail(`${t.ticker}/${l.issuer} no longer verifies`); continue; }
-        const { verified: wasVerified, ...recorded } = l;
-        const { verified: isVerified, ...current } = ll;
-        if (!isDeepStrictEqual(recorded, current)) fail(`${t.ticker}/${l.issuer} listing changed`);
-        if (wasVerified && !isVerified) fail(`${t.ticker}/${l.issuer} conversion no longer verifies`);
-      }
-      for (const pool of t.usdgPools) {
-        if (!live.usdgPools.some((current) => isDeepStrictEqual(pool, current))) fail(`${t.ticker} pool no longer verifies`);
+    for (const difference of registryDifferences(committed, registry)) fail(difference);
+  }
+  if (!CHECK_ONLY) {
+    for (const previous of committed.tickers) {
+      const current = registry.tickers.find((t) => t.ticker === previous.ticker);
+      for (const pool of previous.usdgPools) {
+        if (!current?.usdgPools.some((p) => isDeepStrictEqual(p, pool))) {
+          console.log(`  - removed ${previous.ticker} ${pool.venue} ${pool.venue === 'uniswap-v3' ? `${pool.fee} ${pool.address}` : `${pool.key.fee} ${pool.id}`}`);
+        }
       }
     }
   }
@@ -256,4 +310,10 @@ async function main() {
   console.log('\nAll checks passed');
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  try { await main(); }
+  catch {
+    console.error('Chain verification could not complete; check RPC and source availability.');
+    process.exitCode = 1;
+  }
+}
