@@ -19,13 +19,20 @@ const ageDays = (Date.now() - Date.parse(getRegistry().generatedAt)) / 86_400_00
 if (!(ageDays < 7)) console.warn(`[registry] generated ${ageDays.toFixed(1)} days ago; run \`bun scripts/verify-chain.ts --check\` before trading`);
 
 const app = createApp();
+const local = e.NODE_ENV !== 'production';
 const server = Bun.serve({
+  hostname: local ? '127.0.0.1' : '0.0.0.0',
   port: e.PORT,
   idleTimeout: 120,
   maxRequestBodySize: 64 * 1024,
-  fetch: app.fetch,
+  fetch: local ? (request) => {
+    const { hostname } = new URL(request.url);
+    return hostname === '127.0.0.1' || hostname === 'localhost'
+      ? app.fetch(request)
+      : new Response('Local host required.', { status: 400 });
+  } : app.fetch,
 });
-console.log(`kerb api on http://localhost:${server.port}  mode=${e.DATA_ONLY ? 'DATA-ONLY' : 'trade'}  routing=${e.ROUTING_ENABLED ? 'ENABLED' : 'disabled'}`);
+console.log(`kerb api on ${server.url}  mode=${e.DATA_ONLY ? 'DATA-ONLY' : 'trade'}  routing=${e.ROUTING_ENABLED ? 'ENABLED' : 'disabled'}`);
 
 // Keep reconciliation and premium history in the API process unless separately deployed.
 const lifetime = new AbortController();
