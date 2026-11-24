@@ -29,11 +29,12 @@ RUN case "$KERB_COMMIT" in *[!0-9a-f]*|'') exit 1;; esac \
     && printf '%s\n' "$KERB_COMMIT" > .release-commit
 LABEL org.opencontainers.image.revision=$KERB_COMMIT
 
-COPY --from=build /app/src ./src
-COPY --from=build /app/migrations ./migrations
-COPY --from=build /app/scripts ./scripts
-COPY --from=frontend-build /app/frontend/dist ./frontend/dist
-COPY --from=build /app/tsconfig.json ./tsconfig.json
+# Keep runtime files root-owned but readable by bun, even when the archive was unpacked with umask 077.
+COPY --from=build --chmod=u=rwX,go=rX /app/src ./src
+COPY --from=build --chmod=u=rwX,go=rX /app/migrations ./migrations
+COPY --from=build --chmod=u=rwX,go=rX /app/scripts ./scripts
+COPY --from=frontend-build --chmod=u=rwX,go=rX /app/frontend/dist ./frontend/dist
+COPY --from=build --chmod=u=rwX,go=rX /app/tsconfig.json ./tsconfig.json
 EXPOSE 8787
 USER bun
 CMD ["bun", "--no-env-file", "src/api/server.ts"]
