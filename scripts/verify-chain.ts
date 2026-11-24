@@ -8,6 +8,7 @@
  *
  * Seed addresses below came from discovery on 4 Nov 2026 (docs/STAGE1_FINDINGS.md). Every one is re-read here.
  */
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, parseUnits, formatUnits, type Address, type Hex } from 'viem';
 import { assertRobinhoodCanonical } from '../src/chain/canonical';
@@ -21,7 +22,7 @@ const outputIndex = process.argv.indexOf('--output');
 if (outputIndex !== -1 && (!process.argv[outputIndex + 1] || process.argv[outputIndex + 1].startsWith('--') || CHECK_ONLY)) {
   throw new Error('--output requires a path and cannot be combined with --check');
 }
-const OUT = outputIndex === -1 ? new URL('../src/config/registry.rhc.json', import.meta.url).pathname : process.argv[outputIndex + 1]!;
+const OUT = outputIndex === -1 ? fileURLToPath(new URL('../src/config/registry.rhc.json', import.meta.url)) : process.argv[outputIndex + 1]!;
 
 /** Ondo addresses match Ondo's official GM token list (docs.ondo.finance/addresses -> token CSV). */
 const SEED: Record<string, { chainlink: Address; ondoRhc?: Address; ondoEth?: Address; ondoBsc?: Address }> = {
