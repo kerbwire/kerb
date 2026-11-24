@@ -3,6 +3,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { connect, migrate, setDbForTests } from '../src/db/db';
 import { addLegalGate, setSetting } from '../src/db/repo';
 import { checkExecutionGate, GateError } from '../src/eligibility/gate';
+import { resolveCountry } from '../src/eligibility/testers';
 import { attestationTypedData } from '../src/eligibility/attestation';
 import { setEnvForTests } from '../src/config/env';
 import { rejectKeyMaterial } from '../src/api/keyguard';
@@ -119,6 +120,22 @@ describe('tester mode (closed trading test)', () => {
     const r = await checkExecutionGate({ country: null, wallet: acct.address, attestation: await signed('TJ') });
     expect(r.country).toBe('TJ');
   });
+  test('production testers need a known edge country matching their registered country', async () => {
+    setEnvForTests({
+      NODE_ENV: 'production', DATABASE_URL: 'postgres://localhost/kerb_test', EDGE_ORIGIN_TOKEN: 'e'.repeat(32),
+      TRUST_GEO_HEADER: 'true', KERB_FEE_BPS: '0', ROUTING_ENABLED: 'true', TESTER_MODE: 'true',
+      RECEIPT_SIGNER_PRIVATE_KEY: `0x${'1'.repeat(64)}`, TESTER_WALLETS: `${acct.address}:TJ`,
+    });
+    try {
+      for (const country of [null, '', 'XX', 'T1', 'ZZ', 'invalid']) {
+        expect(await code(checkExecutionGate({ country, wallet: acct.address }))).toBe('ELIGIBILITY_GEO_UNKNOWN');
+        expect(resolveCountry(country, acct.address)).toBeNull();
+      }
+      expect(resolveCountry('TJ', acct.address)).toBe('TJ');
+    } finally {
+      setEnvForTests({ ROUTING_ENABLED: 'true' });
+    }
+  });
   test('an unlisted wallet is refused', async () => {
     testers();
     expect(await code(checkExecutionGate({ country: 'TJ', wallet: other.address, attestation: await signed('TJ', other) }))).toBe('TESTER_ONLY');
@@ -135,9 +152,13 @@ describe('tester mode (closed trading test)', () => {
     const { loadEnv } = await import('../src/config/env');
     expect(() => loadEnv({ KERB_FEE_BPS: '0', TESTER_MODE: 'true', TESTER_WALLETS: `${acct.address}:US` })).toThrow(/excluded/);
     expect(() => loadEnv({ KERB_FEE_BPS: '0', TESTER_MODE: 'true', TESTER_WALLETS: 'nope:TJ' })).toThrow();
+    expect(() => loadEnv({ KERB_FEE_BPS: '0', TESTER_MODE: 'true', TESTER_WALLETS: 'nope:TJ' })).toThrow('TESTER_WALLETS: expected address:COUNTRY');
     expect(() => loadEnv({ TESTER_MODE: 'true', DATA_ONLY: 'true' })).toThrow();
-    const prod = { NODE_ENV: 'production', TRUST_GEO_HEADER: 'true', ADMIN_TOKEN: 'x'.repeat(24), KERB_FEE_BPS: '0', ROUTING_ENABLED: 'true' };
+    const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://localhost/kerb_test', EDGE_ORIGIN_TOKEN: 'e'.repeat(32), TRUST_GEO_HEADER: 'true', ADMIN_TOKEN: 'x'.repeat(24), KERB_FEE_BPS: '0', ROUTING_ENABLED: 'true' };
     expect(() => loadEnv(prod)).toThrow(/kms/);
-    expect(() => loadEnv({ ...prod, TESTER_MODE: 'true' })).not.toThrow();
+    expect(() => loadEnv({ ...prod, RECEIPT_SIGNER: 'kms' })).toThrow(/RECEIPT_KMS_KEY_ID/);
+    expect(() => loadEnv({ ...prod, RECEIPT_SIGNER: 'kms', RECEIPT_KMS_KEY_ID: 'test-key', AWS_REGION: 'eu-central-1' })).not.toThrow();
+    expect(() => loadEnv({ ...prod, TESTER_MODE: 'true' })).toThrow(/RECEIPT_SIGNER_PRIVATE_KEY/);
+    expect(() => loadEnv({ ...prod, TESTER_MODE: 'true', RECEIPT_SIGNER_PRIVATE_KEY: `0x${'1'.repeat(64)}` })).not.toThrow();
   });
 });
