@@ -2,8 +2,9 @@
  * Minimal SQL interface over either postgres.js (production) or PGlite (dev/tests, in-process Postgres).
  * Queries use $1-style parameters; JSON is passed as strings and cast with ::jsonb.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { env } from '../config/env';
 
 export interface Queryable {
@@ -31,6 +32,8 @@ export async function connect(url: string): Promise<Db> {
   if (url.startsWith('pglite:') || url === 'memory') {
     const { PGlite } = await import('@electric-sql/pglite');
     const dir = url === 'memory' || url === 'pglite:memory' ? undefined : url.slice('pglite:'.length);
+    const diskDir = dir?.startsWith('file://') ? dir.slice('file://'.length) : dir?.includes('://') ? undefined : dir;
+    if (diskDir) mkdirSync(diskDir, { recursive: true, mode: 0o700 });
     const pg = dir ? new PGlite(dir) : new PGlite();
     await pg.waitReady;
     return {
@@ -57,7 +60,7 @@ export async function connect(url: string): Promise<Db> {
 }
 
 export async function migrate(d: Db) {
-  const dir = new URL('../../migrations', import.meta.url).pathname;
+  const dir = fileURLToPath(new URL('../../migrations', import.meta.url));
   await d.transaction(async (tx) => {
     // Lock before table creation so first-time migrations cannot race.
     await tx.query('SELECT pg_advisory_xact_lock(1262838338, 1296648018)');
