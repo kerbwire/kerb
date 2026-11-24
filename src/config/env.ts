@@ -51,6 +51,8 @@ const schema = z.object({
   TESTER_WALLETS: z.string().optional(),
   /** Bearer token for /admin endpoints (pause, legal gate). */
   ADMIN_TOKEN: z.string().min(24).optional(),
+  /** Shared secret set only by the trusted edge on requests to the origin. */
+  EDGE_ORIGIN_TOKEN: z.string().min(32).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
 
   /** Comma-separated ticker allowlist for this deployment. */
   ENABLED_TICKERS: z.string().default('AAPL,NVDA,TSLA,SPY,QQQ,META,GOOGL,MSTR,CRCL,SPCX,GME,AMZN,MSFT,COIN,PLTR'),
@@ -83,7 +85,19 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   if (parsed.TESTER_MODE && parsed.DATA_ONLY) throw new Error('TESTER_MODE needs trading on (DATA_ONLY=false)');
   parseTesterWallets(parsed.TESTER_WALLETS); // throws on a malformed or excluded entry
   if (parsed.NODE_ENV === 'production') {
+    let databaseUrl: URL;
+    try { databaseUrl = new URL(source.DATABASE_URL ?? ''); } catch { throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production'); }
+    if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '' || databaseUrl.pathname === '/') {
+      throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production');
+    }
     if (!parsed.DATA_ONLY && !parsed.TESTER_MODE && parsed.RECEIPT_SIGNER === 'env') throw new Error('Use RECEIPT_SIGNER=kms in production');
+    if (!parsed.DATA_ONLY && parsed.RECEIPT_SIGNER === 'kms' && (!parsed.RECEIPT_KMS_KEY_ID || !parsed.AWS_REGION)) {
+      throw new Error('RECEIPT_KMS_KEY_ID and AWS_REGION are required for KMS receipt signing');
+    }
+    if (!parsed.DATA_ONLY && parsed.RECEIPT_SIGNER === 'env' && !parsed.RECEIPT_SIGNER_PRIVATE_KEY) {
+      throw new Error('RECEIPT_SIGNER_PRIVATE_KEY is required for env receipt signing');
+    }
+    if (!parsed.EDGE_ORIGIN_TOKEN) throw new Error('EDGE_ORIGIN_TOKEN is required in production');
     if (!parsed.TRUST_GEO_HEADER) throw new Error('TRUST_GEO_HEADER must be true in production (deploy behind the edge)');
     if (!parsed.ADMIN_TOKEN) throw new Error('ADMIN_TOKEN is required in production');
     if (parsed.KERB_FEE_RECIPIENT && /^0x0{40}$/i.test(parsed.KERB_FEE_RECIPIENT)) throw new Error('KERB_FEE_RECIPIENT is the zero address');
