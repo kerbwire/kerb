@@ -16,6 +16,7 @@ const SHORT_REASON: Record<string, string> = {
   NO_ROUTE: 'no verified pool',
   PRICE_SANITY_FAILED: 'pool price far from the market',
   IMPACT_TOO_HIGH: 'pool too thin at this size',
+  IMPACT_CHECK_FAILED: 'price impact could not be verified; try again later',
   CONVERSION_READ_FAILED: 'conversion read failed',
 };
 const TTL_MS = 30_000;
@@ -69,10 +70,10 @@ async function buildBoard(): Promise<Board> {
         const refMid = buy.reference ? new Decimal(buy.reference.mid) : buy.routes[0] ? new Decimal(buy.routes[0].execPricePerShare) : null;
         const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(BOARD_PROBE_USD).div(refMid).toDecimalPlaces(8).toString() }).catch(() => null) : null;
         return toRow(t.ticker, t.name, buy, sell, t.listings);
-      } catch (err) {
+      } catch {
         const ref = await getShareMark(t.ticker);
         const reference = ref ? { source: ref.source, basis: ref.basis, bid: ref.bid.toString(), ask: ref.ask.toString(), mid: ref.mid.toString(), generatedAt: ref.generatedAt, staleSeconds: ref.staleSeconds } : null;
-        return { ticker: t.ticker, name: t.name, reference, listings: [], crossIssuerBuyGapBps: null, error: (err as Error).message };
+        return { ticker: t.ticker, name: t.name, reference, listings: [], crossIssuerBuyGapBps: null, error: 'Quote unavailable; try again later.' };
       }
     }));
     rows.push(...batch);
@@ -103,7 +104,7 @@ function toRow(ticker: string, name: string, buy: Quote, sell: Quote | null, lis
       spreadBps: buyPx && sellPx ? new Decimal(buyPx).div(sellPx).minus(1).mul(10_000).toDecimalPlaces(1).toNumber() : null,
       buyVsRefBps: vsRef(buyPx), sellVsRefBps: vsRef(sellPx),
       flags: [...new Set([...(b?.flags ?? []), ...(s?.flags ?? [])])],
-      unavailable: refusal && !b ? (SHORT_REASON[refusal.code] ?? refusal.detail) : null,
+      unavailable: refusal && !b ? (SHORT_REASON[refusal.code] ?? 'quote unavailable; try again later') : null,
     };
   });
   const buys = out.map((l) => l.buyPerShare).filter((x): x is string => !!x).map((x) => new Decimal(x));

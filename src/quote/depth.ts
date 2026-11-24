@@ -6,7 +6,8 @@
 import { parseUnits } from 'viem';
 import { USDG_DECIMALS } from '../config/constants';
 import { getTicker, listingId, type Listing, type TickerEntry } from '../config/registry';
-import { enumerateRoutes, quotePlan, type RoutePlan } from '../venues/routes';
+import { enumerateRoutes, type RoutePlan } from '../venues/plan';
+import { quotePlan } from '../venues/routes';
 import { readConversion } from '../issuers/conversions';
 import { getShareMark } from '../marks/robinhood';
 import { Decimal, fromTokenAmount, raw, toShares, toTokenAmount, type SharesPerToken } from '../normalize/units';
@@ -85,7 +86,7 @@ async function listingDepth(t: TickerEntry, l: Listing, refMid: Decimal | null):
     if (conv.paused) return { ...base, sharesPerToken: null, levels: [], unavailable: 'paused by the issuer' };
     m = conv.sharesPerToken;
   } catch {
-    return { ...base, sharesPerToken: null, levels: [], unavailable: 'shares-per-token not published on-chain yet' };
+    return { ...base, sharesPerToken: null, levels: [], unavailable: 'shares-per-token could not be verified; try again later' };
   }
   const buyPlans = enumerateRoutes(t, l, 'buy');
   const sellPlans = enumerateRoutes(t, l, 'sell');
