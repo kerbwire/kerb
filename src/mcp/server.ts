@@ -27,6 +27,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 const NOT_ADVICE = 'Information only: not an offer, a solicitation or investment advice. Kerb does not execute trades.';
 
+/** Instructions presented to MCP consumers describing the information-only service. */
 export const MCP_INSTRUCTIONS = [
   'Kerb compares tokenized stocks on Robinhood Chain across issuers (Robinhood Stock Tokens and Ondo tokens) in underlying-share terms.',
   'All prices are USD per underlying share, already converted with each issuer token\'s live shares-per-token, so issuers are directly comparable.',
@@ -130,6 +131,7 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 
 // ---------------------------------------------------------------- server
 
+/** Register information-only tools; they may read chain or stored data but never build, sign or broadcast. */
 export function buildMcpServer(): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: MCP_INSTRUCTIONS });
 
@@ -269,6 +271,7 @@ function countToolCalls(body: unknown): number {
   return msgs.filter((m) => m && typeof m === 'object' && (m as { method?: unknown }).method === 'tools/call').length;
 }
 
+/** Create the authenticated, region-gated stateless JSON-RPC POST endpoint with per-IP tool-call limits. */
 export function createMcpApp(): Hono {
   const app = new Hono();
 

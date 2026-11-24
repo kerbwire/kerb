@@ -124,26 +124,45 @@ export type PremiumHistory = z.infer<typeof historySchema>;
 export type Depth = z.infer<typeof depthSchema>;
 export type CorporateActionsResult = z.infer<typeof corporateActionsSchema>;
 
+/** Validated HTTP access to Kerb; wallet signing and broadcasting remain the owner's responsibility. */
 export interface KerbClient {
+  /** Read chain, fee, routing and profile configuration. */
   config(): Promise<ApiConfig>;
+  /** Read service health and active data or trade mode. */
   health(): Promise<Health>;
+  /** List enabled underlying assets and issuer listings. */
   assets(): Promise<{ tickers: Asset[] }>;
+  /** Read the cross-issuer comparison board. */
   board(): Promise<Board>;
+  /** Request a quote: buy amount is USD; sell amount is underlying shares. Trade mode may persist it. */
   quote(request: QuoteRequest, signal?: AbortSignal): Promise<Quote>;
+  /** Read geographic and routing eligibility, optionally for a wallet. */
   eligibility(wallet?: string, signal?: AbortSignal): Promise<Eligibility>;
+  /** Request typed data for the wallet owner to sign; this method does not sign it. */
   attestation(wallet: string): Promise<AttestationTypedData>;
+  /** Persist a gated build and return wallet-owner approval, permit or transaction steps; does not broadcast. */
   build(body: { quoteId: string; routeId: string; wallet: string; attestation: Attestation | null }): Promise<BuildResponse>;
+  /** Recheck and persist a build after owner approval, returning its remaining steps. */
   refresh(id: string, attestation: Attestation | null): Promise<BuildResponse>;
+  /** Persist a simulated swap step using an owner-supplied permit signature; does not sign or broadcast. */
   finalize(id: string, permitSignature: Hex | null, attestation: Attestation | null): Promise<BuildResponse>;
+  /** Record an owner-broadcast transaction hash for tracking; reporting is not chain finality. */
   report(id: string, txHash: Hex, attestation?: Attestation | null): Promise<SubmissionResponse>;
+  /** Read build and submission status and any signed receipt; independently verify the receipt. */
   buildStatus(id: string): Promise<BuildStatusResponse>;
+  /** Fetch a signed receipt by ID; use verifyReceipt with a trusted signer before relying on it. */
   receipt(id: string): Promise<SignedReceipt>;
+  /** Read issuer token passports and the reference share price for a ticker. */
   passports(ticker: string): Promise<PassportsResponse>;
+  /** Read stored premium history for a ticker. */
   history(ticker: string): Promise<PremiumHistory>;
+  /** Read estimated liquidity depth at USD sizes for a ticker. */
   depth(ticker: string): Promise<Depth>;
+  /** Read corporate actions, optionally filtered by ticker. */
   corporateActions(ticker?: string): Promise<CorporateActionsResult>;
 }
 
+/** HTTP or response-validation error, with API code and HTTP status. */
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) {
     super(message);
@@ -160,6 +179,7 @@ function normalizedAmount(value: string): string | null {
 }
 
 
+/** Create a schema-validating client; invalid or mismatched responses raise ApiError. */
 export function createKerbClient(baseUrl = '', fetchImpl: typeof fetch = fetch): KerbClient {
   const root = baseUrl.replace(/\/+$/, '');
   async function request<T>(path: string, schema: z.ZodType<T>, options?: { body?: unknown; signal?: AbortSignal }): Promise<T> {
@@ -232,6 +252,7 @@ function canonicalJson(value: unknown): string {
   return `{${Object.keys(object).filter((key) => object[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
 }
 
+/** Verify receipt shape, IDs, trusted signer, canonical body hash and signature; does not verify chain finality. */
 export async function verifyReceipt(receipt: SignedReceipt, trustedSigner: string): Promise<boolean> {
   const parsed = signedReceipt.safeParse(receipt);
   if (!parsed.success || !isAddress(trustedSigner)) return false;

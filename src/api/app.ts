@@ -75,6 +75,11 @@ function isProviderError(error: Error): boolean {
   return false;
 }
 
+/**
+ * Create the REST, operator and MCP application. Except unauthenticated health, requests require
+ * origin authentication; admin routes additionally require the operator bearer token. Data-only
+ * mode disables trading actions. Wallet owners sign and broadcast; these routes do neither.
+ */
 export function createApp() {
   const app = new Hono();
   const buckets = new Map<string, { tokens: number; at: number }>();
@@ -176,12 +181,14 @@ export function createApp() {
     await next();
   });
 
+  /** GET /v1/health: read service mode and chain health; origin authentication is not required. */
   app.get('/v1/health', async (c) => send(c, {
     ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
     mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit,
     receiptSigner: null,
   }));
 
+  /** GET /v1/config: read chain, fee, routing, limit and profile configuration. */
   app.get('/v1/config', async (c) => {
     const e = env();
     return send(c, {
@@ -197,6 +204,7 @@ export function createApp() {
     });
   });
 
+  /** GET /v1/assets: list enabled assets, optionally filtered by catalog query parameters. */
   app.get('/v1/assets', (c) => {
     const query = c.req.queries();
     if (Object.values(query).some((values) => values.length !== 1)) {
@@ -211,6 +219,8 @@ export function createApp() {
     });
   });
 
+  /** GET /v1/quote: compare routes; amount is USD for buys and underlying shares for sells.
+   * Quotes with routes are stored in trade mode; chain reads and per-IP rate limits apply. */
   app.get('/v1/quote', async (c) => {
     if (!rateLimit(buckets, clientIp(c), 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'too many quotes; slow down' } }, 429);
     const q = z.object({
@@ -222,16 +232,19 @@ export function createApp() {
     return send(c, quote);
   });
 
+  /** GET /v1/board: read the rate-limited cross-issuer comparison board. */
   app.get('/v1/board', async (c) => {
     if (!rateLimit(buckets, `board:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     return send(c, await getBoard());
   });
 
+  /** GET /v1/depth/:ticker: read rate-limited liquidity estimates at USD trade sizes. */
   app.get('/v1/depth/:ticker', async (c) => {
     if (!rateLimit(buckets, `depth:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     return send(c, await getDepth(c.req.param('ticker')));
   });
 
+  /** GET /v1/history/:ticker: read stored premium history with optional time window and interval. */
   app.get('/v1/history/:ticker', async (c) => {
     const q = z.object({
       from: z.string().datetime().optional(), to: z.string().datetime().optional(),
@@ -240,26 +253,32 @@ export function createApp() {
     return send(c, await getPremiumHistory({ ticker: c.req.param('ticker').toUpperCase(), ...q }));
   });
 
+  /** GET /v1/history/:ticker/stats: read premium statistics for an optional 1–180 day window. */
   app.get('/v1/history/:ticker/stats', async (c) => {
     const { days } = z.object({ days: z.coerce.number().int().min(1).max(180).optional() }).parse(c.req.query());
     return send(c, await getPremiumStats(c.req.param('ticker').toUpperCase(), days));
   });
 
+  /** GET /v1/tickers/:ticker/passports: read issuer token profiles and reference share price. */
   app.get('/v1/tickers/:ticker/passports', async (c) => {
     const ticker = c.req.param('ticker').toUpperCase();
     const [passports, ref] = await Promise.all([getTickerPassports(ticker), getShareMark(ticker)]);
     return send(c, { ticker, reference: ref ? { mid: ref.mid.toString(), bid: ref.bid.toString(), ask: ref.ask.toString(), staleSeconds: ref.staleSeconds } : null, passports });
   });
 
+  /** GET /v1/passports/:listingId: read one issuer token profile. */
   app.get('/v1/passports/:listingId', async (c) => send(c, await getPassport(c.req.param('listingId'))));
 
+  /** GET /v1/corporate-actions: read events with optional ticker, since and limit filters. */
   app.get('/v1/corporate-actions', async (c) => {
     const q = z.object({ ticker: z.string().max(12).optional(), since: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(500).optional() }).parse(c.req.query());
     return send(c, await getCorporateActions(q));
   });
 
+  /** /mcp: mount the authenticated, read-only MCP information service. */
   app.route('/mcp', createMcpApp());
 
+  /** GET /v1/eligibility: read region, routing, legal-gate and optional wallet tester status. */
   app.get('/v1/eligibility', async (c) => {
     const e = env();
     const w = c.req.query('wallet');
@@ -287,6 +306,7 @@ export function createApp() {
     });
   });
 
+  /** POST /v1/attestation/typed-data: prepare eligible wallet attestation data for owner signing. */
   app.post('/v1/attestation/typed-data', async (c) => {
     const { wallet } = z.object({ wallet: addr }).parse(await c.req.json());
     let country: string | null;
@@ -297,6 +317,7 @@ export function createApp() {
     return send(c, attestationTypedData(wallet, country));
   });
 
+  /** POST /v1/build: gate and persist a build and audit record; return owner action steps, not a broadcast. */
   app.post('/v1/build', async (c) => {
     const body = z.object({ quoteId: z.string(), routeId: z.string(), wallet: addr, attestation: attestationSchema }).parse(await c.req.json());
     const gate = await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: body.wallet, attestation: body.attestation });
@@ -317,7 +338,7 @@ export function createApp() {
     return send(c, { buildId: build.buildId, status: build.status, steps: all, expiresAt: build.expiresAt, recipientStatus: build.status === 'ready' ? 'simulation_passed' : 'unknown' });
   });
 
-  /** Re-check after an approval confirms: returns the remaining steps. */
+  /** POST /v1/build/:id/refresh: recheck and persist steps after owner approval; does not broadcast. */
   app.post('/v1/build/:id/refresh', async (c) => {
     const body = z.object({ attestation: attestationSchema }).parse(await c.req.json());
     const b = await getBuild(c.req.param('id'));
@@ -333,6 +354,7 @@ export function createApp() {
     return send(c, { buildId: build.buildId, status: build.status, steps: all, recipientStatus: build.status === 'ready' ? 'simulation_passed' : 'unknown' });
   });
 
+  /** POST /v1/build/:id/finalize: persist a simulated swap step using an optional owner permit signature. */
   app.post('/v1/build/:id/finalize', async (c) => {
     const body = z.object({ permitSignature: hex.nullable().optional(), attestation: attestationSchema }).parse(await c.req.json());
     const b = await getBuild(c.req.param('id'));
@@ -346,6 +368,7 @@ export function createApp() {
     return send(c, { buildId: build.buildId, status: build.status, steps: [step], recipientStatus: 'simulation_passed' });
   });
 
+  /** POST /v1/build/:id/submission: record an already-broadcast transaction hash for tracking, not finality. */
   app.post('/v1/build/:id/submission', async (c) => {
     if (!rateLimit(submissionBuckets, clientIp(c), 30)) {
       c.header('retry-after', '2');
@@ -356,6 +379,7 @@ export function createApp() {
     return send(c, { submissionId: sub.id, status: sub.status, txHash: sub.tx_hash, detail: publicSubmissionDetail(sub.detail) });
   });
 
+  /** GET /v1/build/:id: read build, tracked submissions and any signed receipt; verify receipts independently. */
   app.get('/v1/build/:id', async (c) => {
     const b = await getBuild(c.req.param('id'));
     if (!b) throw new BuildError('BUILD_NOT_FOUND', 'unknown build', 404);
@@ -368,6 +392,7 @@ export function createApp() {
     });
   });
 
+  /** GET /v1/receipts/:id: read a signed receipt; signature verification alone does not establish chain finality. */
   app.get('/v1/receipts/:id', async (c) => {
     const r = await getReceipt(c.req.param('id'));
     if (!r) return send(c, { error: { code: 'NOT_FOUND', message: 'unknown receipt' } }, 404);
@@ -390,13 +415,16 @@ export function createApp() {
     if (!token || !got || got.length !== token.length || !timingSafeEq(got, token)) return send(c, { error: { code: 'UNAUTHORIZED', message: 'admin token required' } }, 401);
     await next();
   });
+  /** POST /admin/pause: operator writes the execution pause setting and audit record. */
   admin.post('/pause', async (c) => {
     const { paused, reason } = z.object({ paused: z.boolean(), reason: z.string().max(200).optional() }).parse(await c.req.json());
     await setSetting('execution', { paused, reason: reason ?? null, at: new Date().toISOString() });
     await audit('admin', paused ? 'pause' : 'unpause', { reason });
     return send(c, { paused });
   });
+  /** GET /admin/legal-gate: operator reads active legal approvals. */
   admin.get('/legal-gate', async (c) => send(c, { gates: await activeLegalGates() }));
+  /** POST /admin/legal-gate: operator records an approval for non-excluded regions. */
   admin.post('/legal-gate', async (c) => {
     const g = z.object({
       allowedRegions: z.array(z.string().regex(/^[a-z]{2}$/i).transform((s) => s.toUpperCase()).refine((s) => !UNKNOWN_COUNTRIES.has(s))).min(1),
@@ -408,6 +436,7 @@ export function createApp() {
     const id = await addLegalGate(g);
     return send(c, { id });
   });
+  /** DELETE /admin/legal-gate/:id: operator revokes an active approval. */
   admin.delete('/legal-gate/:id', async (c) => {
     const id = c.req.param('id');
     if (!await revokeLegalGate(id)) throw new GateError('LEGAL_GATE_NOT_FOUND', 'No active approval with that ID.', 404);
