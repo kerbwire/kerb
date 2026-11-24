@@ -9,13 +9,16 @@ import { encodeFunctionData, getAddress, recoverTypedDataAddress, type Address, 
 import { randomUUID } from 'node:crypto';
 import { rhcClient } from '../chain/clients';
 import { erc20Abi, permit2Abi } from '../chain/abis';
-import { ADDR, RHC_CHAIN_ID } from '../config/constants';
+import { ADDR, RHC_CHAIN_ID, USDG_DECIMALS } from '../config/constants';
 import { findListing } from '../config/registry';
 import { assertRobinhoodCanonical } from '../chain/canonical';
 import { readConversion } from '../issuers/conversions';
 import { getQuoteById } from '../db/repo';
-import { enumerateRoutes, quotePlan, type RoutePlan } from '../venues/routes';
-import type { RouteOption } from '../quote/engine';
+import { enumerateRoutes, routeKey as routeKeyOf, type RoutePlan } from '../venues/plan';
+import { quotePlan } from '../venues/routes';
+import { checkPriceImpact, QuoteError, type RouteOption } from '../quote/engine';
+import { getShareMark } from '../marks/robinhood';
+import { Decimal, raw, sharesPerToken, toShares, toTokenAmount } from '../normalize/units';
 import { encodeSwap, payloadHash, permitTypedData, type PermitSingle, type SwapIntent } from './encode';
 import { validateTx } from './validate';
 
@@ -34,9 +37,6 @@ export function planFromOption(opt: Pick<RouteOption, 'listingId' | 'routeKey'> 
   if (!plan) throw new BuildError('ROUTE_NOT_ALLOWED', 'route is no longer in the verified registry');
   return plan;
 }
-
-// local import to avoid a cycle in tests
-import { routeKey as routeKeyOf } from '../venues/routes';
 
 export type Step =
   | { kind: 'approve'; description: string; tx: { chainId: number; from: Address; to: Address; data: Hex; value: '0' } }
@@ -84,12 +84,26 @@ export async function readAllowances(user: Address, token: Address) {
 }
 
 /** Re-quote the exact route; refuse if the pool can no longer deliver the approved minimum. */
-export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigint, side: 'buy' | 'sell', feeBps: number) {
+export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigint, side: 'buy' | 'sell', feeBps: number, option: RouteOption) {
   const q = await quotePlan(plan, swapIn).catch((cause: unknown) => {
     throw new BuildError('NO_ROUTE', 'the route no longer quotes; request a fresh quote', 409, { cause });
   });
   const userGets = side === 'buy' ? q.amountOut : q.amountOut - (q.amountOut * BigInt(feeBps)) / 10_000n;
   if (userGets < minOut) throw new BuildError('PRICE_MOVED', 'the price moved past your minimum; request a fresh quote', 409);
+  const found = findListing(option.listingId);
+  if (!found) throw new BuildError('LISTING_NOT_ENABLED', 'listing is no longer verified', 409);
+  const m = sharesPerToken(option.sharesPerToken);
+  const ref = side === 'sell' ? await getShareMark(found.ticker.ticker) : null;
+  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= 15 * 60 ? new Decimal(ref.mid) : null;
+  const execPx = side === 'sell' && swapIn > 0n
+    ? toTokenAmount(raw(q.amountOut), USDG_DECIMALS).div(toShares(raw(swapIn), found.listing.decimals, m))
+    : new Decimal(0);
+  try {
+    await checkPriceImpact(plan, swapIn, q.amountOut, found.listing, m, refMid, execPx);
+  } catch (cause) {
+    if (cause instanceof QuoteError) throw new BuildError(cause.code, cause.message, 409, { cause });
+    throw cause;
+  }
   return q;
 }
 
@@ -139,8 +153,8 @@ async function checkIssuerState(b: BuildRecord) {
   ]);
   if (symbol !== rh.symbol || decimals !== rh.decimals) throw new BuildError('LISTING_NOT_ENABLED', 'route token identity changed', 409);
   for (const listing of found.listing.issuer === 'robinhood' ? [found.listing] : [found.listing, rh]) {
-    const conversion = await readConversion(listing, true).catch(() => {
-      throw new BuildError('CONVERSION_READ_FAILED', 'Could not verify issuer conversion and controls; try again later', 503);
+    const conversion = await readConversion(listing, true).catch((cause: unknown) => {
+      throw new BuildError('CONVERSION_READ_FAILED', 'Could not verify issuer conversion and controls; try again later', 503, { cause });
     });
     if (conversion.paused) throw new BuildError('TOKEN_PAUSED', 'issuer has paused a route token', 409);
     if (conversion.pending) throw new BuildError('CORPORATE_ACTION_PENDING', 'issuer has a pending conversion change; request a fresh quote after it takes effect', 409);
@@ -149,13 +163,14 @@ async function checkIssuerState(b: BuildRecord) {
       throw new BuildError('CONVERSION_CHANGED', 'issuer conversion changed; request a fresh quote', 409);
     }
   }
+  return option;
 }
 
 /** Compute the steps the wallet must take now. Mutates and returns the build record. */
 export async function prepareSteps(b: BuildRecord): Promise<{ build: BuildRecord; steps: Step[] }> {
-  await checkIssuerState(b);
+  const option = await checkIssuerState(b);
   const plan = planFromOption({ listingId: b.listingId, routeKey: b.routeKey }, b.side);
-  await requoteGuard(plan, BigInt(b.swapIn), BigInt(b.minOut), b.side, b.feeBps);
+  await requoteGuard(plan, BigInt(b.swapIn), BigInt(b.minOut), b.side, b.feeBps, option);
   const now = Math.floor(Date.now() / 1000);
   const totalIn = BigInt(b.totalIn);
   const a = await readAllowances(b.user, b.tokenIn);
@@ -192,7 +207,7 @@ export async function prepareSteps(b: BuildRecord): Promise<{ build: BuildRecord
 
 /** Build, validate and simulate the final swap transaction. */
 export async function finalizeSwap(b: BuildRecord, permitSignature: Hex | null): Promise<{ build: BuildRecord; step: Extract<Step, { kind: 'swap' }> }> {
-  await checkIssuerState(b);
+  const option = await checkIssuerState(b);
   const plan = planFromOption({ listingId: b.listingId, routeKey: b.routeKey }, b.side);
   const now = Math.floor(Date.now() / 1000);
   let permit: SwapIntent['permit'];
@@ -211,7 +226,7 @@ export async function finalizeSwap(b: BuildRecord, permitSignature: Hex | null):
     side: b.side, user: b.user, plan, totalIn: BigInt(b.totalIn), swapIn: BigInt(b.swapIn), minOut: BigInt(b.minOut),
     feeBps: b.feeBps, feeRaw: BigInt(b.feeRaw), feeRecipient: b.feeRecipient, deadline: BigInt(now + TX_DEADLINE_S), permit,
   };
-  await requoteGuard(plan, intent.swapIn, intent.minOut, b.side, b.feeBps);
+  await requoteGuard(plan, intent.swapIn, intent.minOut, b.side, b.feeBps, option);
   const { data } = encodeSwap(intent);
   validateTx({ chainId: RHC_CHAIN_ID, to: ADDR.universalRouter, value: 0n, data }, {
     chainId: RHC_CHAIN_ID, user: b.user, side: b.side, plan, totalIn: intent.totalIn, minOut: intent.minOut,
@@ -235,8 +250,7 @@ async function simulate(user: Address, data: Hex): Promise<bigint | null> {
     await c.call({ account: user, to: ADDR.universalRouter, data, value: 0n });
     return await c.estimateGas({ account: user, to: ADDR.universalRouter, data, value: 0n }).catch(() => null);
   } catch (e: unknown) {
-    const detail = e && typeof e === 'object' && 'shortMessage' in e && typeof e.shortMessage === 'string' ? e.shortMessage : 'recipient restrictions or current chain state could not be verified';
-    throw new BuildError('SIMULATION_FAILED', `swap simulation failed: ${detail}`, 422, { cause: e });
+    throw new BuildError('SIMULATION_FAILED', 'swap simulation failed: recipient restrictions or current chain state could not be verified', 422, { cause: e });
   }
 }
 
