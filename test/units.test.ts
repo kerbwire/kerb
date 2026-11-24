@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  Decimal, applySlippage, feeOf, perShareToPerToken, perTokenToPerShare, premiumBps, pricePerShare, pricePerToken, raw,
-  sharesPerToken, sharesPerTokenFromWad, sharesToRaw, toShares, NormalizationError,
+  Decimal, applySlippage, feeOf, fromTokenAmount, perShareToPerToken, perTokenToPerShare, premiumBps, pricePerShare, pricePerToken, raw,
+  sharesPerToken, sharesPerTokenFromWad, sharesToRaw, toShares, toTokenAmount, NormalizationError,
 } from '../src/normalize/units';
 
 describe('shares-per-token conversion', () => {
@@ -24,9 +24,17 @@ describe('shares-per-token conversion', () => {
   });
 
   test('out-of-range multipliers are bad reads, never prices', () => {
-    expect(() => sharesPerToken('0')).toThrow(NormalizationError);
-    expect(() => sharesPerToken('12')).toThrow(NormalizationError);
+    expect(() => sharesPerToken('0.2')).toThrow(expect.objectContaining({ code: 'SHARES_PER_TOKEN_OUT_OF_RANGE' }));
+    expect(() => sharesPerToken('5')).toThrow(NormalizationError);
     expect(() => sharesPerToken('NaN')).toThrow(NormalizationError);
+    expect(sharesPerToken('0.200000000000000001').toString()).toBe('0.200000000000000001');
+    expect(sharesPerToken('4.999999999999999999').toString()).toBe('4.999999999999999999');
+  });
+
+  test('fractional USDG is never rounded up to collect one extra raw unit', () => {
+    const amount = fromTokenAmount('123.00099999', 6);
+    expect(amount).toBe(raw(123_000_999n));
+    expect(toTokenAmount(amount, 6).toString()).toBe('123.000999');
   });
 
   // Property test: per-token and per-share views agree when inputs are consistent, and a double application is
@@ -52,14 +60,40 @@ describe('fees and slippage', () => {
     expect(feeOf(5n, 10)).toBe(0n);
     expect(() => feeOf(1n, -1)).toThrow();
     expect(() => feeOf(1n, 1.5)).toThrow();
+    expect(() => feeOf(1n, 10_001)).toThrow(expect.objectContaining({ code: 'BAD_FEE_BPS' }));
   });
   test('minimum received rounds down', () => {
     expect(applySlippage(1_000_000n, 50)).toBe(995_000n);
     expect(applySlippage(1n, 50)).toBe(0n);
     expect(() => applySlippage(1n, 10_000)).toThrow();
+    expect(() => applySlippage(1n, -1)).toThrow(expect.objectContaining({ code: 'BAD_SLIPPAGE' }));
+  });
+  test('raw fee and minimum are the largest permitted integers, including beyond safe JS numbers', () => {
+    for (const amount of [0n, 1n, 9_999n, 10_000n, 123_456_789_012_345_679_891n]) {
+      for (const bps of [0, 1, 49, 50, 5_000, 9_999, 10_000]) {
+        const fee = feeOf(amount, bps);
+        const exactFeeNumerator = amount * BigInt(bps);
+        expect(fee).toBeGreaterThanOrEqual(0n);
+        expect(fee).toBeLessThanOrEqual(amount);
+        expect(fee * 10_000n).toBeLessThanOrEqual(exactFeeNumerator);
+        expect((fee + 1n) * 10_000n).toBeGreaterThan(exactFeeNumerator);
+        if (bps === 10_000) continue;
+        // A sale protects net proceeds, not the amount before the disclosed fee.
+        const net = amount - fee;
+        const min = applySlippage(net, bps);
+        const exactMinNumerator = net * (10_000n - BigInt(bps));
+        expect(min).toBeGreaterThanOrEqual(0n);
+        expect(min).toBeLessThanOrEqual(net);
+        expect(min * 10_000n).toBeLessThanOrEqual(exactMinNumerator);
+        expect((min + 1n) * 10_000n).toBeGreaterThan(exactMinNumerator);
+      }
+    }
   });
   test('premium is null without a reference, never zero', () => {
     expect(premiumBps(pricePerShare(100), null)).toBeNull();
+    expect(premiumBps(pricePerShare(100), pricePerShare(0))).toBeNull();
+    expect(premiumBps(pricePerShare(100), pricePerShare(-1))).toBeNull();
+    expect(premiumBps(pricePerShare('100.0019'), pricePerShare(100))).toBe(0.1);
     expect(premiumBps(pricePerShare(101), pricePerShare(100))).toBe(100);
     expect(premiumBps(pricePerShare(99.5), pricePerShare(100))).toBe(-50);
   });
