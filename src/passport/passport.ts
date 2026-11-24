@@ -15,7 +15,7 @@ import { ISSUER_EXCLUDED, RULES_VERSION } from '../eligibility/rules';
 import { readConversion } from '../issuers/conversions';
 import { readFeed, type FeedReading } from '../marks/chainlink';
 import { getAsset, tradableNow } from '../marks/robinhood';
-import { enumerateRoutes, type Hop } from '../venues/routes';
+import { enumerateRoutes, type Hop } from '../venues/plan';
 import { getIssuerProfile, type IssuerProfile } from './issuers';
 
 export type PassportErrorCode = 'UNKNOWN_LISTING' | 'UNKNOWN_TICKER';
@@ -158,8 +158,8 @@ async function buildPassport(t: TickerEntry, l: Listing): Promise<Passport> {
   let routes: PassportRoute[] = [];
   try {
     routes = enumerateRoutes(t, l, 'buy').map((p) => routeView(p.label, p.hops, t, l));
-  } catch (e) {
-    warnings.push(`routes: ${errMsg(e)}`);
+  } catch {
+    warnings.push('routes: unavailable; try again later');
   }
 
   return {
@@ -196,8 +196,8 @@ async function conversionView(l: Listing, warnings: string[]): Promise<PassportC
       paused: c.paused,
       normalizationVersion: c.normalizationVersion,
     };
-  } catch (e) {
-    const reason = errMsg(e);
+  } catch {
+    const reason = 'shares-per-token could not be verified; try again later';
     warnings.push(`conversion: ${reason}`);
     return { unavailable: reason };
   }
@@ -207,8 +207,8 @@ async function readTotalSupply(l: Listing, warnings: string[]): Promise<TotalSup
   try {
     const raw = await rhcClient().readContract({ address: l.address, abi: totalSupplyAbi, functionName: 'totalSupply' });
     return { raw: raw.toString(), tokens: formatUnits(raw, l.decimals) };
-  } catch (e) {
-    warnings.push(`totalSupply: ${errMsg(e)}`);
+  } catch {
+    warnings.push('totalSupply: unavailable; try again later');
     return null;
   }
 }
@@ -216,8 +216,8 @@ async function readTotalSupply(l: Listing, warnings: string[]): Promise<TotalSup
 async function robinhoodControls(l: RobinhoodListing, warnings: string[]): Promise<RobinhoodControls> {
   const [totalSupply, asset, latest] = await Promise.all([
     readTotalSupply(l, warnings),
-    getAsset(l.address).catch((e) => {
-      warnings.push(`robinhood api: ${errMsg(e)}`);
+    getAsset(l.address).catch(() => {
+      warnings.push('robinhood api: unavailable; try again later');
       return null;
     }),
     readFeed(l.chainlinkFeed).catch(() => null),
@@ -238,8 +238,8 @@ async function ondoControls(l: OndoListing, warnings: string[]): Promise<OndoCon
   const readAddr = async (fn: 'compliance' | 'tokenPauseManager'): Promise<LinkedAddress | null> => {
     try {
       return linked(await rhcClient().readContract({ address: l.address, abi: ondoGmTokenAbi, functionName: fn }));
-    } catch (e) {
-      warnings.push(`${fn}: ${errMsg(e)}`);
+    } catch {
+      warnings.push(`${fn}: unavailable; try again later`);
       return null;
     }
   };
@@ -283,12 +283,3 @@ function v4PoolId(key: V4PoolKey, t: TickerEntry, l: Listing): Hex {
   ));
 }
 
-function errMsg(e: unknown): string {
-  if (e && typeof e === 'object') {
-    const code = (e as { code?: unknown }).code;
-    const msg = (e as { shortMessage?: unknown; message?: unknown }).shortMessage ?? (e as { message?: unknown }).message;
-    if (typeof code === 'string' && typeof msg === 'string' && !msg.includes(code)) return `${code}: ${msg}`;
-    if (typeof msg === 'string') return msg;
-  }
-  return String(e);
-}
