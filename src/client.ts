@@ -22,7 +22,10 @@ const configSchema = z.object({
   fee: z.object({ bps: number, recipient: address.nullable(), token: text }), routingEnabled: z.boolean(),
   maxTradeUsd: number, defaultSlippageBps: number, quoteTtlMs: number, rulesVersion: text, testerMode: z.boolean(), receiptSigner: address.nullable(),
 });
-const healthSchema = z.object({ ok: z.boolean(), chainId: number, registryGeneratedAt: text, mode: z.enum(['data', 'trade']), receiptSigner: address.nullable() });
+const healthSchema = z.object({
+  ok: z.boolean(), chainId: number, registryGeneratedAt: text, mode: z.enum(['data', 'trade']),
+  receiptSigner: address.nullable(), commit: text.regex(/^[0-9a-f]{40}$/).nullish(),
+});
 const assetListingSchema = z.object({ listingId: text, issuer: z.enum(['robinhood', 'ondo']), symbol: text, address, decimals: tokenDecimals, conversion: z.enum(['erc8056_ui_multiplier', 'ondo_svalue']), verified: z.boolean() });
 const assetSchema = z.object({ ticker: text, name: text, isin: text, listings: z.array(assetListingSchema) });
 const routeSchema = z.object({
