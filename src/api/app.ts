@@ -14,19 +14,20 @@ import { ADDR, RHC_CHAIN_ID } from '../config/constants';
 import { CatalogFilterError, catalogFilters, filteredTickers, getRegistry, listingId } from '../config/registry';
 import { getQuote, QuoteError, QUOTE_TTL_MS } from '../quote/engine';
 import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/builder';
-import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused } from '../eligibility/gate';
+import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused, originAuthenticated, trustedClientIp } from '../eligibility/gate';
 import { resolveCountry, testerMode, TesterError } from '../eligibility/testers';
 import { attestationTypedData } from '../eligibility/attestation';
 import { excludedForBuild, RULES_VERSION, SANCTIONED, UNKNOWN_COUNTRIES } from '../eligibility/rules';
 import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
-import { reportSubmission, SubmitError } from '../tracker/tracker';
+import { publicSubmissionDetail, reportSubmission, SubmitError } from '../tracker/tracker';
 import { rejectKeyMaterial } from './keyguard';
+import { buildCommit } from './release-commit';
 
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
 const send = (c: Context, data: unknown, status = 200) =>
   c.body(JSON.stringify(data, replacer), status as any, { 'content-type': 'application/json; charset=utf-8' });
-const providerUnavailable = (c: Context, err: Error) => {
-  console.error('[api] provider', err.name, err.message);
+const providerUnavailable = (c: Context) => {
+  console.error('[api] provider unavailable');
   return send(c, { error: { code: 'PROVIDER_UNAVAILABLE', message: 'A blockchain data provider is unavailable. Please try again shortly.' } }, 503);
 };
 
@@ -44,8 +45,7 @@ const attestationSchema = z.object({
 }).nullable().optional();
 
 // --- tiny per-IP token bucket (quotes hit the chain several times each)
-const buckets = new Map<string, { tokens: number; at: number }>();
-function rateLimit(ip: string, perMin: number): boolean {
+function rateLimit(buckets: Map<string, { tokens: number; at: number }>, ip: string, perMin: number): boolean {
   const now = Date.now();
   if (!buckets.has(ip) && buckets.size >= 4096) {
     for (const [key, bucket] of buckets) if (now - bucket.at >= 60_000) buckets.delete(key);
@@ -57,7 +57,7 @@ function rateLimit(ip: string, perMin: number): boolean {
   if (b.tokens < 1) { buckets.set(ip, b); return false; }
   b.tokens -= 1; buckets.set(ip, b); return true;
 }
-const clientIp = (c: Context) => c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
+const clientIp = (c: Context) => trustedClientIp(c.req.raw.headers);
 
 function isProviderError(error: Error): boolean {
   let current: unknown = error;
@@ -77,6 +77,10 @@ function isProviderError(error: Error): boolean {
 
 export function createApp() {
   const app = new Hono();
+  const buckets = new Map<string, { tokens: number; at: number }>();
+  const tradingBuckets = new Map<string, { tokens: number; at: number }>();
+  const submissionBuckets = new Map<string, { tokens: number; at: number }>();
+  let tradingInFlight = 0;
 
   app.onError((err, c) => {
     if (err instanceof Error && err.message === 'submitted build is immutable') {
@@ -88,7 +92,7 @@ export function createApp() {
     if (err instanceof Error && err.message === 'payload already assigned to another build') {
       return send(c, { error: { code: 'PAYLOAD_ALREADY_ASSIGNED', message: 'This transaction is already associated with another build; use that build to track it.' } }, 409);
     }
-    if (err instanceof BuildError && (err.code === 'SIMULATION_FAILED' || err.code === 'NO_ROUTE') && isProviderError(err)) return providerUnavailable(c, err);
+    if (err instanceof BuildError && (err.code === 'SIMULATION_FAILED' || err.code === 'NO_ROUTE' || err.code === 'IMPACT_CHECK_FAILED') && isProviderError(err)) return providerUnavailable(c);
     if (err instanceof QuoteError || err instanceof BuildError || err instanceof GateError || err instanceof SubmitError) {
       return send(c, { error: { code: err.code, message: err.message } }, (err as any).status ?? 400);
     }
@@ -98,9 +102,37 @@ export function createApp() {
     if (err instanceof HistoryError) return send(c, { error: { code: err.code, message: err.message } }, err.code === 'UNKNOWN_TICKER' ? 404 : 400);
     if (err instanceof CatalogFilterError) return send(c, { error: { code: err.code, message: err.message } }, 503);
     if (err instanceof z.ZodError) return send(c, { error: { code: 'BAD_REQUEST', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') } }, 400);
-    if (isProviderError(err)) return providerUnavailable(c, err);
-    console.error('[api]', err);
+    if (isProviderError(err)) return providerUnavailable(c);
+    console.error('[api] internal error');
     return send(c, { error: { code: 'INTERNAL', message: 'internal error' } }, 500);
+  });
+
+  app.use('*', async (c, next) => {
+    if (/^\/(?:v1|mcp|admin)(?:\/|$)/.test(c.req.path)) c.header('cache-control', 'no-store');
+    if (!(c.req.method === 'GET' && c.req.path === '/v1/health') && !originAuthenticated(c.req.raw.headers)) {
+      return send(c, { error: { code: 'UNAUTHORIZED', message: 'Origin authentication required.' } }, 401);
+    }
+    await next();
+  });
+
+  // Sanctioned regions are refused on data endpoints; unauthenticated health ignores forwarded headers.
+  app.use('/v1/*', async (c, next) => {
+    const country = c.req.method === 'GET' && c.req.path === '/v1/health' && !originAuthenticated(c.req.raw.headers)
+      ? null : countryFromHeaders(c.req.raw.headers);
+    if (country && (SANCTIONED as readonly string[]).includes(country)) {
+      return send(c, { error: { code: 'REGION_BLOCKED', message: 'This service is not available in your region.' } }, 451);
+    }
+    await next();
+  });
+
+  app.use('/v1/*', async (c, next) => {
+    if (env().DATA_ONLY || c.req.method !== 'POST' || !(/^\/v1\/build$|^\/v1\/build\/[^/]+\/(?:refresh|finalize)$/.test(c.req.path))) return next();
+    if (tradingInFlight >= 8 || !rateLimit(tradingBuckets, clientIp(c), 120)) {
+      c.header('retry-after', '2');
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many trading requests; try again shortly.' } }, 429);
+    }
+    tradingInFlight++;
+    try { await next(); } finally { tradingInFlight--; }
   });
 
   app.use('/v1/*', async (c, next) => {
@@ -121,15 +153,6 @@ export function createApp() {
       }
       text += decoder.decode();
       c.req.raw = new Request(c.req.raw, { body: text });
-    }
-    await next();
-  });
-
-  // Sanctioned regions are refused on every endpoint, data included.
-  app.use('/v1/*', async (c, next) => {
-    const country = countryFromHeaders(c.req.raw.headers);
-    if (country && (SANCTIONED as readonly string[]).includes(country)) {
-      return send(c, { error: { code: 'REGION_BLOCKED', message: 'This service is not available in your region.' } }, 451);
     }
     await next();
   });
@@ -155,8 +178,8 @@ export function createApp() {
 
   app.get('/v1/health', async (c) => send(c, {
     ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
-    mode: env().DATA_ONLY ? 'data' : 'trade',
-    receiptSigner: env().DATA_ONLY ? null : await configuredReceiptSigner(),
+    mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit,
+    receiptSigner: null,
   }));
 
   app.get('/v1/config', async (c) => {
@@ -189,23 +212,23 @@ export function createApp() {
   });
 
   app.get('/v1/quote', async (c) => {
-    if (!rateLimit(clientIp(c), 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'too many quotes; slow down' } }, 429);
+    if (!rateLimit(buckets, clientIp(c), 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'too many quotes; slow down' } }, 429);
     const q = z.object({
       ticker: z.string().min(1).max(10), side: z.enum(['buy', 'sell']), amount: z.string().max(32).regex(/^\d+(\.\d+)?$/),
       slippageBps: z.coerce.number().int().optional(),
     }).parse(c.req.query());
     const quote = await getQuote(q);
-    await saveQuote(quote, countryFromHeaders(c.req.raw.headers));
+    if (!env().DATA_ONLY && quote.routes.length > 0) await saveQuote(quote, countryFromHeaders(c.req.raw.headers));
     return send(c, quote);
   });
 
   app.get('/v1/board', async (c) => {
-    if (!rateLimit(`board:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
+    if (!rateLimit(buckets, `board:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     return send(c, await getBoard());
   });
 
   app.get('/v1/depth/:ticker', async (c) => {
-    if (!rateLimit(`depth:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
+    if (!rateLimit(buckets, `depth:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     return send(c, await getDepth(c.req.param('ticker')));
   });
 
@@ -324,13 +347,13 @@ export function createApp() {
   });
 
   app.post('/v1/build/:id/submission', async (c) => {
-    if (!rateLimit(`submission:${clientIp(c)}`, 30)) {
+    if (!rateLimit(submissionBuckets, clientIp(c), 30)) {
       c.header('retry-after', '2');
       return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many submission reports; try again shortly.' } }, 429);
     }
     const { txHash } = z.object({ txHash: z.string().refine((h) => isHash(h)) }).parse(await c.req.json());
     const sub = await reportSubmission(c.req.param('id'), txHash as Hex);
-    return send(c, { submissionId: sub.id, status: sub.status, txHash: sub.tx_hash, detail: sub.detail });
+    return send(c, { submissionId: sub.id, status: sub.status, txHash: sub.tx_hash, detail: publicSubmissionDetail(sub.detail) });
   });
 
   app.get('/v1/build/:id', async (c) => {
@@ -340,7 +363,7 @@ export function createApp() {
     const receipt = await getReceipt(b.buildId);
     return send(c, {
       build: { buildId: b.buildId, status: b.status, side: b.side, listingId: b.listingId, totalIn: b.totalIn, minOut: b.minOut, feeBps: b.feeBps, payloadHash: b.payloadHash, expiresAt: b.expiresAt },
-      submissions: subs.map((s) => ({ id: s.id, txHash: s.tx_hash, status: s.status, detail: s.detail, blockNumber: s.block_number, reconciliation: s.reconciliation })),
+      submissions: subs.map((s) => ({ id: s.id, txHash: s.tx_hash, status: s.status, detail: publicSubmissionDetail(s.detail), blockNumber: s.block_number, reconciliation: s.reconciliation })),
       receipt: receipt ? { id: receipt.id, body: receipt.body, bodyHash: receipt.body_hash, signer: receipt.signer, signature: receipt.signature } : null,
     });
   });
@@ -376,20 +399,19 @@ export function createApp() {
   admin.get('/legal-gate', async (c) => send(c, { gates: await activeLegalGates() }));
   admin.post('/legal-gate', async (c) => {
     const g = z.object({
-      allowedRegions: z.array(z.string().length(2).transform((s) => s.toUpperCase())).min(1),
+      allowedRegions: z.array(z.string().regex(/^[a-z]{2}$/i).transform((s) => s.toUpperCase()).refine((s) => !UNKNOWN_COUNTRIES.has(s))).min(1),
       opinionHash: z.string().regex(/^[0-9a-f]{64}$/), signedBy: z.string().min(2).max(60),
     }).parse(await c.req.json());
     const excluded = excludedForBuild();
     const bad = g.allowedRegions.filter((r) => excluded.has(r));
     if (bad.length) throw new GateError('REGION_EXCLUDED', `cannot open excluded regions: ${bad.join(',')}`, 400);
     const id = await addLegalGate(g);
-    await audit('admin', 'legal_gate_add', { id, ...g });
     return send(c, { id });
   });
   admin.delete('/legal-gate/:id', async (c) => {
-    await revokeLegalGate(c.req.param('id'));
-    await audit('admin', 'legal_gate_revoke', { id: c.req.param('id') });
-    return send(c, { revoked: c.req.param('id') });
+    const id = c.req.param('id');
+    if (!await revokeLegalGate(id)) throw new GateError('LEGAL_GATE_NOT_FOUND', 'No active approval with that ID.', 404);
+    return send(c, { revoked: id });
   });
   app.route('/admin', admin);
 
