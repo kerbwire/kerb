@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { encodeAbiParameters, getAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { assertRobinhoodCanonical } from '../src/chain/canonical';
 import type { Registry } from '../src/config/registry';
-import { finalizeRegistry } from '../scripts/verify-chain';
+import { finalizeRegistry, isSanePoolPrice, registryDifferences, verifyOndoConversion } from '../scripts/verify-chain';
 
 const token = '0x117cc2133c37B721F49dE2A7a74833232B3B4C0C' as Address;
 const beacon = getAddress('0xe10b6f6B275de231345c20D14Ab812db62151b00');
@@ -77,5 +77,54 @@ describe('registry finalization', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('registry verification', () => {
+  const one = 10n ** 18n;
+  const goodPrimary = async () => [one, false] as const;
+  const goodRatio = async () => one / 10n;
+
+  test('requires the BNB conversion and an independently verified StablePair ratio', async () => {
+    expect(await verifyOndoConversion(goodPrimary, goodRatio, one, 18)).toEqual({ s: one, dev: 0 });
+    await expect(verifyOndoConversion(async () => { throw new Error('unavailable'); }, goodRatio, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(goodPrimary, async () => { throw new Error('unavailable'); }, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(async () => [one, true], goodRatio, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(async () => [0n, false], goodRatio, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(goodPrimary, async () => 0n, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(goodPrimary, async () => one / 5n, one, 18)).rejects.toThrow();
+    await expect(verifyOndoConversion(goodPrimary, goodRatio, 0n, 18)).rejects.toThrow();
+  });
+
+  test('uses a finite, positive reference and enforces the 300 bps pool limit', () => {
+    expect(isSanePoolPrice(102.99, 100)).toBe(true);
+    expect(isSanePoolPrice(103, 100)).toBe(true);
+    expect(isSanePoolPrice(97, 100)).toBe(true);
+    expect(isSanePoolPrice(103.001, 100)).toBe(false);
+    expect(isSanePoolPrice(103.01, 100)).toBe(false);
+    expect(isSanePoolPrice(100, 0)).toBe(false);
+    expect(isSanePoolPrice(Infinity, 100)).toBe(false);
+  });
+
+  test('checks configured routes without requiring every discovered candidate', () => {
+    const pool = { venue: 'uniswap-v3' as const, fee: 500, address: token };
+    const registry: Registry = {
+      chainId: 4663, generatedAt: 'earlier', block: '1',
+      tickers: [{
+        ticker: 'EXAMPLE', name: 'Example', isin: 'example',
+        listings: [{ issuer: 'robinhood', symbol: 'EXAMPLE', address: token, decimals: 18, conversion: 'erc8056_ui_multiplier', chainlinkFeed: beacon, verified: true }],
+        usdgPools: [pool],
+      }],
+    };
+    const current: Registry = {
+      ...registry, generatedAt: 'later', block: '2',
+      tickers: [{ ...registry.tickers[0]!, usdgPools: [pool, { ...pool, fee: 3000 }] }],
+    };
+    expect(registryDifferences(registry, current)).toEqual([]);
+    expect(registryDifferences(registry, { ...current, tickers: [] })).toContain('registry ticker count changed');
+    expect(registryDifferences(registry, { ...current, tickers: [{ ...current.tickers[0]!, usdgPools: [] }] })).toContain('EXAMPLE pool no longer verifies');
+    expect(registryDifferences({ ...registry, tickers: [{ ...registry.tickers[0]!, usdgPools: [] }] }, current)).toContain('EXAMPLE has no configured USDG pool');
+    const listing = registry.tickers[0]!.listings[0]!;
+    expect(registryDifferences(registry, { ...current, tickers: [{ ...current.tickers[0]!, listings: [{ ...listing, address: foreign }] }] })).toContain('EXAMPLE/robinhood listing changed');
   });
 });
