@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+.release-commit
+.git
 .data
 .pgdata
 scratch
@@ -10,6 +12,7 @@ frontend/dist
 frontend/docs
 frontend/design
 frontend/verification
+frontend/*.tsbuildinfo
 docs
 .claude
 *.log
