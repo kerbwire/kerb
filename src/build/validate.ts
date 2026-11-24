@@ -8,11 +8,11 @@
  * Between segments, value moves through the router only: the first segment outputs to the router and the next one
  * spends the router's whole balance (v3 CONTRACT_BALANCE / v4 SETTLE from router + OPEN_DELTA).
  */
-import { decodeAbiParameters, decodeFunctionData, getAddress, hexToBytes, type Address, type Hex } from 'viem';
+import { bytesToHex, decodeAbiParameters, decodeFunctionData, getAddress, hexToBytes, type Address, type Hex } from 'viem';
 import { ADDR, ADDRESS_THIS, CMD, MSG_SENDER, RHC_CHAIN_ID, V4_ACTION } from '../config/constants';
 import { universalRouterAbi } from '../chain/abis';
 import { exactInputParamsAbi, CONTRACT_BALANCE, OPEN_DELTA } from './encode';
-import { segments, type Hop, type RoutePlan } from '../venues/routes';
+import { segments, type Hop, type RoutePlan } from '../venues/plan';
 
 export interface ValidationIntent {
   chainId: number;
@@ -224,5 +224,5 @@ export function validateTx(tx: { chainId: number; to: Address; value: bigint; da
 }
 
 function bytesHex(b: Uint8Array): Hex {
-  return `0x${Buffer.from(b).toString('hex')}` as Hex;
+  return bytesToHex(b);
 }

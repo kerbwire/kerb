@@ -9,7 +9,7 @@
 import { encodeAbiParameters, encodeFunctionData, encodePacked, keccak256, toHex, type Address, type Hex } from 'viem';
 import { ADDR, ADDRESS_THIS, CMD, RHC_CHAIN_ID, V4_ACTION } from '../config/constants';
 import { universalRouterAbi } from '../chain/abis';
-import { v4PathKeys, type Hop, type RoutePlan } from '../venues/routes';
+import { v4PathKeys, type Hop, type RoutePlan } from '../venues/plan';
 
 export interface PermitSingle {
   details: { token: Address; amount: bigint; expiration: number; nonce: number };
