@@ -1,2 +1,4 @@
+minimumReleaseAge: 4320 # minutes (72 hours)
+
 allowBuilds:
   esbuild: true
