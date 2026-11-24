@@ -110,6 +110,66 @@ afterAll(() => { globalThis.fetch = originalFetch; });
 const logOf = (token: string, from: string, to: string, v: bigint) => ({ address: token, topics: [TRANSFER, pad(from as Hex, { size: 32 }), pad(to as Hex, { size: 32 })], data: encodeAbiParameters([{ type: 'uint256' }], [v]) });
 
 describe('trade lifecycle through the API', () => {
+  test('typed declaration is for the requested wallet and resolved region', async () => {
+    const response = await post('/v1/attestation/typed-data', { wallet: user.address.toLowerCase() });
+    expect(response.status).toBe(200);
+    const typed = await response.json();
+    expect(typed).toMatchObject({
+      domain: { name: 'Kerb', version: '1', chainId: RHC_CHAIN_ID },
+      primaryType: 'KerbAttestation',
+      message: { wallet: user.address, country: 'DE', notUSPerson: true, notInExcludedJurisdiction: true },
+    });
+    expect(BigInt(typed.message.expiresAt) - BigInt(typed.message.issuedAt)).toBe(30n * 24n * 3600n);
+    expect(typed.message.nonce).toBeTruthy();
+
+    for (const [country, code] of [['XX', 'ELIGIBILITY_GEO_UNKNOWN'], ['US', 'ELIGIBILITY_GEO_EXCLUDED']]) {
+      const refused = await post('/v1/attestation/typed-data', { wallet: user.address }, { ...h, 'cf-ipcountry': country });
+      expect(refused.status).toBe(403);
+      expect((await refused.json()).error.code).toBe(code);
+    }
+    const invalid = await post('/v1/attestation/typed-data', { wallet: 'not-a-wallet' });
+    expect(invalid.status).toBe(400);
+    expect((await invalid.json()).error.code).toBe('BAD_REQUEST');
+
+    setEnvForTests({ ROUTING_ENABLED: 'true', TESTER_MODE: 'true', TESTER_WALLETS: `${user.address}:DE` });
+    try {
+      const other = await post('/v1/attestation/typed-data', { wallet: FEE_TO });
+      expect(other.status).toBe(403);
+      expect((await other.json()).error.code).toBe('TESTER_ONLY');
+      const mismatch = await post('/v1/attestation/typed-data', { wallet: user.address }, { ...h, 'cf-ipcountry': 'FR' });
+      expect(mismatch.status).toBe(403);
+      expect((await mismatch.json()).error.code).toBe('ELIGIBILITY_GEO_EXCLUDED');
+    } finally {
+      setEnvForTests({ ROUTING_ENABLED: 'true' });
+    }
+  });
+
+  test('history route returns stored comparison values and refuses unsupported queries', async () => {
+    await (await db()).query(
+      `INSERT INTO premium_obs (ts, ticker, symbol, issuer, reference_mid, buy_per_share, sell_per_share, buy_vs_ref_bps, sell_vs_ref_bps, session)
+       VALUES ($1, 'TSLA', 'TSLA', 'robinhood', 400, 404, 398, 100, -50, 'regular')`,
+      ['2026-01-05T15:00:00.000Z'],
+    );
+    const response = await get('/v1/history/tsla?from=2026-01-05T14:59:00.000Z&to=2026-01-05T15:01:00.000Z&interval=1m');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ticker: 'TSLA', interval: '1m',
+      points: [{ t: '2026-01-05T15:00:00.000Z', reference: '400', listings: [{
+        symbol: 'TSLA', issuer: 'robinhood', buyPerShare: '404', sellPerShare: '398', buyVsRefBps: 100, sellVsRefBps: -50,
+      }] }],
+    });
+    for (const [path, status, code] of [
+      ['/v1/history/ZZZZ', 404, 'UNKNOWN_TICKER'],
+      ['/v1/history/TSLA?interval=2m', 400, 'BAD_REQUEST'],
+      ['/v1/history/TSLA?from=2026-01-06T00:00:00.000Z&to=2026-01-05T00:00:00.000Z', 400, 'BAD_RANGE'],
+      ['/v1/history/TSLA/stats?days=181', 400, 'BAD_REQUEST'],
+    ] as const) {
+      const refused = await get(path);
+      expect(refused.status).toBe(status);
+      expect((await refused.json()).error.code).toBe(code);
+    }
+  });
+
   test('limits POST bodies before parsing on data, unknown and trading routes', async () => {
     setEnvForTests({ DATA_ONLY: 'true', ROUTING_ENABLED: 'false' });
     try {
