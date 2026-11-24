@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { connect, db, migrate } from '../src/db/db';
 
 test('concurrent first database callers share one initialized store', async () => {
@@ -12,6 +15,30 @@ test('concurrent first database callers share one initialized store', async () =
   } finally {
     await first.close();
     if (first !== second) await second.close();
+  }
+}, 20_000);
+
+test('a fresh nested PGlite store starts and retains committed rows on reopen', async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'kerb local db '));
+  const url = `pglite:${join(scratch, '.data', 'kerb')}`;
+  try {
+    const first = await connect(url);
+    try {
+      await migrate(first);
+      await first.query('CREATE TABLE startup_probe (value TEXT NOT NULL)');
+      await first.query('INSERT INTO startup_probe (value) VALUES ($1)', ['committed']);
+    } finally {
+      await first.close();
+    }
+    const reopened = await connect(url);
+    try {
+      await migrate(reopened);
+      expect(await reopened.query('SELECT value FROM startup_probe')).toEqual([{ value: 'committed' }]);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
   }
 }, 20_000);
 
