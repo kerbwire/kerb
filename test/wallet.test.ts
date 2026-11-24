@@ -1,7 +1,12 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { encodeFunctionData, toHex } from 'viem';
+import { encodeFunctionData, erc20Abi, toHex } from 'viem';
 import { universalRouterAbi } from '../src/chain/abis';
-import type { ApiConfig } from '../src/client';
+import type { ApiConfig, Quote, RouteOption, Step } from '../src/client';
+import { ADDR, RHC_CHAIN_ID } from '../src/config/constants';
+import { getRegistry } from '../src/config/registry';
+import { enumerateRoutes, routeKey, type RoutePlan } from '../src/venues/plan';
+import { encodeSwap, payloadHash, PERMIT2_DOMAIN, PERMIT_SINGLE_TYPES } from '../src/build/encode';
+import { assertApproval, assertPermit, assertSwap, reviewedIntent } from '../frontend/src/dashboard/tradeGuard';
 import { assertSwapDeadline, connectWallet, ensureSession, getSwapDeadline, isWalletRejection, sendTransaction, signTypedData, SwapSimulationError, WalletSessionChangedError, type EIP1193Provider, type WalletSession } from '../frontend/src/wallet';
 import { readTrackedBuilds, runTrackedSend } from '../frontend/src/storage';
 
@@ -427,5 +432,94 @@ describe('wallet session boundary', () => {
   test('recognizes nested user rejection without treating network failures as cancellation', () => {
     expect(isWalletRejection({ cause: { code: 4001 } })).toBe(true);
     expect(isWalletRejection(new Error('network unavailable'))).toBe(false);
+  });
+});
+
+describe('browser reviewed trade guard', () => {
+  const now = 1_800_000_000;
+  const feeRecipient = '0x3333333333333333333333333333333333333333';
+  const trustedConfig: ApiConfig = {
+    ...config, router: ADDR.universalRouter, permit2: ADDR.permit2,
+    paymentToken: { symbol: 'USDG', address: ADDR.usdg, decimals: 6 },
+    fee: { bps: 10, recipient: feeRecipient, token: 'USDG' },
+  };
+
+  function terms(plan: RoutePlan): { quote: Quote; route: RouteOption } {
+    const buy = plan.side === 'buy';
+    const totalIn = buy ? 1_000_000n : 1_000_000_000_000_000_000n;
+    const expectedOut = buy ? 1_000_000_000_000_000_000n : 2_000_000n;
+    const fee = (buy ? totalIn : expectedOut) / 1000n;
+    const minOut = (buy ? expectedOut : expectedOut - fee) * 9950n / 10000n;
+    const listing = plan.listing;
+    const route: RouteOption = {
+      routeId: 'route', listingId: `rhc:${listing.address}`, issuer: listing.issuer, symbol: listing.symbol,
+      token: listing.address, decimals: listing.decimals, routeLabel: plan.label, routeKey: routeKey(plan),
+      tokenIn: plan.tokenIn, tokenOut: plan.tokenOut, totalInRaw: totalIn.toString(),
+      swapInRaw: (buy ? totalIn - fee : totalIn).toString(), expectedOutRaw: expectedOut.toString(), minOutRaw: minOut.toString(),
+      kerbFee: { bps: 10, raw: fee.toString(), usd: buy ? '0.001000' : '0.002000', token: ADDR.usdg, recipient: feeRecipient },
+      sharesPerToken: '1', expectedShares: '1', minShares: buy ? '0.995' : '1',
+      expectedNetUsd: buy ? null : '1.998000', minNetUsd: buy ? null : '1.988010',
+      execPricePerShare: '1', allInPricePerShare: null, gas: { units: '0', eth: '0', usd: null },
+      premiumBps: null, impactBps: null, score: null, flags: [],
+      conversion: { source: 'fixture', readAt: '', normalizationVersion: 'fixture', pending: null },
+    };
+    const ticker = getRegistry().tickers.find(item => item.listings.some(l => l.address === listing.address))!;
+    return { route, quote: {
+      quoteId: 'quote', ticker: ticker.ticker, name: ticker.name, side: plan.side, amount: '1', slippageBps: 50,
+      createdAt: '', expiresAt: '', routes: [route], refusals: [], reference: null, chainlink: [], disclosures: [],
+    } };
+  }
+
+  test('accepts generated approval, permit and swaps across the committed route allowlist', () => {
+    for (const ticker of getRegistry().tickers) for (const listing of ticker.listings.filter(item => item.verified)) {
+      for (const side of ['buy', 'sell'] as const) for (const plan of enumerateRoutes(ticker, listing, side)) {
+        const { quote, route } = terms(plan);
+        const intent = reviewedIntent(trustedConfig, quote, route, address, now);
+        expect(routeKey(intent.plan)).toBe(route.routeKey);
+        expect(intent.totalIn.toString()).toBe(route.totalInRaw);
+        expect(intent.minOut.toString()).toBe(route.minOutRaw);
+        const approve: Extract<Step, { kind: 'approve' }> = {
+          kind: 'approve', description: '', tx: { chainId: RHC_CHAIN_ID, from: address, to: plan.tokenIn, value: '0',
+            data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [ADDR.permit2, intent.totalIn] }) },
+        };
+        const permit: Extract<Step, { kind: 'permit' }> = {
+          kind: 'permit', description: '', typedData: { domain: PERMIT2_DOMAIN, types: {
+            PermitSingle: [...PERMIT_SINGLE_TYPES.PermitSingle], PermitDetails: [...PERMIT_SINGLE_TYPES.PermitDetails],
+          }, primaryType: 'PermitSingle',
+            message: { details: { token: plan.tokenIn, amount: intent.totalIn.toString(), expiration: now + 1800, nonce: 0 },
+              spender: ADDR.universalRouter, sigDeadline: String(now + 1800) } },
+        };
+        const data = encodeSwap({ side, user: address, plan, totalIn: intent.totalIn, swapIn: BigInt(route.swapInRaw),
+          minOut: intent.minOut, feeBps: intent.feeBps, feeRaw: intent.feeRaw, feeRecipient, deadline: BigInt(now + 600) }).data;
+        const tx = { chainId: RHC_CHAIN_ID, from: intent.user, to: ADDR.universalRouter, value: '0' as const, data, gas: null };
+        const swap: Extract<Step, { kind: 'swap' }> = { kind: 'swap', description: '', tx,
+          payloadHash: payloadHash({ ...tx, value: 0n }) };
+        expect(() => assertApproval(approve, intent)).not.toThrow();
+        expect(() => assertPermit(permit, intent)).not.toThrow();
+        expect(() => assertSwap(swap, intent)).not.toThrow();
+        expect(() => assertPermit(permit, { ...intent, nowSeconds: now + 1800 })).toThrow();
+        expect(() => assertSwap(swap, { ...intent, nowSeconds: now + 600 })).toThrow();
+      }
+    }
+  });
+
+  test('accepts a fee-free fractional-token sell at the reviewed conversion', () => {
+    const ticker = getRegistry().tickers[0];
+    const plan = enumerateRoutes(ticker, ticker.listings[0], 'sell')[0];
+    const { quote, route } = terms(plan);
+    const freeConfig = { ...trustedConfig, fee: { bps: 0, recipient: null, token: 'USDG' } };
+    const freeRoute = { ...route, totalInRaw: '500000000000000000', swapInRaw: '500000000000000000',
+      minOutRaw: '1990000', sharesPerToken: '2', expectedNetUsd: '2.000000', minNetUsd: '1.990000',
+      kerbFee: { bps: 0, raw: '0', usd: '0', token: ADDR.usdg, recipient: null } };
+    const intent = reviewedIntent(freeConfig, quote, freeRoute, address, now);
+    expect(intent.totalIn).toBe(500_000_000_000_000_000n);
+    expect(intent.minOut).toBe(1_990_000n);
+  });
+
+  test('rejects an ordinary zero-amount quote before any wallet operation', () => {
+    const ticker = getRegistry().tickers[0];
+    const plan = enumerateRoutes(ticker, ticker.listings[0], 'buy')[0];
+    const { quote, route } = terms(plan);
+    expect(() => reviewedIntent(trustedConfig, { ...quote, amount: '0' }, route, address, now)).toThrow();
   });
 });
