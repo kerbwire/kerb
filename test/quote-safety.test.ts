@@ -2,7 +2,7 @@ import { afterAll, describe, expect, mock, test } from 'bun:test';
 import { sharesPerToken, pricePerShare } from '../src/normalize/units';
 import { setEnvForTests } from '../src/config/env';
 
-// Install the dependencies before importing the quote engine so its real pricing path is exercised offline.
+// Install dependencies before importing the quote engine and builder so their pricing paths are exercised offline.
 const conversions = await import('../src/issuers/conversions');
 const marks = await import('../src/marks/robinhood');
 const feeds = await import('../src/marks/chainlink');
@@ -18,11 +18,14 @@ const realRhcClient = clients.rhcClient;
 let active = true;
 let ethPrice: number | null = null;
 let zeroOutput = false;
+let conversionFailure: Error | null = null;
+let probeMode: 'normal' | 'outage' | 'zero' | 'high' = 'normal';
+const providerFailure = new Error('ordinary provider timeout');
 
 mock.module('../src/issuers/conversions', () => ({
   ...conversions,
   readConversion: (...args: Parameters<typeof conversions.readConversion>) => active
-    ? Promise.resolve({ sharesPerToken: sharesPerToken('1'), pending: null, paused: false, source: 'test', readAt: new Date().toISOString(), normalizationVersion: 'kerb-norm-1' })
+    ? conversionFailure ? Promise.reject(conversionFailure) : Promise.resolve({ sharesPerToken: sharesPerToken('1'), pending: null, paused: false, source: 'test', readAt: new Date().toISOString(), normalizationVersion: 'kerb-norm-1' })
     : realReadConversion(...args),
 }));
 mock.module('../src/marks/robinhood', () => ({
@@ -39,9 +42,14 @@ mock.module('../src/marks/chainlink', () => ({
 }));
 mock.module('../src/venues/routes', () => ({
   ...routes,
-  quotePlan: (...args: Parameters<typeof routes.quotePlan>) => active
-    ? Promise.resolve({ amountOut: zeroOutput ? 0n : args[0].side === 'buy' ? args[1] * 2_600_000_000n : args[1] * 385n / 1_000_000_000_000n, gasEstimate: 150_000n })
-    : realQuotePlan(...args),
+  quotePlan: (...args: Parameters<typeof routes.quotePlan>) => {
+    if (!active) return realQuotePlan(...args);
+    const probe = args[0].side === 'buy' ? args[1] === 5_000_000n : args[1] < 1_000_000_000_000_000_000n;
+    if (probe && probeMode === 'outage') return Promise.reject(providerFailure);
+    const amountOut = zeroOutput || (probe && probeMode === 'zero') ? 0n
+      : args[0].side === 'buy' ? args[1] * 2_600_000_000n : args[1] * 385n / 1_000_000_000_000n;
+    return Promise.resolve({ amountOut: probe && probeMode === 'high' ? amountOut * 2n : amountOut, gasEstimate: 150_000n });
+  },
 }));
 mock.module('../src/chain/clients', () => ({
   ...clients,
@@ -49,6 +57,7 @@ mock.module('../src/chain/clients', () => ({
 }));
 
 const { getQuote } = await import('../src/quote/engine');
+const { planFromOption, requoteGuard } = await import('../src/build/builder');
 afterAll(() => { active = false; });
 
 describe('quote cost and reference safety', () => {
@@ -108,6 +117,63 @@ describe('quote cost and reference safety', () => {
       expect(quote.refusals.every((r) => r.code === 'AMOUNT_TOO_SMALL')).toBe(true);
     } finally {
       zeroOutput = false;
+    }
+  });
+
+  test('conversion outages produce controlled public refusals', async () => {
+    conversionFailure = providerFailure;
+    try {
+      const quote = await getQuote({ ticker: 'TSLA', side: 'buy', amount: '100' });
+      expect(quote.routes).toHaveLength(0);
+      expect(quote.refusals.length).toBeGreaterThan(0);
+      expect(quote.refusals.every((r) => r.code === 'CONVERSION_READ_FAILED' && r.detail === 'Could not verify shares-per-token; try again later.')).toBe(true);
+    } finally {
+      conversionFailure = null;
+    }
+  });
+
+  test('applicable impact probes are mandatory on quotes and build re-quotes', async () => {
+    for (const side of ['buy', 'sell'] as const) {
+      const request = { ticker: 'TSLA', side, amount: side === 'buy' ? '100' : '1' };
+      const quote = await getQuote(request);
+      expect(quote.routes.length).toBeGreaterThan(0);
+      const option = quote.routes[0];
+      expect(option.impactBps).not.toBeNull();
+      const plan = planFromOption(option, side);
+      const guard = () => requoteGuard(plan, BigInt(option.swapInRaw), BigInt(option.minOutRaw), side, option.kerbFee.bps, option);
+      await expect(guard()).resolves.toBeDefined();
+      try {
+        for (const mode of ['outage', 'zero', 'high'] as const) {
+          probeMode = mode;
+          const code = mode === 'high' ? 'IMPACT_TOO_HIGH' : 'IMPACT_CHECK_FAILED';
+          const refused = await getQuote(request);
+          expect(refused.routes).toHaveLength(0);
+          expect(refused.refusals.length).toBeGreaterThan(0);
+          expect(refused.refusals.every((r) => r.code === code)).toBe(true);
+          if (mode === 'outage' || mode === 'zero') expect(refused.refusals.every((r) => r.detail === 'Could not verify price impact; try again later.')).toBe(true);
+          await expect(guard()).rejects.toMatchObject({ code, status: 409 });
+          if (mode === 'outage') {
+            try {
+              await guard();
+              throw new Error('expected refusal');
+            } catch (error) {
+              expect((error as Error).cause).toMatchObject({ cause: providerFailure });
+            }
+          }
+        }
+      } finally {
+        probeMode = 'normal';
+      }
+    }
+  });
+
+  test('small buy and sell quotes remain available without a larger probe', async () => {
+    for (const [side, amount] of [['buy', '1'], ['buy', '2'], ['sell', '0.0026'], ['sell', '0.0052']] as const) {
+      const quote = await getQuote({ ticker: 'TSLA', side, amount });
+      expect(quote.routes.length).toBeGreaterThan(0);
+      expect(quote.routes.every((r) => r.impactBps === null)).toBe(true);
+      const option = quote.routes[0];
+      await expect(requoteGuard(planFromOption(option, side), BigInt(option.swapInRaw), BigInt(option.minOutRaw), side, option.kerbFee.bps, option)).resolves.toBeDefined();
     }
   });
 });
