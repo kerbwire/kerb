@@ -1,7 +1,7 @@
 {
   "chainId": 4663,
-  "generatedAt": "2026-11-04T19:05:29.223Z",
-  "block": "106131554",
+  "generatedAt": "2026-11-24T20:26:13.937Z",
+  "block": "122503671",
   "tickers": [
     {
       "ticker": "AAPL",
@@ -310,17 +310,6 @@
           "venue": "uniswap-v3",
           "fee": 3000,
           "address": "0xEbD78dcfc8a6b3A696f1E191aD1ff321f9579f79"
-        },
-        {
-          "venue": "uniswap-v4",
-          "key": {
-            "currency0": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
-            "currency1": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
-            "fee": 3000,
-            "tickSpacing": 60,
-            "hooks": "0x0000000000000000000000000000000000000000"
-          },
-          "id": "0xf9568ec0cba6e9ba30d9daabbf3e807813b8852e5737b7d83ea06529c73c9758"
         }
       ]
     },
@@ -476,11 +465,6 @@
         }
       ],
       "usdgPools": [
-        {
-          "venue": "uniswap-v3",
-          "fee": 3000,
-          "address": "0x2C08bCEf714bc8124972B7181494FC598e8Ed111"
-        },
         {
           "venue": "uniswap-v3",
           "fee": 10000,
