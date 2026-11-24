@@ -5,7 +5,7 @@ import { getBuild, getReceipt, getSubmission, saveBuild, submissionsForBuild, up
 import { rhcClient, setRhcClientForTests } from '../src/chain/clients';
 import { bodyHashOf, receiptSigner, setReceiptSignerForTests, type ReceiptSigner } from '../src/receipts/signer';
 import { payloadHash } from '../src/build/encode';
-import { processPending, reportSubmission } from '../src/tracker/tracker';
+import { processPending, publicSubmissionDetail, reportSubmission } from '../src/tracker/tracker';
 import { RHC_CHAIN_ID } from '../src/config/constants';
 import type { BuildRecord } from '../src/build/builder';
 
@@ -82,6 +82,14 @@ async function due() {
 }
 
 describe('durable transaction tracking', () => {
+  test('public details remove legacy error suffixes while preserving status details', () => {
+    expect(publicSubmissionDetail(null)).toBeNull();
+    expect(publicSubmissionDetail('check error; settlement unverified: synthetic provider marker')).toBe('check error; settlement unverified');
+    expect(publicSubmissionDetail('receipt issuance failed; retrying: synthetic signer marker')).toBe('receipt issuance failed; retrying');
+    expect(publicSubmissionDetail('transaction matches approved payload; awaiting inclusion')).toBe('transaction matches approved payload; awaiting inclusion');
+    expect(publicSubmissionDetail('settled with discrepancy: received 0 < signed minimum 1')).toBe('settled with discrepancy: received 0 < signed minimum 1');
+  });
+
   for (const outcome of ['success', 'reverted'] as const) {
     test(`${outcome} receipt recovers after signer failure and reprocessing is idempotent`, async () => {
       mode = 'visible'; receiptMissing = false; receiptStatus = outcome; canonicalHash = blockHash; head = 101n;
@@ -90,6 +98,7 @@ describe('durable transaction tracking', () => {
       setReceiptSignerForTests({ address: () => previousSigner.address(), async signHash() { throw new Error('signer unavailable'); } });
       await processPending();
       expect((await getSubmission(sub.id))?.status).toBe(outcome === 'success' ? 'confirmed' : 'reverted');
+      expect((await getSubmission(sub.id))?.detail).toBe('receipt issuance failed; retrying');
       expect(await getReceipt(b.buildId)).toBeNull();
       setReceiptSignerForTests(previousSigner);
       mode = 'outage';
@@ -131,12 +140,16 @@ describe('durable transaction tracking', () => {
     await store.query(`UPDATE submissions SET created_at = now() - interval '2 hours' WHERE id = $1`, [sub.id]);
     await processPending();
     expect((await getSubmission(sub.id))?.status).toBe('pending');
-    expect((await getSubmission(sub.id))?.detail).toContain('RPC unavailable');
+    expect((await getSubmission(sub.id))?.detail).toBe('check error; settlement unverified');
     mode = 'missing';
     await due();
     await processPending();
     expect((await getSubmission(sub.id))?.status).toBe('pending');
     expect((await getSubmission(sub.id))?.detail).toContain('not visible');
+    mode = 'visible'; receiptMissing = false; receiptStatus = 'success'; canonicalHash = blockHash; head = 101n;
+    await due(); await processPending();
+    expect((await getSubmission(sub.id))?.status).toBe('confirmed');
+    expect((await getReceipt(b.buildId))?.tx_hash).toBe(hash);
   });
 
   test('an advanced nonce does not prove a temporarily missing transaction was replaced', async () => {

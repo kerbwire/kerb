@@ -1,18 +1,19 @@
 import { expect, test } from 'bun:test';
-import { connect, migrate } from '../src/db/db';
+import { connect, db, migrate } from '../src/db/db';
 
 test('concurrent first database callers share one initialized store', async () => {
-  const child = Bun.spawn([process.execPath, '--eval', `
-    import { setEnvForTests } from './src/config/env';
-    import { db } from './src/db/db';
-    setEnvForTests({ DATABASE_URL: 'memory', DATA_ONLY: 'true' });
-    const connections = await Promise.all([db(), db()]);
-    await Promise.all([...new Set(connections)].map((connection) => connection.close()));
-    if (connections[0] !== connections[1]) throw new Error('concurrent callers received different stores');
-  `], { stdout: 'ignore', stderr: 'pipe' });
-  const error = await new Response(child.stderr).text();
-  expect(await child.exited, error).toBe(0);
-});
+  // Deliberately re-import this module to exercise a cold singleton without disturbing the suite store.
+  const modulePath = '../src/db/db.ts?lifecycle';
+  const { db: coldDb }: { db: typeof db } = await import(modulePath);
+  expect(coldDb).not.toBe(db);
+  const [first, second] = await Promise.all([coldDb(), coldDb()]);
+  try {
+    expect(first).toBe(second);
+  } finally {
+    await first.close();
+    if (first !== second) await second.close();
+  }
+}, 20_000);
 
 test('migrations recover interrupted evidence changes and roll back failed markers', async () => {
   const d = await connect('memory');
