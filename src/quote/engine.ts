@@ -10,7 +10,8 @@ import { randomUUID } from 'node:crypto';
 import { env, effectiveFeeBps } from '../config/env';
 import { ADDR, USDG_DECIMALS } from '../config/constants';
 import { getTicker, listingId, type Listing, type TickerEntry } from '../config/registry';
-import { enumerateRoutes, quotePlan, routeKey, type RoutePlan, type Side } from '../venues/routes';
+import { enumerateRoutes, routeKey, type RoutePlan, type Side } from '../venues/plan';
+import { quotePlan } from '../venues/routes';
 import { readConversion, type ConversionState } from '../issuers/conversions';
 import { getShareMark, getAsset, type ShareMark } from '../marks/robinhood';
 import { readTokenMark } from '../marks/chainlink';
@@ -26,7 +27,7 @@ export type Flag =
   | 'IMPACT_HIGH' | 'TRADING_HALT' | 'ISSUER_SESSION_CLOSED' | 'ONDO_COMPLIANCE_CHECKED_ON_TRANSFER';
 
 export type RefusalCode =
-  | 'NORMALIZATION_UNVERIFIED' | 'TOKEN_PAUSED' | 'NO_ROUTE' | 'PRICE_SANITY_FAILED' | 'IMPACT_TOO_HIGH'
+  | 'NORMALIZATION_UNVERIFIED' | 'TOKEN_PAUSED' | 'NO_ROUTE' | 'PRICE_SANITY_FAILED' | 'IMPACT_TOO_HIGH' | 'IMPACT_CHECK_FAILED'
   | 'AMOUNT_TOO_LARGE' | 'AMOUNT_TOO_SMALL' | 'CONVERSION_READ_FAILED' | 'TICKER_NOT_ENABLED';
 
 export interface QuoteRequest {
@@ -120,7 +121,7 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
       conv = await readConversion(listing);
     } catch (err) {
       if (err instanceof NormalizationError && err.code === 'NORMALIZATION_UNVERIFIED') return refuse('NORMALIZATION_UNVERIFIED', 'Shares-per-token for this issuer token could not be verified on-chain, so it is not comparable or executable.');
-      return refuse('CONVERSION_READ_FAILED', `Could not read shares-per-token: ${(err as Error).message}`);
+      return refuse('CONVERSION_READ_FAILED', 'Could not verify shares-per-token; try again later.');
     }
     if (conv.paused) return refuse('TOKEN_PAUSED', 'The issuer has paused this token.');
 
@@ -131,7 +132,7 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
     const good = results.filter((r): r is RouteOption => !('error' in r));
     const bad = results.filter((r): r is { error: Error; plan: RoutePlan } => 'error' in r);
     if (!good.length) {
-      const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
+      const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'IMPACT_CHECK_FAILED', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
       if (sanity) return refuse((sanity.error as QuoteError).code as RefusalCode, sanity.error.message);
       return refuse('NO_ROUTE', 'Every route for this listing failed to quote.');
     }
@@ -246,21 +247,8 @@ async function priceRoute(
     if (signed > 150) flags.push(req.side === 'buy' ? 'PREMIUM_HIGH' : 'DISCOUNT_HIGH');
   }
 
-  // Price impact: compare against a tiny probe on the same route.
-  let impact: number | null = null;
-  try {
-    const probeIn = req.side === 'buy' ? parseUnits('5', USDG_DECIMALS) : fromTokenAmount(new Decimal(5).div(refMid ?? execPx).div(m), listing.decimals);
-    if (probeIn > 0n && probeIn < swapIn) {
-      const pq = await quotePlan(plan, probeIn);
-      const probeRate = new Decimal(pq.amountOut.toString()).div(probeIn.toString());
-      const rate = new Decimal(expectedOut.toString()).div(swapIn.toString());
-      impact = probeRate.div(rate).minus(1).mul(10_000).toDecimalPlaces(1).toNumber();
-      if (impact > e.MAX_IMPACT_BPS) throw new QuoteError('IMPACT_TOO_HIGH', `Price impact ${impact} bps exceeds ${e.MAX_IMPACT_BPS} bps; try a smaller amount.`);
-      if (impact > e.MAX_IMPACT_BPS / 2) flags.push('IMPACT_HIGH');
-    }
-  } catch (err) {
-    if (err instanceof QuoteError) throw err;
-  }
+  const impact = await checkPriceImpact(plan, swapIn, expectedOut, listing, m, refMid, execPx);
+  if (impact !== null && impact > e.MAX_IMPACT_BPS / 2) flags.push('IMPACT_HIGH');
 
   const gasEth = new Decimal((gasUnits * gasPrice).toString()).div('1e18');
   const feeUsd = toTokenAmount(raw(feeRaw), USDG_DECIMALS);
@@ -296,6 +284,30 @@ async function priceRoute(
   };
 }
 
+/** Compare a route with a smaller $5 probe when the trade is large enough. */
+export async function checkPriceImpact(
+  plan: RoutePlan, swapIn: bigint, expectedOut: bigint, listing: Listing, m: ConversionState['sharesPerToken'],
+  refMid: Decimal | null, execPx: Decimal,
+): Promise<number | null> {
+  try {
+    if (swapIn <= 0n || expectedOut <= 0n) throw new Error('invalid route rate');
+    const probeIn = plan.side === 'buy' ? parseUnits('5', USDG_DECIMALS) : fromTokenAmount(new Decimal(5).div(refMid ?? execPx).div(m), listing.decimals);
+    if (probeIn <= 0n) throw new Error('invalid probe size');
+    if (probeIn >= swapIn) return null;
+    const pq = await quotePlan(plan, probeIn);
+    if (pq.amountOut <= 0n) throw new Error('invalid probe rate');
+    const probeRate = new Decimal(pq.amountOut.toString()).div(probeIn.toString());
+    const rate = new Decimal(expectedOut.toString()).div(swapIn.toString());
+    const impact = probeRate.div(rate).minus(1).mul(10_000).toDecimalPlaces(1).toNumber();
+    if (!Number.isFinite(impact)) throw new Error('invalid price impact');
+    if (impact > env().MAX_IMPACT_BPS) throw new QuoteError('IMPACT_TOO_HIGH', `Price impact ${impact} bps exceeds ${env().MAX_IMPACT_BPS} bps; try a smaller amount.`);
+    return impact;
+  } catch (cause) {
+    if (cause instanceof QuoteError) throw cause;
+    throw new QuoteError('IMPACT_CHECK_FAILED', 'Could not verify price impact; try again later.', { cause });
+  }
+}
+
 function compareRoutes(a: RouteOption, b: RouteOption, side: Side): number {
   if (a.score !== null && b.score !== null) return new Decimal(b.score).cmp(a.score);
   if (a.score !== null) return -1;
@@ -305,5 +317,5 @@ function compareRoutes(a: RouteOption, b: RouteOption, side: Side): number {
 }
 
 export class QuoteError extends Error {
-  constructor(public code: string, message: string) { super(message); }
+  constructor(public code: string, message: string, options?: ErrorOptions) { super(message, options); }
 }
