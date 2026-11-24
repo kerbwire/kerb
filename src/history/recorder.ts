@@ -25,16 +25,16 @@ export async function runRecorder(signal?: AbortSignal, everyMs = 60_000): Promi
     try {
       const board = await getBoard();
       await recordBoardSnapshot(board);
-    } catch (e) {
-      console.error('[history] snapshot failed:', e instanceof Error ? e.message : e);
+    } catch {
+      console.error('[history] snapshot failed');
     }
     if (Date.now() - lastPrune >= DAY_MS) {
       try {
         const n = await pruneHistory();
         if (n) console.log(`[history] pruned ${n} observations`);
         lastPrune = Date.now();
-      } catch (e) {
-        console.error('[history] prune failed:', e instanceof Error ? e.message : e);
+      } catch {
+        console.error('[history] prune failed');
         lastPrune = Date.now() - DAY_MS + 3_600_000; // retry in an hour
       }
     }
