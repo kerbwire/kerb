@@ -10,14 +10,14 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { catalogFilters, enabledTickers, filteredTickers, getTicker, listingId, type TickerEntry } from '../config/registry';
+import { CatalogFilterError, catalogFilters, enabledTickers, filteredTickers, getTicker, listingId, type TickerEntry } from '../config/registry';
 import { getBoard } from '../quote/board';
 import { getQuote, QuoteError, type Quote } from '../quote/engine';
 import { getDepth } from '../quote/depth';
-import { getPremiumHistory, getPremiumStats } from '../history/history';
-import { getTickerPassports } from '../passport/passport';
-import { getCorporateActions } from '../corpactions/corpactions';
-import { countryFromHeaders } from '../eligibility/gate';
+import { getPremiumHistory, getPremiumStats, HistoryError } from '../history/history';
+import { getTickerPassports, PassportError } from '../passport/passport';
+import { getCorporateActions, CorpActionsError } from '../corpactions/corpactions';
+import { countryFromHeaders, originAuthenticated, trustedClientIp } from '../eligibility/gate';
 import { SANCTIONED } from '../eligibility/rules';
 
 const SERVER_NAME = 'kerb';
@@ -57,15 +57,14 @@ class ToolInputError extends Error {
 /** Map any error to an MCP tool error. Known domain errors keep their message; anything else is generic. */
 function toToolError(err: unknown): CallToolResult {
   if (err instanceof QuoteError || err instanceof ToolInputError) return fail(err.code, err.message);
-  const e = err as { name?: string; message?: string; shortMessage?: string; code?: unknown };
+  const e = err as { name?: string; message?: string };
   const name = e?.name ?? '';
   if (/HttpRequestError|TimeoutError|RpcRequestError|LimitExceeded|InternalRpcError|ResourceUnavailable/.test(name) || /fetch failed|ECONNRESET|429/.test(String(e?.message))) {
-    console.error('[mcp] provider', name, e?.shortMessage ?? e?.message);
+    console.error('[mcp] provider unavailable');
     return fail('PROVIDER_UNAVAILABLE', 'A blockchain data provider is not responding. Try again shortly.');
   }
-  // Domain errors from other modules (depth, history) carry a string code; their messages are user-facing.
-  if (typeof e?.code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(e.code) && e.message) return fail(e.code, e.message);
-  console.error('[mcp]', err);
+  if (err instanceof HistoryError || err instanceof PassportError || err instanceof CorpActionsError || err instanceof CatalogFilterError) return fail(err.code, err.message);
+  console.error('[mcp] internal error');
   return fail('INTERNAL', 'internal error');
 }
 
@@ -260,7 +259,7 @@ function rateLimit(ip: string, perMin: number, cost = 1): boolean {
 /** Test hook: reset rate-limit state. */
 export function resetMcpRateLimitForTests() { buckets.clear(); }
 
-const clientIp = (c: Context) => c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
+const clientIp = (c: Context) => trustedClientIp(c.req.raw.headers);
 
 const rpcError = (c: Context, status: number, code: number, message: string, headers: Record<string, string> = {}) =>
   c.body(JSON.stringify({ jsonrpc: '2.0', error: { code, message }, id: null }), status as any, { 'content-type': 'application/json; charset=utf-8', ...headers });
@@ -273,13 +272,18 @@ function countToolCalls(body: unknown): number {
 export function createMcpApp(): Hono {
   const app = new Hono();
 
+  app.use('*', async (c, next) => {
+    c.header('cache-control', 'no-store');
+    if (!originAuthenticated(c.req.raw.headers)) return rpcError(c, 401, -32000, 'Origin authentication required.');
+    await next();
+  });
+
   // Sanctioned regions are refused on every endpoint, data included (mirrors the main app).
   app.use('*', async (c, next) => {
     const country = countryFromHeaders(c.req.raw.headers);
     if (country && (SANCTIONED as readonly string[]).includes(country)) {
       return c.body(JSON.stringify({ error: { code: 'REGION_BLOCKED', message: 'This service is not available in your region.' } }), 451, { 'content-type': 'application/json; charset=utf-8' });
     }
-    c.header('cache-control', 'no-store');
     await next();
   });
 
@@ -317,8 +321,8 @@ export function createMcpApp(): Hono {
     try {
       await server.connect(transport);
       return await transport.handleRequest(c.req.raw, { parsedBody: body });
-    } catch (err) {
-      console.error('[mcp] transport', err);
+    } catch {
+      console.error('[mcp] transport failure');
       return rpcError(c, 500, -32603, 'Internal error.');
     } finally {
       await server.close().catch(() => {});
