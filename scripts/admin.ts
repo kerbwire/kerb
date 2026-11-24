@@ -13,11 +13,29 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const base = process.env.KERB_API_URL ?? 'http://localhost:8787';
+const origin = URL.parse(base);
+if (!origin || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash || !(
+  origin.protocol === 'https:' || (origin.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname))
+)) { console.error('KERB_API_URL must be an HTTPS origin (HTTP is allowed on loopback)'); process.exit(1); }
+const operatorOrigin = origin.origin;
 const token = process.env.ADMIN_TOKEN;
 if (!token) { console.error('ADMIN_TOKEN is not set'); process.exit(1); }
 
 async function call(method: string, path: string, body?: unknown) {
-  const r = await fetch(`${base}/admin${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  let r: Response;
+  try {
+    r = await fetch(`${operatorOrigin}/admin${path}`, {
+      method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined, redirect: 'error', signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    console.error('Operator request could not be completed; check the resulting state before retrying');
+    process.exit(1);
+  }
+  if (!r.headers.get('content-type')?.startsWith('application/json')) {
+    console.error(`Unexpected response from operator ingress (HTTP ${r.status})`);
+    process.exit(1);
+  }
   const j = await r.json();
   console.log(JSON.stringify(j, null, 2));
   if (!r.ok) process.exit(1);
