@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getAddress, toHex, type Address, type Hex } from 'viem';
 import { ADDR, CMD, RHC_CHAIN_ID, V4_ACTION } from '../src/config/constants';
-import { getTicker } from '../src/config/registry';
+import { getRegistry, getTicker } from '../src/config/registry';
 import { enumerateRoutes, type RoutePlan } from '../src/venues/plan';
 import { encodeSwap, type SwapIntent } from '../src/build/encode';
 import { validateTx, ValidationError, type ValidationIntent } from '../src/build/validate';
@@ -13,7 +13,7 @@ const FEE_TO = getAddress('0x70997970C51812dc3A010C7d01b50e0d17dc79C8');
 const NOW = 1_800_000_000;
 
 function plans(ticker: string, side: 'buy' | 'sell') {
-  const t = getTicker(ticker)!;
+  const t = getRegistry().tickers.find((entry) => entry.ticker === ticker)!;
   return t.listings.flatMap((l) => enumerateRoutes(t, l, side));
 }
 
@@ -69,16 +69,35 @@ test('route labels follow Ondo buy and sell hops without changing Robinhood labe
 });
 
 describe('validator accepts every route shape Kerb builds', () => {
-  for (const ticker of ['AAPL', 'NVDA', 'TSLA', 'SPY', 'QQQ']) for (const side of ['buy', 'sell'] as const) {
+  for (const { ticker } of getRegistry().tickers) for (const side of ['buy', 'sell'] as const) {
     test(`${ticker} ${side}`, () => {
       for (const p of plans(ticker, side)) {
         const i = intentFor(p, side);
         const r = validateTx(tx(encodeSwap(i).data), vIntent(i));
-        expect(r.pulledFromUser).toBeLessThanOrEqual(i.totalIn);
-        expect(r.userMinOut).toBeGreaterThanOrEqual(i.minOut);
+        expect(r).toMatchObject({
+          deadline: i.deadline,
+          pulledFromUser: i.totalIn,
+          feePaid: side === 'buy' ? i.feeRaw : 0n,
+          feeBips: side === 'sell' ? i.feeBps : null,
+          userMinOut: i.minOut,
+        });
       }
     });
   }
+
+  test('a zero raw buy fee or disabled sell fee emits no fee command', () => {
+    const buy = intentFor(plans('TSLA', 'buy')[0], 'buy');
+    const sell = intentFor(plans('TSLA', 'sell')[0], 'sell');
+    const smallBuy = { ...buy, totalIn: 500n, swapIn: 500n, feeRaw: 0n, minOut: 1n, permit: undefined };
+    const noFeeSell = { ...sell, feeBps: 0 };
+    for (const i of [smallBuy, noFeeSell]) {
+      const result = validateTx(tx(encodeSwap(i).data), vIntent(i));
+      expect(result.commands).not.toContain(CMD.PERMIT2_TRANSFER_FROM);
+      expect(result.commands).not.toContain(CMD.PAY_PORTION);
+      expect(result.pulledFromUser).toBe(i.totalIn);
+      expect(result.userMinOut).toBe(i.minOut);
+    }
+  });
 });
 
 describe('validator refuses tampered transactions', () => {
