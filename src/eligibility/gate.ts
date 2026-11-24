@@ -8,6 +8,8 @@
  * Quotes (read-only comparison) stay available so the product can be evaluated before sign-off; whether quotes
  * must also be geo-gated is a question for counsel (QUOTE_GEO_GATE).
  */
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { env } from '../config/env';
 import { activeLegalGates, getSetting, recordAttestation } from '../db/repo';
@@ -38,6 +40,20 @@ export async function configuredReceiptSigner(): Promise<Address> {
   } catch {
     throw new GateError('RECEIPT_SIGNER_UNAVAILABLE', 'Receipt signing is unavailable; trading cannot proceed.', 503);
   }
+}
+
+export function originAuthenticated(h: Headers): boolean {
+  const token = env().EDGE_ORIGIN_TOKEN;
+  if (!token) return true;
+  const got = h.get('x-kerb-origin-token') ?? '';
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(got), digest(token));
+}
+
+export function trustedClientIp(h: Headers): string {
+  if (!env().EDGE_ORIGIN_TOKEN || !originAuthenticated(h)) return 'local';
+  const ip = h.get('cf-connecting-ip') ?? '';
+  return isIP(ip) ? ip : 'local';
 }
 
 export function countryFromHeaders(h: Headers): string | null {
