@@ -90,10 +90,8 @@ export class Monitor {
       const rows = await this.query(`SELECT EXISTS (SELECT 1 FROM submissions WHERE status = 'pending' AND created_at < now() - interval '10 minutes') AS stuck`);
       pending = z.object({ stuck: z.boolean() }).parse(rows[0]).stuck;
       if (this.expectHistory) {
-        const snapshots = await this.query(`SELECT MAX(ts) AS ts FROM premium_obs WHERE ticker = 'TSLA'`);
-        const snapshot = z.object({ ts: z.union([z.date(), z.string(), z.null()]) }).parse(snapshots[0]);
-        const ts = snapshot.ts === null ? NaN : snapshot.ts instanceof Date ? snapshot.ts.getTime() : Date.parse(snapshot.ts);
-        history = !Number.isFinite(ts) || ts > now.getTime() || now.getTime() - ts > 180_000;
+        const snapshots = await this.query(`SELECT COALESCE(MAX(ts) BETWEEN now() - interval '3 minutes' AND now(), false) AS fresh FROM premium_obs WHERE ticker = 'TSLA'`);
+        history = !z.object({ fresh: z.boolean() }).parse(snapshots[0]).fresh;
       }
       if (!once && this.cursor !== undefined) {
         const rows = await this.query(`SELECT id::text AS id, action FROM audit_log WHERE id > $1::bigint AND action IN ('pause', 'unpause', 'legal_gate_add', 'legal_gate_revoke') ORDER BY id LIMIT 100`, [this.cursor]);
