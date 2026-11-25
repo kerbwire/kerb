@@ -21,7 +21,7 @@ RUN pnpm --dir frontend build
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 WORKDIR /app
 ENV NODE_ENV=production
-COPY package.json bun.lock bunfig.toml ./
+COPY --chmod=0644 package.json bun.lock bunfig.toml ./
 RUN bun --no-env-file install --frozen-lockfile --production --ignore-scripts
 ARG KERB_COMMIT
 RUN case "$KERB_COMMIT" in *[!0-9a-f]*|'') exit 1;; esac \

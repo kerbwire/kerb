@@ -19,11 +19,13 @@ check_image() {
   [[ $platform == linux/amd64 ]] || fail 'Image must be linux/amd64'
   [[ -n $user && $user != root && $user != root:* && $user != 0 && $user != 0:* ]] || fail 'Image must declare a non-root user'
   [[ $revision == "$commit" ]] || fail 'Image revision does not match commit'
-  docker run --rm --pull=never --network none --read-only --entrypoint bun \
+  docker run --rm --pull=never --platform linux/amd64 --network none --read-only --entrypoint bun \
     -e "EXPECTED_COMMIT=$commit" "$image" --no-env-file -e '
       const stamp = await Bun.file("/app/.release-commit").text();
+      await Bun.file("/app/package.json").json();
+      await Bun.file("/app/bunfig.toml").text();
       if (process.getuid() === 0 || stamp.trim() !== process.env.EXPECTED_COMMIT) process.exit(1);
-    ' || fail 'Image stamp or effective user is invalid'
+    ' || fail 'Image stamp, permissions or effective user is invalid'
 }
 
 case ${1-} in
@@ -66,7 +68,7 @@ case ${1-} in
     }
     trap cleanup EXIT
     trap 'exit 1' INT TERM
-    container=$(docker create --pull=never --name "$name" --network "$network" \
+    container=$(docker create --pull=never --platform linux/amd64 --name "$name" --network "$network" \
       -p "127.0.0.1:$port:8787" --env-file "$env_file" \
       -e NODE_ENV=production -e TRUST_GEO_HEADER=true -e DATA_ONLY=true \
       -e ROUTING_ENABLED=false -e TESTER_MODE=false -e PORT=8787 "$image_id")
