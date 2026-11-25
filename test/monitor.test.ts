@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 import { Monitor, regularSession } from '../scripts/monitor';
 
 const commit = 'a'.repeat(40);
@@ -7,7 +8,7 @@ const weekend = new Date('2026-11-28T16:00:00Z');
 
 function fixture(expectHistory = true) {
   const state = {
-    health: true, db: true, pending: false, snapshot: regular.toISOString() as string | null,
+    health: true, db: true, pending: false, historyFresh: true,
     reference: 10 as number | null, sink: true, audit: [] as { id: string; action: string }[],
     events: [] as Record<string, string>[], calls: [] as string[],
   };
@@ -16,7 +17,7 @@ function fixture(expectHistory = true) {
     if (!state.db) throw new Error('private database detail');
     if (text.includes('MAX(id)')) return [{ id: state.audit.at(-1)?.id ?? '0' }];
     if (text.includes('FROM submissions')) return [{ stuck: state.pending }];
-    if (text.includes('FROM premium_obs')) return [{ ts: state.snapshot }];
+    if (text.includes('FROM premium_obs')) return [{ fresh: state.historyFresh }];
     if (text.includes('FROM audit_log')) return state.audit.filter((row) => BigInt(row.id) > BigInt(params![0]));
     throw new Error('unexpected query');
   }, async (path) => {
@@ -80,17 +81,16 @@ test('undelivered status and resolution retry without duplicate accepted alerts'
 
 test('stale snapshots and missing references alert and only resolve on observed recovery', async () => {
   const { state, monitor } = fixture();
-  state.snapshot = '2026-11-23T15:56:59Z';
+  state.historyFresh = false;
   state.reference = null;
   await monitor.poll(false, regular);
   expect(state.events).toEqual([
     { type: 'status', check: 'history', status: 'alert' },
     { type: 'status', check: 'reference', status: 'alert' },
   ]);
-  state.snapshot = regular.toISOString();
+  state.historyFresh = true;
   state.reference = 901;
   await monitor.poll(false, regular);
-  state.snapshot = weekend.toISOString();
   await monitor.poll(false, weekend);
   expect(state.events).toEqual([
     { type: 'status', check: 'history', status: 'alert' },
@@ -98,7 +98,6 @@ test('stale snapshots and missing references alert and only resolve on observed 
     { type: 'status', check: 'history', status: 'resolved' },
   ]);
   state.reference = 900;
-  state.snapshot = regular.toISOString();
   await monitor.poll(false, regular);
   expect(state.events.at(-1)).toEqual({ type: 'status', check: 'reference', status: 'resolved' });
 });
@@ -124,12 +123,12 @@ test('once checks report actual failures, sink failure, and never infer audit st
   expect(await monitor.poll(true, regular)).toBe(true);
   expect(state.events).toEqual([{ type: 'check', status: 'healthy', checks: 'none' }]);
   state.pending = true;
-  state.snapshot = null;
+  state.historyFresh = false;
   state.reference = null;
   expect(await monitor.poll(true, regular)).toBe(false);
   expect(state.events.at(-1)).toEqual({ type: 'check', status: 'failed', checks: 'pending,history,reference' });
   state.pending = false;
-  state.snapshot = regular.toISOString();
+  state.historyFresh = true;
   state.reference = 0;
   state.sink = false;
   expect(await monitor.poll(true, regular)).toBe(false);
@@ -159,11 +158,13 @@ test('test-delivery sends only a distinct test event and rejects redirects', asy
     },
   });
   const run = async (path: string) => {
-    const child = Bun.spawn([process.execPath, '--no-env-file', new URL('../scripts/monitor.ts', import.meta.url).pathname, '--test-delivery'], {
+    const child = Bun.spawn([process.execPath, '--no-env-file', fileURLToPath(new URL('../scripts/monitor.ts', import.meta.url)), '--test-delivery'], {
       env: { KERB_MONITOR_WEBHOOK: `http://127.0.0.1:${server.port}${path}`, KERB_MONITOR_DB_URL: 'invalid', KERB_MONITOR_ORIGIN: 'invalid' },
-      stdout: 'pipe', stderr: 'pipe',
+      stdout: 'pipe', stderr: 'ignore',
+      timeout: 8_000,
     });
-    return { exit: await child.exited, out: await new Response(child.stdout).text(), err: await new Response(child.stderr).text() };
+    const [exit, out] = await Promise.all([child.exited, child.stdout.text()]);
+    return { exit, out };
   };
   try {
     const success = await run('/sink');
