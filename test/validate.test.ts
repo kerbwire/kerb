@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getAddress, toHex, type Address, type Hex } from 'viem';
+import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, toHex, type Address, type Hex } from 'viem';
 import { ADDR, CMD, RHC_CHAIN_ID, V4_ACTION } from '../src/config/constants';
 import { getRegistry, getTicker } from '../src/config/registry';
 import { enumerateRoutes, type RoutePlan } from '../src/venues/plan';
-import { encodeSwap, payloadHash, permitTypedData, type SwapIntent } from '../src/build/encode';
+import { OPEN_DELTA, encodeSwap, exactInputParamsAbi, payloadHash, permitTypedData, type SwapIntent } from '../src/build/encode';
 import { validateTx, ValidationError, type ValidationIntent } from '../src/build/validate';
 import { universalRouterAbi } from '../src/chain/abis';
 
@@ -49,6 +49,40 @@ const expectCode = (fn: () => unknown, code: string) => {
   try { fn(); } catch (e) { expect(e).toBeInstanceOf(ValidationError); expect((e as ValidationError).code).toBe(code); return; }
   throw new Error(`expected ${code}`);
 };
+
+const V3_ABI = [{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }, { type: 'uint256[]' }] as const;
+const V4_ABI = [{ type: 'bytes' }, { type: 'bytes[]' }] as const;
+const ADDRESS_AMOUNT_ABI = [{ type: 'address' }, { type: 'uint256' }] as const;
+const ADDRESS_ADDRESS_AMOUNT_ABI = [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }] as const;
+const SETTLE_ABI = [{ type: 'address' }, { type: 'uint256' }, { type: 'bool' }] as const;
+const FEE_TRANSFER_ABI = [{ type: 'address' }, { type: 'address' }, { type: 'uint160' }] as const;
+
+function changeV4(data: Hex, change: (actions: number[], params: Hex[]) => void): Hex {
+  return rebuild(data, (cmds, inputs) => {
+    const k = cmds.indexOf(CMD.V4_SWAP);
+    const [encoded, decoded] = decodeAbiParameters(V4_ABI, inputs[k]);
+    const actions = Array.from(Buffer.from(encoded.slice(2), 'hex'));
+    const params = [...decoded];
+    change(actions, params);
+    inputs[k] = encodeAbiParameters(V4_ABI, [toHex(new Uint8Array(actions)), params]);
+  });
+}
+
+type V4Swap = {
+  currencyIn: Address;
+  path: readonly { intermediateCurrency: Address; fee: number; tickSpacing: number; hooks: Address; hookData: Hex }[];
+  minHopPriceX36: readonly bigint[];
+  amountIn: bigint;
+  amountOutMinimum: bigint;
+};
+
+function changeV4Swap(data: Hex, change: (p: V4Swap) => V4Swap): Hex {
+  return changeV4(data, (actions, params) => {
+    const k = actions.indexOf(V4_ACTION.SWAP_EXACT_IN);
+    const [swap] = decodeAbiParameters([exactInputParamsAbi], params[k]);
+    params[k] = encodeAbiParameters([exactInputParamsAbi], [change(swap)]);
+  });
+}
 
 test('route labels follow Ondo buy and sell hops without changing Robinhood labels', () => {
   const t = getTicker('TSLA')!;
@@ -278,5 +312,234 @@ describe('validator refuses tampered transactions', () => {
   test('garbage calldata', () => {
     const i = intentFor(buyV3, 'buy');
     expectCode(() => validateTx(tx(concat(['0xdeadbeef', '0x00'])), vIntent(i)), 'UNDECODABLE');
+  });
+});
+
+describe('validator command and route contracts', () => {
+  const buyV3 = intentFor(plans('AAPL', 'buy').find((p) => p.listing.issuer === 'robinhood' && p.hops[0].kind === 'v3')!, 'buy');
+  const buyV4 = intentFor(plans('SPY', 'buy').find((p) => p.listing.issuer === 'robinhood' && p.hops[0].kind === 'v4')!, 'buy');
+  const sellV4 = intentFor(plans('SPY', 'sell').find((p) => p.listing.issuer === 'robinhood' && p.hops[0].kind === 'v4')!, 'sell');
+  const mixedBuy = intentFor(plans('AAPL', 'buy').find((p) => p.listing.issuer === 'ondo' && p.hops[0].kind === 'v3')!, 'buy');
+  const mixedSell = intentFor(plans('AAPL', 'sell').find((p) => p.listing.issuer === 'ondo' && p.hops[1]?.kind === 'v3')!, 'sell');
+  const multiV4 = intentFor(plans('TSLA', 'buy').find((p) => p.listing.issuer === 'ondo' && p.hops.every((h) => h.kind === 'v4'))!, 'buy');
+
+  test('execute needs a deadline and matching command and input counts', () => {
+    const { data, commands, inputs } = encodeSwap(buyV3);
+    const noDeadline = encodeFunctionData({ abi: universalRouterAbi, functionName: 'execute', args: [commands, inputs] });
+    expectCode(() => validateTx(tx(noDeadline), vIntent(buyV3)), 'NO_DEADLINE');
+    for (const bad of [
+      rebuild(data, (cmds) => { cmds.push(CMD.SWEEP); }),
+      rebuild(data, (_, ins) => { ins.push('0x'); }),
+    ]) expectCode(() => validateTx(tx(bad), vIntent(buyV3)), 'MALFORMED');
+  });
+
+  test.each([buyV3, buyV4])('requires exactly the approved swap family', (i) => {
+    const data = encodeSwap(i).data;
+    const swap = i.plan.hops[0].kind === 'v3' ? CMD.V3_SWAP_EXACT_IN : CMD.V4_SWAP;
+    const other = swap === CMD.V3_SWAP_EXACT_IN ? CMD.V4_SWAP : CMD.V3_SWAP_EXACT_IN;
+    const missing = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(swap); cmds.splice(k, 1); ins.splice(k, 1); });
+    const extra = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(swap); cmds.push(swap); ins.push(ins[k]); });
+    const wrong = rebuild(data, (cmds) => { cmds[cmds.indexOf(swap)] = other; });
+    expectCode(() => validateTx(tx(missing), vIntent(i)), 'NO_SWAP');
+    expectCode(() => validateTx(tx(extra), vIntent(i)), 'MULTIPLE_SWAPS');
+    expectCode(() => validateTx(tx(wrong), vIntent(i)), 'POOL_NOT_ALLOWED');
+  });
+
+  test('permit token, repetition and position remain bound to the reviewed swap', () => {
+    const permit = buyV3.permit!;
+    const wrongToken = { ...buyV3, permit: { ...permit, permit: { ...permit.permit, details: { ...permit.permit.details, token: ATTACKER } } } };
+    expectCode(() => validateTx(tx(encodeSwap(wrongToken).data), vIntent(buyV3)), 'PERMIT_TOKEN');
+    const data = encodeSwap(buyV3).data;
+    const duplicate = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PERMIT2_PERMIT); cmds.splice(k, 0, cmds[k]); ins.splice(k, 0, ins[k]); });
+    const late = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PERMIT2_PERMIT); cmds.push(...cmds.splice(k, 1)); ins.push(...ins.splice(k, 1)); });
+    for (const bad of [duplicate, late]) expectCode(() => validateTx(tx(bad), vIntent(buyV3)), 'COMMAND_ORDER');
+  });
+
+  test('buy fee must use USDG, be present and precede the swap', () => {
+    const data = encodeSwap(buyV3).data;
+    const wrongToken = rebuild(data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.PERMIT2_TRANSFER_FROM);
+      const [, recipient, amount] = decodeAbiParameters(FEE_TRANSFER_ABI, ins[k]);
+      ins[k] = encodeAbiParameters(FEE_TRANSFER_ABI, [ATTACKER, recipient, amount]);
+    });
+    const missing = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PERMIT2_TRANSFER_FROM); cmds.splice(k, 1); ins.splice(k, 1); });
+    const late = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PERMIT2_TRANSFER_FROM); cmds.push(...cmds.splice(k, 1)); ins.push(...ins.splice(k, 1)); });
+    expectCode(() => validateTx(tx(wrongToken), vIntent(buyV3)), 'FEE_TOKEN');
+    expectCode(() => validateTx(tx(missing), vIntent(buyV3)), 'FEE_MISSING');
+    expectCode(() => validateTx(tx(late), vIntent(buyV3)), 'UNEXPECTED_TRANSFER');
+    const duplicate = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PERMIT2_TRANSFER_FROM); cmds.splice(k, 0, cmds[k]); ins.splice(k, 0, ins[k]); });
+    expectCode(() => validateTx(tx(duplicate), vIntent(buyV3)), 'FEE_MISSING');
+    const sellTransfer = rebuild(encodeSwap(sellV4).data, (cmds, ins) => {
+      cmds.unshift(CMD.PERMIT2_TRANSFER_FROM); ins.unshift(encodeAbiParameters(FEE_TRANSFER_ABI, [ADDR.usdg, FEE_TO, 1n]));
+    });
+    expectCode(() => validateTx(tx(sellTransfer), vIntent(sellV4)), 'UNEXPECTED_TRANSFER');
+  });
+
+  test('sell fee must use USDG and the disclosed recipient after the swap', () => {
+    const data = encodeSwap(sellV4).data;
+    for (const [token, recipient, code] of [[ATTACKER, FEE_TO, 'FEE_TOKEN'], [ADDR.usdg, ATTACKER, 'FEE_RECIPIENT']] as const) {
+      const bad = rebuild(data, (cmds, ins) => {
+        const k = cmds.indexOf(CMD.PAY_PORTION);
+        ins[k] = encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [token, recipient, BigInt(sellV4.feeBps)]);
+      });
+      expectCode(() => validateTx(tx(bad), vIntent(sellV4)), code);
+    }
+    expectCode(() => validateTx(tx(data), { ...vIntent(sellV4), feeRecipient: null }), 'FEE_RECIPIENT');
+    const early = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.PAY_PORTION); cmds.unshift(...cmds.splice(k, 1)); ins.unshift(...ins.splice(k, 1)); });
+    expectCode(() => validateTx(tx(early), vIntent(sellV4)), 'UNEXPECTED_FEE');
+    const buyFee = rebuild(encodeSwap(buyV3).data, (cmds, ins) => {
+      cmds.push(CMD.PAY_PORTION); ins.push(encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [ADDR.usdg, FEE_TO, 10n]));
+    });
+    expectCode(() => validateTx(tx(buyFee), vIntent(buyV3)), 'UNEXPECTED_FEE');
+  });
+
+  test('sell sweep must use the output currency, occur once after swaps and be present', () => {
+    const data = encodeSwap(sellV4).data;
+    const wrongToken = rebuild(data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.SWEEP);
+      ins[k] = encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [ATTACKER, USER, sellV4.minOut]);
+    });
+    const missing = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.SWEEP); cmds.splice(k, 1); ins.splice(k, 1); });
+    const early = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.SWEEP); cmds.unshift(...cmds.splice(k, 1)); ins.unshift(...ins.splice(k, 1)); });
+    const duplicate = rebuild(data, (cmds, ins) => { const k = cmds.indexOf(CMD.SWEEP); cmds.push(cmds[k]); ins.push(ins[k]); });
+    expectCode(() => validateTx(tx(wrongToken), vIntent(sellV4)), 'SWEEP_TOKEN');
+    expectCode(() => validateTx(tx(missing), vIntent(sellV4)), 'NO_SWEEP');
+    for (const bad of [early, duplicate]) expectCode(() => validateTx(tx(bad), vIntent(sellV4)), 'UNEXPECTED_SWEEP');
+    const buySweep = rebuild(encodeSwap(buyV3).data, (cmds, ins) => {
+      cmds.push(CMD.SWEEP); ins.push(encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [buyV3.plan.tokenOut, USER, buyV3.minOut]));
+    });
+    expectCode(() => validateTx(tx(buySweep), vIntent(buyV3)), 'UNEXPECTED_SWEEP');
+  });
+
+  test.each(['input', 'output', 'length', 'hop limits', 'first payer'] as const)('v3 rejects wrong %s', (field) => {
+    const data = rebuild(encodeSwap(buyV3).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V3_SWAP_EXACT_IN);
+      const [recipient, amount, min, path, payer, limits] = decodeAbiParameters(V3_ABI, ins[k]);
+      const hop = buyV3.plan.hops[0];
+      if (hop.kind !== 'v3') throw new Error('expected v3 fixture');
+      const changedPath = field === 'input' ? encodePacked(['address', 'uint24', 'address'], [ATTACKER, hop.fee, hop.tokenOut])
+        : field === 'output' ? encodePacked(['address', 'uint24', 'address'], [hop.tokenIn, hop.fee, ATTACKER])
+          : field === 'length' ? concat([path, '0x00']) : path;
+      ins[k] = encodeAbiParameters(V3_ABI, [recipient, amount, min, changedPath, field === 'first payer' ? false : payer, field === 'hop limits' ? [1n] : limits]);
+    });
+    const code = field === 'length' ? 'PATH' : field === 'hop limits' ? 'MALFORMED' : field === 'first payer' ? 'PAYER' : 'PATH_TOKENS';
+    expectCode(() => validateTx(tx(data), vIntent(buyV3)), code);
+  });
+
+  test.each(['payer', 'amount'] as const)('later v3 leg rejects an independent %s change', (field) => {
+    const data = rebuild(encodeSwap(mixedSell).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V3_SWAP_EXACT_IN);
+      const [recipient, amount, min, path, payer, limits] = decodeAbiParameters(V3_ABI, ins[k]);
+      ins[k] = encodeAbiParameters(V3_ABI, [recipient, field === 'amount' ? 1n : amount, min, path, field === 'payer' ? true : payer, limits]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(mixedSell)), 'PAYER');
+  });
+
+  test.each(['currency', 'payer', 'amount'] as const)('later v4 settle independently binds %s', (field) => {
+    const data = changeV4(encodeSwap(mixedBuy).data, (actions, params) => {
+      const k = actions.indexOf(V4_ACTION.SETTLE);
+      const [currency, amount, payer] = decodeAbiParameters(SETTLE_ABI, params[k]);
+      params[k] = encodeAbiParameters(SETTLE_ABI, [field === 'currency' ? ATTACKER : currency, field === 'amount' ? 1n : amount, field === 'payer' ? true : payer]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(mixedBuy)), 'SETTLE_SOURCE');
+  });
+
+  test('later v4 swap must use the open delta', () => {
+    const data = changeV4Swap(encodeSwap(mixedBuy).data, (p) => ({ ...p, amountIn: 1n }));
+    expectCode(() => validateTx(tx(data), vIntent(mixedBuy)), 'PAYER');
+  });
+
+  test.each(['input currency', 'hop count', 'intermediate currency', 'fee', 'tick spacing', 'hooks', 'hook data', 'hop limits'] as const)(
+    'v4 route rejects wrong %s', (field) => {
+      const data = changeV4Swap(encodeSwap(multiV4).data, (p) => ({
+        ...p,
+        currencyIn: field === 'input currency' ? ATTACKER : p.currencyIn,
+        path: field === 'hop count' ? p.path.slice(0, 1) : p.path.map((key, index) => index !== 0 ? key : {
+          ...key,
+          intermediateCurrency: field === 'intermediate currency' ? ATTACKER : key.intermediateCurrency,
+          fee: field === 'fee' ? key.fee + 1 : key.fee,
+          tickSpacing: field === 'tick spacing' ? key.tickSpacing + 1 : key.tickSpacing,
+          hooks: field === 'hooks' ? ATTACKER : key.hooks,
+          hookData: field === 'hook data' ? '0x01' : key.hookData,
+        }),
+        minHopPriceX36: field === 'hop limits' ? [1n] : p.minHopPriceX36,
+      }));
+      const code = field === 'input currency' ? 'PATH_TOKENS' : field === 'hop count' ? 'PATH'
+        : field === 'hook data' ? 'HOOK_DATA' : field === 'hop limits' ? 'MALFORMED' : 'POOL_NOT_ALLOWED';
+      expectCode(() => validateTx(tx(data), vIntent(multiV4)), code);
+    },
+  );
+
+  test('v4 actions and parameters have the required count and order', () => {
+    const data = encodeSwap(buyV4).data;
+    const mismatch = changeV4(data, (_, params) => { params.pop(); });
+    const missing = changeV4(data, (actions, params) => { actions.pop(); params.pop(); });
+    const reordered = changeV4(data, (actions, params) => { [actions[0], actions[1]] = [actions[1], actions[0]]; [params[0], params[1]] = [params[1], params[0]]; });
+    expectCode(() => validateTx(tx(mismatch), vIntent(buyV4)), 'MALFORMED');
+    for (const bad of [missing, reordered]) expectCode(() => validateTx(tx(bad), vIntent(buyV4)), 'ACTION_ORDER');
+  });
+
+  test('first v4 leg states its input and settles that exact input currency and amount', () => {
+    const data = encodeSwap(buyV4).data;
+    const openInput = changeV4Swap(data, (p) => ({ ...p, amountIn: OPEN_DELTA }));
+    expectCode(() => validateTx(tx(openInput), vIntent(buyV4)), 'PAYER');
+    for (const field of ['currency', 'amount'] as const) {
+      const bad = changeV4(data, (actions, params) => {
+        const k = actions.indexOf(V4_ACTION.SETTLE_ALL);
+        const [currency, amount] = decodeAbiParameters(ADDRESS_AMOUNT_ABI, params[k]);
+        params[k] = encodeAbiParameters(ADDRESS_AMOUNT_ABI, [field === 'currency' ? ATTACKER : currency, field === 'amount' ? amount + 1n : amount]);
+      });
+      expectCode(() => validateTx(tx(bad), vIntent(buyV4)), field === 'currency' ? 'SETTLE_TOKEN' : 'SETTLE_AMOUNT');
+    }
+  });
+
+  test.each(['currency', 'recipient', 'amount'] as const)('v4 intermediate TAKE binds %s', (field) => {
+    const data = changeV4(encodeSwap(mixedSell).data, (actions, params) => {
+      const k = actions.indexOf(V4_ACTION.TAKE);
+      const [currency, recipient, amount] = decodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, params[k]);
+      params[k] = encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [field === 'currency' ? ATTACKER : currency, field === 'recipient' ? ATTACKER : recipient, field === 'amount' ? 1n : amount]);
+    });
+    const code = field === 'currency' ? 'TAKE_TOKEN' : field === 'recipient' ? 'TAKE_RECIPIENT' : 'TAKE_AMOUNT';
+    expectCode(() => validateTx(tx(data), vIntent(mixedSell)), code);
+  });
+
+  test('v4 final TAKE_ALL must name the approved output token', () => {
+    const data = changeV4(encodeSwap(buyV4).data, (actions, params) => {
+      const k = actions.indexOf(V4_ACTION.TAKE_ALL);
+      params[k] = encodeAbiParameters(ADDRESS_AMOUNT_ABI, [ATTACKER, buyV4.minOut]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(buyV4)), 'TAKE_TOKEN');
+  });
+
+  test.each(['swap', 'take'] as const)('final v4 %s minimum independently protects the user', (floor) => {
+    let data = changeV4Swap(encodeSwap(buyV4).data, (p) => ({ ...p, amountOutMinimum: floor === 'swap' ? buyV4.minOut : 1n }));
+    data = changeV4(data, (actions, params) => {
+      const k = actions.indexOf(V4_ACTION.TAKE_ALL);
+      params[k] = encodeAbiParameters(ADDRESS_AMOUNT_ABI, [buyV4.plan.tokenOut, floor === 'take' ? buyV4.minOut : 1n]);
+    });
+    expect(validateTx(tx(data), vIntent(buyV4)).userMinOut).toBe(buyV4.minOut);
+  });
+
+  test('an intermediate v3 raw-unit floor cannot protect final buy output', () => {
+    let data = rebuild(encodeSwap(mixedBuy).data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.V3_SWAP_EXACT_IN);
+      const [recipient, amount, , path, payer, limits] = decodeAbiParameters(V3_ABI, ins[k]);
+      ins[k] = encodeAbiParameters(V3_ABI, [recipient, amount, mixedBuy.minOut + 1n, path, payer, limits]);
+    });
+    data = changeV4Swap(data, (p) => ({ ...p, amountOutMinimum: 0n }));
+    data = changeV4(data, (actions, params) => {
+      const k = actions.indexOf(V4_ACTION.TAKE_ALL);
+      params[k] = encodeAbiParameters(ADDRESS_AMOUNT_ABI, [mixedBuy.plan.tokenOut, 0n]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(mixedBuy)), 'MIN_OUT');
+  });
+
+  test('an intermediate v4 raw-unit floor cannot protect final sell proceeds', () => {
+    let data = changeV4Swap(encodeSwap(mixedSell).data, (p) => ({ ...p, amountOutMinimum: mixedSell.minOut + 1n }));
+    data = rebuild(data, (cmds, ins) => {
+      const k = cmds.indexOf(CMD.SWEEP);
+      ins[k] = encodeAbiParameters(ADDRESS_ADDRESS_AMOUNT_ABI, [mixedSell.plan.tokenOut, USER, 0n]);
+    });
+    expectCode(() => validateTx(tx(data), vIntent(mixedSell)), 'MIN_OUT');
   });
 });
