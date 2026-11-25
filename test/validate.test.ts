@@ -3,7 +3,7 @@ import { concat, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, e
 import { ADDR, CMD, RHC_CHAIN_ID, V4_ACTION } from '../src/config/constants';
 import { getRegistry, getTicker } from '../src/config/registry';
 import { enumerateRoutes, type RoutePlan } from '../src/venues/plan';
-import { encodeSwap, type SwapIntent } from '../src/build/encode';
+import { encodeSwap, payloadHash, permitTypedData, type SwapIntent } from '../src/build/encode';
 import { validateTx, ValidationError, type ValidationIntent } from '../src/build/validate';
 import { universalRouterAbi } from '../src/chain/abis';
 
@@ -98,6 +98,22 @@ describe('validator accepts every route shape Kerb builds', () => {
       expect(result.userMinOut).toBe(i.minOut);
     }
   });
+
+  test('a reviewed buy exposes the exact wallet permit and a new deadline changes its payload hash', () => {
+    const i = intentFor(plans('TSLA', 'buy')[0], 'buy');
+    expect(permitTypedData(i.permit!.permit)).toMatchObject({
+      domain: { name: 'Permit2', chainId: RHC_CHAIN_ID, verifyingContract: ADDR.permit2 },
+      primaryType: 'PermitSingle',
+      message: {
+        details: { token: ADDR.usdg, amount: i.totalIn, expiration: NOW + 1800, nonce: 0 },
+        spender: ADDR.universalRouter,
+        sigDeadline: BigInt(NOW + 1800),
+      },
+    });
+    const hash = (intent: SwapIntent) => payloadHash({ ...tx(encodeSwap(intent).data), from: intent.user });
+    expect(hash(i)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(hash(i)).not.toBe(hash({ ...i, deadline: i.deadline + 60n }));
+  });
 });
 
 describe('validator refuses tampered transactions', () => {
@@ -108,6 +124,7 @@ describe('validator refuses tampered transactions', () => {
   test('wrong chain, router or value', () => {
     const i = intentFor(buyV3, 'buy'); const d = encodeSwap(i).data;
     expectCode(() => validateTx(tx(d, { chainId: 1 }), vIntent(i)), 'WRONG_CHAIN');
+    expectCode(() => validateTx(tx(d), { ...vIntent(i), chainId: 1 }), 'WRONG_CHAIN');
     expectCode(() => validateTx(tx(d, { to: ATTACKER }), vIntent(i)), 'WRONG_ROUTER');
     expectCode(() => validateTx(tx(d, { value: 1n }), vIntent(i)), 'NONZERO_VALUE');
   });
@@ -169,12 +186,17 @@ describe('validator refuses tampered transactions', () => {
     expectCode(() => validateTx(tx(data), vIntent(i)), 'ACTION_ORDER');
   });
 
-  test('permit deadlines must not exceed the approved validity window', () => {
+  test('the reviewed permit must remain valid for both the allowance and signature', () => {
     const i = intentFor(buyV3, 'buy');
-    const expired = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, sigDeadline: BigInt(NOW - 1) } } };
-    const long = { ...i, permit: { ...i.permit!, permit: { ...i.permit!.permit, sigDeadline: BigInt(NOW + 1801) } } };
-    expectCode(() => validateTx(tx(encodeSwap(expired).data), vIntent(i)), 'PERMIT_EXPIRY');
-    expectCode(() => validateTx(tx(encodeSwap(long).data), vIntent(i)), 'PERMIT_EXPIRY');
+    const permit = i.permit!.permit;
+    for (const boundary of [NOW, NOW + 1801]) {
+      for (const invalid of [
+        { ...permit, sigDeadline: BigInt(boundary) },
+        { ...permit, details: { ...permit.details, expiration: boundary } },
+      ]) {
+        expectCode(() => validateTx(tx(encodeSwap({ ...i, permit: { ...i.permit!, permit: invalid } }).data), vIntent(i)), 'PERMIT_EXPIRY');
+      }
+    }
   });
 
   test('extra TRANSFER command smuggled in', () => {
@@ -222,8 +244,10 @@ describe('validator refuses tampered transactions', () => {
 
   test('deadline in the past or too far out', () => {
     const i = intentFor(buyV3, 'buy');
-    expectCode(() => validateTx(tx(encodeSwap({ ...i, deadline: BigInt(NOW - 1) }).data), vIntent(i)), 'BAD_DEADLINE');
+    expectCode(() => validateTx(tx(encodeSwap({ ...i, deadline: BigInt(NOW) }).data), vIntent(i)), 'BAD_DEADLINE');
     expectCode(() => validateTx(tx(encodeSwap({ ...i, deadline: BigInt(NOW + 86_400) }).data), vIntent(i)), 'BAD_DEADLINE');
+    const lastValid = BigInt(NOW + vIntent(i).maxDeadlineSeconds);
+    expect(validateTx(tx(encodeSwap({ ...i, deadline: lastValid }).data), vIntent(i)).deadline).toBe(lastValid);
   });
 
   test('mixed route: intermediate leg redirected or paid from the user is refused', () => {
