@@ -163,7 +163,7 @@ test('test-delivery sends only a distinct test event and rejects redirects', asy
       stdout: 'pipe', stderr: 'ignore',
       timeout: 8_000,
     });
-    const [exit, out] = await Promise.all([child.exited, child.stdout.text()]);
+    const [exit, out] = await Promise.all([child.exited, new Response(child.stdout).text()]);
     return { exit, out };
   };
   try {
