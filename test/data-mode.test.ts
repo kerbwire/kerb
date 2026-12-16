@@ -137,7 +137,7 @@ describe('health in data-only mode', () => {
       const config = await isolated.request('/v1/config', { headers });
       expect(config.status).toBe(200);
       expect(config.headers.get('cache-control')).toBe('no-store');
-      expect((await config.json()).rpcUrl).toBe('https://rpc.mainnet.chain.robinhood.com');
+      expect((await config.json()).rpcUrl).toBe('https://robinhood.drpc.org');
       expect((await isolated.request('/v1/assets', { headers })).status).toBe(200);
       expect((await isolated.request('/mcp', { headers })).status).toBe(405);
       const admin = await isolated.request('/admin/legal-gate', { headers: { ...headers, authorization: `Bearer ${'x'.repeat(24)}` } });
