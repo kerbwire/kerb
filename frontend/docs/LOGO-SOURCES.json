@@ -1,38 +1,22 @@
 {
-  "reviewDate": "2026-11-08",
+  "reviewDate": "2026-12-15",
+  "marketTokenList": "https://github.com/ondoprotocol/ondo-global-markets-token-list/blob/main/tokenlist.json",
   "assets": [
-    {
-      "filename": "apple-mark.svg",
-      "identity": "AAPL underlying",
-      "source": "https://www.apple.com/",
-      "method": "Exact inline path; navigation whitespace cropped using viewport only",
-      "bytes": 744,
-      "sha256": "1a92c8d127281093cf9b656e8f8c8da76bc97e5ce8c626b85ad28bd30b8d1eb1"
-    },
-    {
-      "filename": "nvidia-mark.svg",
-      "identity": "NVDA underlying",
-      "source": "https://nvidianews.nvidia.com/multimedia/corporate/nvidia-logos",
-      "method": "Exact green eye path extracted from header",
-      "bytes": 783,
-      "sha256": "5a182d7fc5fd89a8c85ff82e95cd71ed32da26112731cc80b0f56bcff8a38bfd"
-    },
-    {
-      "filename": "tesla-apple-touch-icon.png",
-      "identity": "TSLA underlying",
-      "source": "https://www.tesla.com/themes/custom/tesla_frontend/assets/favicons/apple-touch-icon.png",
-      "method": "Official static transparent T asset",
-      "bytes": 3451,
-      "sha256": "49767aa1b022c8eada97f8db8307405582b05a9f3f0792245daf773f39bd70a3"
-    },
-    {
-      "filename": "spdr-mark.svg",
-      "identity": "SPY fund issuer",
-      "source": "https://www.ssga.com/library-content/images/site/state-street-investment-management-logo.svg",
-      "method": "Exact three symbol subpaths from the official combined path",
-      "bytes": 591,
-      "sha256": "82bdede7b8fd531c27bb1f1a2c5b5d594b39b70c9077bc5142bb70b08208f280"
-    },
+    {"filename":"markets/aapl.png","identity":"AAPL underlying","source":"https://cdn.ondo.finance/tokens/logos/aaplon_160x160.png","bytes":4128,"sha256":"916ecedbb00d88220132678f34e8af02135f1905259a9b12e80677ddd4a6e3ea"},
+    {"filename":"markets/amzn.png","identity":"AMZN underlying","source":"https://cdn.ondo.finance/tokens/logos/amznon_160x160.png","bytes":4958,"sha256":"a7a79eb0dabc646d2b547da6e4d71d6d0decc1184fa32629363d0d34d11e5441"},
+    {"filename":"markets/coin.png","identity":"COIN underlying","source":"https://cdn.ondo.finance/tokens/logos/coinon_160x160.png","bytes":4725,"sha256":"9f48eaeb53e213a81532e9c88f52501a54a51e6ac522dec04e4b1694e8561ef2"},
+    {"filename":"markets/crcl.png","identity":"CRCL underlying","source":"https://cdn.ondo.finance/tokens/logos/crclon_160x160.png","bytes":5635,"sha256":"6f8821ff86eb82d03a9b99f50fb2fea60d7d27b04f923c267d06608de7099ed0"},
+    {"filename":"markets/gme.png","identity":"GME underlying","source":"https://cdn.ondo.finance/tokens/logos/gmeon_160x160.png","bytes":4152,"sha256":"86a5b36ef33bc6361aab4d2949bb149530b6cad96fcc5f8e7db32285c6d8a124"},
+    {"filename":"markets/googl.png","identity":"GOOGL underlying","source":"https://cdn.ondo.finance/tokens/logos/googlon_160x160.png","bytes":5260,"sha256":"2cbcd62ad80a8667cd5262501c1b55e2c3eed9139e85f6d404030aa26804d7f0"},
+    {"filename":"markets/meta.png","identity":"META underlying","source":"https://cdn.ondo.finance/tokens/logos/metaon_160x160.png","bytes":5267,"sha256":"eb2e6043b4edb2386dde1773fabe6fda85f194407308ea53280d736dcf3c2ffa"},
+    {"filename":"markets/msft.png","identity":"MSFT underlying","source":"https://cdn.ondo.finance/tokens/logos/msfton_160x160.png","bytes":3347,"sha256":"bcbfca5825308c79fa4bf2169157ffed6bbc693c87c6bdaacf02c14fb6213f12"},
+    {"filename":"markets/mstr.png","identity":"MSTR underlying","source":"https://cdn.ondo.finance/tokens/logos/mstron_160x160.png","bytes":3775,"sha256":"ee1d3da683ea692b1d08aed2c0d618a5a19dc5535b63b02f3dbe46af266f7d26"},
+    {"filename":"markets/nvda.png","identity":"NVDA underlying","source":"https://cdn.ondo.finance/tokens/logos/nvdaon_160x160.png","bytes":5398,"sha256":"e54227adbec6c9e112dca2684893d03068c2dbcd292545a3f46e0345d0041027"},
+    {"filename":"markets/pltr.png","identity":"PLTR underlying","source":"https://cdn.ondo.finance/tokens/logos/pltron_160x160.png","bytes":4901,"sha256":"299a70ace33071e79556c3bfb62bc54d21194abb2c470c7b270c096f7c65158d"},
+    {"filename":"markets/qqq.png","identity":"QQQ underlying","source":"https://cdn.ondo.finance/tokens/logos/qqqon_160x160.png","bytes":6312,"sha256":"e79b0ec12b5f125da7a15a72b775c984f20333da9e8a85dbfcd263c61f193370"},
+    {"filename":"markets/spcx.png","identity":"SPCX underlying","source":"https://cdn.ondo.finance/tokens/logos/spcxon_160x160.png","bytes":4252,"sha256":"1bdacb283d83305fa2c02d8aff28cf12c14f13c22b7b30c9694e92c2a3dedc23"},
+    {"filename":"markets/spy.png","identity":"SPY underlying","source":"https://cdn.ondo.finance/tokens/logos/spyon_160x160.png","bytes":5121,"sha256":"9576557984368265464dfbf5897055533ec619e9b730361236445ac1d0212203"},
+    {"filename":"markets/tsla.png","identity":"TSLA underlying","source":"https://cdn.ondo.finance/tokens/logos/tslaon_160x160.png","bytes":4823,"sha256":"558445d6e83a2dd0bdb44d44a7b484fe7a9b636c0de5f6cc64b88699c01dcdc1"},
     {
       "filename": "paxg.svg",
       "identity": "PAXG token",
