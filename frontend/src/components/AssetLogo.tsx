@@ -1,5 +1,10 @@
 const tokenLogos:Record<string,[string,string]>={
- AAPL:['apple-mark.svg','light'],NVDA:['nvidia-mark.svg','dark'],TSLA:['tesla-apple-touch-icon.png','light'],SPY:['spdr-mark.svg','light'],syrupUSDC:['syrupusdc.svg','dark']
+ AAPL:['markets/aapl.png','market'],NVDA:['markets/nvda.png','market'],TSLA:['markets/tsla.png','market'],
+ SPY:['markets/spy.png','market'],QQQ:['markets/qqq.png','market'],META:['markets/meta.png','market'],
+ GOOGL:['markets/googl.png','market'],MSTR:['markets/mstr.png','market'],CRCL:['markets/crcl.png','market'],
+ SPCX:['markets/spcx.png','market'],GME:['markets/gme.png','market'],AMZN:['markets/amzn.png','market'],
+ MSFT:['markets/msft.png','market'],COIN:['markets/coin.png','market'],PLTR:['markets/pltr.png','market'],
+ syrupUSDC:['syrupusdc.svg','dark']
 };
 const issuerLogos:Record<string,[string,string]>={Robinhood:['robinhood.png','dark'],'Ondo GM':['ondo.svg','light'],xStocks:['xstocks-white.svg','dark'],Dinari:['dinari.png','light'],'Paxos Gold':['paxg.svg','light'],'Tether Gold':['xaut.svg','light'],Maple:['maple.svg','dark']};
 export function AssetLogo({ticker,className=''}:{ticker:string,className?:string}){
