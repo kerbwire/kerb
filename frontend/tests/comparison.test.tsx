@@ -13,8 +13,8 @@ describe('route comparison', () => {
     const quote: Quote = { quoteId: 'q', ticker: 'AAPL', name: 'Apple', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [], refusals: [{ listingId: 'l', symbol: 'AAP', issuer: 'robinhood', code: 'NO_ROUTE', detail: 'No pool available' }], reference: null, chainlink: [], disclosures: [] };
     const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="" onSelect={() => {}} loading={false} error=""/>);
     expect(html).toContain('No routes available');
-    expect(html).toContain('NO_ROUTE');
-    expect(html).toContain('No pool available');
+    expect(html).toContain('No trade route is available for this amount.');
+    expect(html).not.toContain('NO_ROUTE');
   });
 
   test('uses the visible issuer, symbol, route and output as the route button name', () => {
@@ -35,7 +35,7 @@ describe('route comparison', () => {
     const button = html.match(/<button[^>]*class="selected"[^>]*>/)?.[0];
     expect(button).toBeDefined();
     expect(button).not.toContain('aria-label');
-    expect(html).toContain('robinhood · TSLA');
+    expect(html).toContain('Robinhood · TSLA');
     expect(html).toContain('Uniswap v3 0.05%');
     expect(html).toContain('2 shares');
     const loading = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={true} error="" priceLoading={true}/>);
@@ -44,7 +44,7 @@ describe('route comparison', () => {
     expect(loading).toContain('quote-bars');
     expect(loading).toContain('2 shares');
     expect(loading).toContain('Loading prices');
-    expect(loading).not.toContain('Reference mark unavailable');
+    expect(loading).not.toContain('Reference price unavailable');
     const failed = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={false} error="offline"/>);
     expect(failed).toContain('Refresh failed');
     expect(failed).toContain('quote-bars');
@@ -62,14 +62,18 @@ describe('route comparison', () => {
     const watchlist = renderToStaticMarkup(<Watchlist {...props}/>);
     expect(overview).toContain('Loading prices');
     expect(watchlist).toContain('Loading prices');
-    expect(overview).not.toContain('Reference unavailable');
-    expect(watchlist).not.toContain('Reference mark unavailable');
+    expect(overview).not.toContain('Reference price unavailable');
+    expect(watchlist).not.toContain('Reference price unavailable');
     const settled = renderToStaticMarkup(<Watchlist {...props} boardLoading={false}/>);
-    expect(settled).toContain('Reference mark unavailable');
-    const board: Board = { asOf: '2026-01-02T00:00:00Z', probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'feed', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
+    expect(settled).toContain('Reference price unavailable');
+    const board: Board = { asOf: '2026-01-02T00:00:00Z', probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
     const sourced = renderToStaticMarkup(<Watchlist {...props} board={board}/>);
     expect(sourced).toContain('$101');
-    expect(sourced).toContain('feed');
+    expect(sourced).toContain('Robinhood reference price');
+    expect(sourced).not.toContain('robinhood_rhj');
+    const overviewSourced = renderToStaticMarkup(<Overview {...props} tracked={[]} board={board}/>);
+    expect(overviewSourced).toContain('Robinhood reference price');
+    expect(overviewSourced).not.toContain('robinhood_rhj');
     expect(sourced).not.toContain('Loading prices');
   });
 
@@ -78,7 +82,8 @@ describe('route comparison', () => {
     const reference: NonNullable<Quote['reference']> = { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 };
     const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={reference} selectedId="" onSelect={() => {}} loading={false} error="AMOUNT_TOO_LARGE"/>);
     expect(html).toContain('No quote for this amount');
-    expect(html).toContain('Reference · robinhood_rhj');
+    expect(html).toContain('Robinhood reference price');
+    expect(html).not.toContain('robinhood_rhj');
     expect(html).toContain('$101');
     expect(html).not.toContain('quote-bars');
     expect(html).not.toContain('AMOUNT_TOO_LARGE');
@@ -101,7 +106,7 @@ describe('route comparison', () => {
     expect(quoteFailure(failure, 'sell')).toEqual({ field: true, retry: false, message: 'Trade value exceeds $5,000. Reduce the shares to sell and try again.' });
     expect(quoteFailure(failure, 'buy').message).toContain('Reduce the USDG amount');
     expect(quoteFailure(new ApiError('AMOUNT_TOO_SMALL', 'minimum 1 USD', 400), 'buy').retry).toBe(false);
-    expect(quoteFailure(new ApiError('PROVIDER_UNAVAILABLE', 'Provider unavailable', 503), 'buy').retry).toBe(true);
+    expect(quoteFailure(new ApiError('PROVIDER_UNAVAILABLE', 'Provider unavailable', 503), 'buy')).toEqual({ field: false, retry: true, message: 'Quote unavailable. Try refreshing the quote.' });
     expect(quoteFailure(new ApiError('REGION_BLOCKED', 'Service unavailable in your region', 451), 'buy').retry).toBe(false);
     expect(quoteFailure(new TypeError('Failed to fetch'), 'buy').retry).toBe(true);
   });
@@ -116,12 +121,12 @@ describe('route comparison', () => {
 
   test('explains the actual eligibility gate', () => {
     const eligible: Eligibility = { country: 'GB', regionKnown: true, regionExcluded: false, routingEnabled: true, paused: false, legalSignOffCoversRegion: true, canTrade: true, testerMode: false, testerApproved: null, rulesVersion: 'v1' };
-    expect(eligibilityMessage(eligible, '', true, false)).toContain('Connect a wallet');
+    expect(eligibilityMessage(eligible, '', true, false)).toContain('Connect your wallet');
     expect(eligibilityMessage({ ...eligible, canTrade: false, regionKnown: false }, '', true, true)).toContain('could not be determined');
     expect(eligibilityMessage({ ...eligible, canTrade: false, regionExcluded: true }, '', true, true)).toContain('not offered');
-    expect(eligibilityMessage({ ...eligible, canTrade: false, legalSignOffCoversRegion: false }, '', true, true)).toContain('Legal sign-off');
+    expect(eligibilityMessage({ ...eligible, canTrade: false, legalSignOffCoversRegion: false }, '', true, true)).toContain('isn’t available in your region');
     expect(eligibilityMessage({ ...eligible, canTrade: false, paused: true }, '', true, true)).toContain('paused');
-    expect(eligibilityMessage(eligible, '', false, true)).toContain('Routing is disabled');
+    expect(eligibilityMessage(eligible, '', false, true)).toContain('Trading is unavailable');
     expect(eligibilityMessage(null, 'Eligibility unavailable', true, false)).toBe('Eligibility unavailable');
   });
 });
