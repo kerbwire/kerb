@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { parseTesterWallets } from '../eligibility/testers';
+import { RHC_PUBLIC_RPC_URL } from './constants';
 
 const addr = z.string().refine(isAddress, 'must be an EVM address').transform((a) => getAddress(a) as Address);
 const bool = z
@@ -13,12 +14,12 @@ const schema = z.object({
   PORT: z.coerce.number().default(8787),
   DATABASE_URL: z.string().default('postgres://localhost:5432/kerb'),
 
-  /** Robinhood Chain RPC. The public endpoint is rate-limited and not for production (Robinhood docs). */
-  RHC_RPC_URL: z.string().url().default('https://rpc.mainnet.chain.robinhood.com'),
+  /** Robinhood Chain RPC. Use a dedicated dRPC endpoint in production. */
+  RHC_RPC_URL: z.string().url().default(RHC_PUBLIC_RPC_URL),
   /** Ethereum RPC, only used to cross-check Ondo's shares-per-token oracle. */
-  ETH_RPC_URL: z.string().url().default('https://ethereum-rpc.publicnode.com'),
+  ETH_RPC_URL: z.string().url().default('https://eth.drpc.org'),
   /** BNB Chain RPC, used to read Ondo's shares-per-token oracle (the primary source). */
-  BSC_RPC_URL: z.string().url().default('https://bsc-rpc.publicnode.com'),
+  BSC_RPC_URL: z.string().url().default('https://bsc.drpc.org'),
 
   /** Kerb fee, basis points. Disclosed in every quote. 0 disables fee commands entirely. */
   KERB_FEE_BPS: z.coerce.number().int().min(0).max(100).default(10),
@@ -101,7 +102,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     if (!parsed.TRUST_GEO_HEADER) throw new Error('TRUST_GEO_HEADER must be true in production (deploy behind the edge)');
     if (!parsed.ADMIN_TOKEN) throw new Error('ADMIN_TOKEN is required in production');
     if (parsed.KERB_FEE_RECIPIENT && /^0x0{40}$/i.test(parsed.KERB_FEE_RECIPIENT)) throw new Error('KERB_FEE_RECIPIENT is the zero address');
-    if (parsed.RHC_RPC_URL.includes('rpc.mainnet.chain.robinhood.com')) console.warn('[env] using the public Robinhood Chain RPC in production; Robinhood says it is not for production use');
+    if (new URL(parsed.RHC_RPC_URL).origin === RHC_PUBLIC_RPC_URL) console.warn('[env] using the public dRPC Robinhood Chain endpoint in production; configure a dedicated endpoint');
   }
   return parsed;
 }

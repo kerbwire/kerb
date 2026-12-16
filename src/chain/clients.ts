@@ -1,13 +1,13 @@
 import { createPublicClient, defineChain, http, type PublicClient } from 'viem';
 import { bsc as bscChain, mainnet } from 'viem/chains';
 import { env } from '../config/env';
-import { RHC_CHAIN_ID } from '../config/constants';
+import { RHC_CHAIN_ID, RHC_PUBLIC_RPC_URL } from '../config/constants';
 
 export const robinhoodChain = defineChain({
   id: RHC_CHAIN_ID,
   name: 'Robinhood Chain',
   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: ['https://rpc.mainnet.chain.robinhood.com'] } },
+  rpcUrls: { default: { http: [RHC_PUBLIC_RPC_URL] } },
 });
 
 let rhc: PublicClient | undefined;
@@ -17,7 +17,8 @@ export function rhcClient(): PublicClient {
   if (!rhc) {
     rhc = createPublicClient({
       chain: robinhoodChain,
-      transport: http(env().RHC_RPC_URL, { retryCount: 3, retryDelay: 400, batch: { wait: 10 } }),
+      // Public dRPC accepts these eth_call requests individually but rejects quote batches.
+      transport: http(env().RHC_RPC_URL, { retryCount: 3, retryDelay: 400 }),
     }) as PublicClient;
   }
   return rhc;

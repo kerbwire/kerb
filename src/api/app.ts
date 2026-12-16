@@ -10,7 +10,7 @@ import { createMcpApp } from '../mcp/server';
 import { getPassport, getTickerPassports, PassportError } from '../passport/passport';
 import { getCorporateActions, CorpActionsError } from '../corpactions/corpactions';
 import { getShareMark } from '../marks/robinhood';
-import { ADDR, RHC_CHAIN_ID } from '../config/constants';
+import { ADDR, RHC_CHAIN_ID, RHC_PUBLIC_RPC_URL } from '../config/constants';
 import { CatalogFilterError, catalogFilters, filteredTickers, getRegistry, listingId } from '../config/registry';
 import { getQuote, QuoteError, QUOTE_TTL_MS } from '../quote/engine';
 import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/builder';
@@ -193,7 +193,7 @@ export function createApp() {
     const e = env();
     return send(c, {
       mode: e.DATA_ONLY ? 'data' : 'trade',
-      chainId: RHC_CHAIN_ID, chainName: 'Robinhood Chain', rpcUrl: 'https://rpc.mainnet.chain.robinhood.com',
+      chainId: RHC_CHAIN_ID, chainName: 'Robinhood Chain', rpcUrl: RHC_PUBLIC_RPC_URL,
       paymentToken: { symbol: 'USDG', address: ADDR.usdg, decimals: 6 },
       router: ADDR.universalRouter, permit2: ADDR.permit2,
       fee: { bps: effectiveFeeBps(), recipient: e.DATA_ONLY ? null : e.KERB_FEE_RECIPIENT ?? null, token: 'USDG' },

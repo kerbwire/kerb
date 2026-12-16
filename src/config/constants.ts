@@ -6,6 +6,7 @@ import { getAddress, type Address } from 'viem';
  * (see docs/STAGE1_FINDINGS.md). `scripts/verify-chain.ts` re-checks them before startup in production.
  */
 export const RHC_CHAIN_ID = 4663;
+export const RHC_PUBLIC_RPC_URL = 'https://robinhood.drpc.org';
 
 export const ADDR = {
   /** Uniswap Universal Router 2.1.2 (Trading API default on 4663). */
