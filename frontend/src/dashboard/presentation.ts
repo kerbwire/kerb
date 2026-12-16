@@ -1,7 +1,25 @@
 import { ApiError, type Eligibility } from '../../../src/client';
-import { decimal, errorMessage } from '../live';
+import { decimal } from '../live';
 
 export type QuoteFailure = { field: boolean; retry: boolean; message: string };
+
+export const issuerName = (id: string) => id === 'robinhood' ? 'Robinhood' : id === 'ondo' ? 'Ondo GM' : 'Issuer';
+export const referencePriceLabel = (source: string) => source === 'robinhood_rhj' ? 'Robinhood reference price' : 'Reference price';
+
+export function quoteRefusalMessage(code: string) {
+  switch (code) {
+    case 'TOKEN_PAUSED': return 'Trading is paused for this token.';
+    case 'AMOUNT_TOO_LARGE': return 'Amount exceeds the trading limit. Try a smaller amount.';
+    case 'AMOUNT_TOO_SMALL': return 'Amount is too small for this route. Try a larger amount.';
+    case 'IMPACT_TOO_HIGH': return 'This amount would move the price too much. Try a smaller amount.';
+    case 'NORMALIZATION_UNVERIFIED':
+    case 'CONVERSION_READ_FAILED': return 'Unable to verify how many shares each token represents.';
+    case 'PRICE_SANITY_FAILED':
+    case 'IMPACT_CHECK_FAILED': return 'The route did not pass price checks.';
+    case 'TICKER_NOT_ENABLED': return 'Trading is unavailable for this asset.';
+    default: return 'No trade route is available for this amount.';
+  }
+}
 
 const quoteFlagMessages: Record<string, string> = {
   CORPORATE_ACTION_PENDING: 'A corporate action affecting conversion is pending.',
@@ -16,40 +34,40 @@ const quoteFlagMessages: Record<string, string> = {
 };
 
 export function quoteFlagMessage(flag: string) {
-  return Object.hasOwn(quoteFlagMessages, flag) ? quoteFlagMessages[flag] : flag;
+  return Object.hasOwn(quoteFlagMessages, flag) ? quoteFlagMessages[flag] : 'Check the issuer details before trading.';
 }
 
 export function quoteFailure(error: unknown, side: 'buy' | 'sell') {
   if (error instanceof ApiError && error.code === 'AMOUNT_TOO_LARGE') {
     const limit = /max\s+(\d+(?:\.\d+)?)\s+USD/i.exec(error.message)?.[1];
-    return { field: true, retry: false, message: `Trade value exceeds ${limit ? `$${decimal(limit)}` : 'the server limit'}. Reduce the ${side === 'sell' ? 'shares to sell' : 'USDG amount'} and try again.` };
+    return { field: true, retry: false, message: `Trade value exceeds ${limit ? `$${decimal(limit)}` : 'the trading limit'}. Reduce the ${side === 'sell' ? 'shares to sell' : 'USDG amount'} and try again.` };
   }
   if (error instanceof ApiError && error.code === 'AMOUNT_TOO_SMALL') {
-    return { field: true, retry: false, message: `Amount is too small. ${error.message} Increase the ${side === 'sell' ? 'shares to sell' : 'USDG amount'} and try again.` };
+    return { field: true, retry: false, message: side === 'buy' && /^minimum 1 USD$/i.test(error.message) ? 'Enter at least 1 USDG.' : `Amount is too small. Increase the ${side === 'sell' ? 'shares to sell' : 'USDG amount'} and try again.` };
   }
   if (error instanceof ApiError && error.code === 'IMPACT_TOO_HIGH') {
-    return { field: true, retry: false, message: `Price impact is too high. ${error.message} Reduce the ${side === 'sell' ? 'shares to sell' : 'USDG amount'}.` };
+    return { field: true, retry: false, message: `This amount would move the price too much. Reduce the ${side === 'sell' ? 'shares to sell' : 'USDG amount'}.` };
   }
   if (error instanceof ApiError && error.code === 'BAD_REQUEST' && /amount/i.test(error.message)) {
-    return { field: true, retry: false, message: `Enter a valid amount. ${error.message}` };
+    return { field: true, retry: false, message: 'Enter a valid amount.' };
   }
   const retry = !(error instanceof ApiError) || error.status === 429 || error.status >= 500;
-  return { field: false, retry, message: `Quote unavailable: ${errorMessage(error)}${retry ? ' Try refreshing the quote.' : ''}` };
+  return { field: false, retry, message: error instanceof ApiError && error.status === 451 ? 'Trading is not offered in your region.' : retry ? 'Quote unavailable. Try refreshing the quote.' : 'No quote for this amount. Check the amount or try another asset.' };
 }
 
 export function eligibilityMessage(eligibility: Eligibility | null, error: string, routingEnabled: boolean, wallet: boolean) {
   if (error) return error;
-  if (!routingEnabled) return 'Routing is disabled.';
+  if (!routingEnabled) return 'Trading is unavailable.';
   if (!eligibility) return 'Checking eligibility…';
-  if (!eligibility.routingEnabled) return 'Routing is disabled.';
-  if (eligibility.paused) return 'Execution is paused by the operator.';
-  if (eligibility.testerMode && !wallet) return 'Connect a wallet to check tester eligibility.';
-  if (eligibility.testerMode && eligibility.testerApproved === false) return 'This wallet is not approved for tester access.';
+  if (!eligibility.routingEnabled) return 'Trading is unavailable.';
+  if (eligibility.paused) return 'Trading is temporarily paused.';
+  if (eligibility.testerMode && !wallet) return 'Connect your wallet to check whether you can trade.';
+  if (eligibility.testerMode && eligibility.testerApproved === false) return 'This wallet is not approved for the trading preview.';
   if (!eligibility.regionKnown) return 'Your region could not be determined.';
   if (eligibility.regionExcluded) return 'Trading is not offered in your region.';
-  if (!eligibility.legalSignOffCoversRegion) return 'Legal sign-off does not cover your region.';
-  if (!eligibility.canTrade) return 'The server reports that trading is unavailable.';
-  return wallet ? 'Server reports eligible; eligibility is checked again at build.' : 'Server reports eligible. Connect a wallet to continue; eligibility is checked again at build.';
+  if (!eligibility.legalSignOffCoversRegion) return 'Trading isn’t available in your region yet.';
+  if (!eligibility.canTrade) return 'Trading is unavailable.';
+  return wallet ? 'You can trade. Eligibility is checked again before signing.' : 'Connect your wallet to continue.';
 }
 
 export function compactDecimal(value: string) {
