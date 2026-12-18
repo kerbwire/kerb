@@ -105,8 +105,8 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
 
   const [ref, gasPrice, ethPx] = await Promise.all([getShareMark(t.ticker), rhcClient().getGasPrice(), ethUsd()]);
   const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= REF_STALE_S ? pricePerShare(ref.mid) : null;
-  if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
-  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
+  if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
+  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
   if (req.side === 'buy' && amount.lt(1)) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum 1 USD');
 
   const routes: RouteOption[] = [];
@@ -171,9 +171,9 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
       ...(ethPx == null || !Number.isFinite(ethPx) || ethPx <= 0 ? ['Gas cannot be priced in USD; all-in prices and scores are unavailable, and routes are ordered by execution price only.'] : []),
       ...(e.DATA_ONLY
         ? ['Information only. Kerb does not execute trades, and nothing here is an offer, a solicitation or investment advice.',
-           'Prices are what the on-chain pools would pay or charge right now for this size, before any fee.']
+          'Prices are what the on-chain pools would pay or charge right now for this size, before any fee.']
         : [`Kerb charges ${effectiveFeeBps() / 100}% of the trade in USDG, shown on every route.`,
-           'Quotes are simulated against current on-chain state and can change before your transaction is included.']),
+          'Quotes are simulated against current on-chain state and can change before your transaction is included.']),
     ],
   };
 }
@@ -222,7 +222,7 @@ async function priceRoute(
     const q = await quotePlan(plan, swapIn);
     expectedOut = q.amountOut; // gross USDG
     if (expectedOut === 0n) throw new QuoteError('AMOUNT_TOO_SMALL', 'route output rounds to zero');
-    if (toTokenAmount(raw(expectedOut), USDG_DECIMALS).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade during the bounded MVP`);
+    if (toTokenAmount(raw(expectedOut), USDG_DECIMALS).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
     feeRaw = feeOf(expectedOut, feeBps);
     const net = expectedOut - feeRaw;
     minOut = applySlippage(net, slippageBps); // net USDG the user must receive
