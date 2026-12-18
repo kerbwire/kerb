@@ -19,11 +19,17 @@
 
 .dialog-content:has(>.trade-review-body){display:flex;flex-direction:column;overflow:hidden}
 .dialog-content:has(>.trade-review-body)>:is(.dialog-title,.dialog-description,.trade-review-actions){flex-shrink:0}
+.dialog-content:has(>.trade-review-body)>.dialog-description{margin-block:8px 16px}
 .trade-review-body{min-block-size:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;outline-offset:-2px;padding-inline-end:8px;padding-block-end:8px}
 .trade-review-body .quote-details>div{display:grid;grid-template-columns:minmax(6rem,2fr) minmax(0,5fr)}
 .trade-review-body .quote-details dt{overflow-wrap:normal}
+.trade-review-body>.quote-details{margin-block:0 14px;gap:8px}
+.trade-review-amounts dd{font-size:16px;font-variant-numeric:tabular-nums}
+.trade-review-body>.quote-details small{display:block;font-size:12px}
+.trade-review-body>details>summary{padding-block:6px;font-size:13px;cursor:pointer}
 .trade-review-actions:not(:has(>button,>p:not(:empty))){display:none}
 .trade-review-actions{overflow-wrap:anywhere;padding-block-start:8px}
+.trade-review-actions>.trade-review-note{font-size:13px;line-height:1.5}
 .trade-review-actions>.full-width{margin-block-start:8px;white-space:normal}
 .trade-review-actions>label{display:block;margin-block-start:8px}
 .trade-review-actions>#recovery-hash{width:100%}

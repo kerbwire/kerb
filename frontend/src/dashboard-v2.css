@@ -59,7 +59,10 @@
 .market-table-scroll table{width:100%;min-width:470px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 .market-table-scroll th,.market-table-scroll td{padding:8px 6px;border-bottom:1px solid #ffffff12;text-align:right;white-space:nowrap}
 .market-table-scroll th:first-child{text-align:left}.market-table-scroll th{font-weight:500}
-.route-panel .estimated-output{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.route-panel .estimated-output{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:22px;line-height:1.3;font-variant-numeric:tabular-nums}
+.estimated-output small{white-space:nowrap}
+.receive-box .estimated-output small,.receive-box p{color:#b5c9ac}
+.receive-box p{font-variant-numeric:tabular-nums;line-height:1.5}
 .route-panel .quote-status,.route-panel .route-disclaimer{font-size:12px;line-height:1.5;margin-top:12px}
 .recovery-action-row,.rules-list>.recovery-action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border:0;padding:0;margin:8px 0 16px}
 .recovery-action-row input{flex:1 1 180px;min-width:0;min-height:44px;border:1px solid #a7c2a628;border-radius:9px;padding:10px 14px;background:#01070266;color:inherit}
@@ -111,3 +114,51 @@
 .wallet-selection{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;font-size:12px}
 .wallet-discovery,.wallet-dialog-message{font-size:12px;line-height:1.6;color:#b5c2aa;overflow-wrap:anywhere}
 .asset-logo.logo-market{padding:1px}
+
+.dashboard-content .compact-banner{min-height:0;padding-block:24px}
+.dashboard-content .compact-banner h1{font-size:clamp(27px,4vw,40px)}
+.dashboard-content .compact-banner p{margin-top:8px}
+.catalog-toolbar .search-field{width:auto;min-width:0;flex:0 1 240px;min-height:44px}
+.catalog-toolbar .search-field input{flex:1;width:0}
+.catalog-toolbar .search-field:focus-within{border-color:#bcd2b0}
+.watch-filter{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding-inline:13px;border:1px solid #ffffff26;border-radius:8px;color:#bac4ba;font-size:13px}
+.watch-filter[aria-pressed=true]{background:#a9c3931c;border-color:#bcd2b080;color:#dcebd1}
+@media(hover:hover){.watch-filter:hover{border-color:#bcd2b0}}
+@media(max-width:700px){
+ .catalog-toolbar{gap:8px}
+ .catalog-toolbar .search-field{flex:1;gap:6px;padding-inline:9px}
+ .watch-filter{padding-inline:10px}
+}
+.ticker-scroll{overflow:auto;scrollbar-gutter:stable;scroll-padding-block:8px}
+.ticker-scroll:focus-visible{outline-offset:3px}
+.asset-strip.ticker-scroll{grid-auto-rows:max-content;max-block-size:min(13.5rem,33dvh);padding:4px}
+@media(max-width:500px){.asset-strip.ticker-scroll{max-block-size:min(13.5rem,29dvh)}}
+.comparison-analysis .metric-tabs button,.route-panel .receive-box>span:first-child,.route-panel .amount-box>span:first-child{font-size:12px;letter-spacing:0}
+.market-directory-list.ticker-scroll{max-block-size:min(25rem,50dvh)}
+.directory-heading .catalog-count{flex-shrink:0}
+.market-directory-labels{font-size:11px;letter-spacing:0}
+.market-asset-row>a{padding-block:15px}
+.watch-summary{min-height:0}
+.watchlist-card{min-height:0}
+.comparison-chart-heading,.quote-bars{margin-top:16px}
+.comparison-chart-heading{padding-top:16px}
+.quote-bar-label{font-size:13px}
+.quote-bar-label strong{font-size:14px;font-variant-numeric:tabular-nums;text-align:end}
+.dashboard-disclosure{margin-block-start:14px;border-block-start:1px solid #ffffff16;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.dashboard-disclosure>summary{padding-block:12px;color:#c5d6bf;cursor:pointer}
+.dashboard-disclosure>p,.dashboard-disclosure>ul{margin-block:0 12px;color:#a6b4a8}
+.dashboard-disclosure>ul{padding-inline-start:20px}
+.dashboard-disclosure>.field-label{margin-block-start:8px}
+.issuer-panel.dashboard-disclosure>summary{padding-inline:24px}
+.route-panel .panel-heading{margin-bottom:14px}
+.route-panel .build-button{margin-block-start:12px}
+.receipt-summary{margin-block:20px;padding:18px;border:1px solid #ffffff16;border-radius:9px}
+.receipt-summary h3{font-weight:500;margin-block-end:10px}
+.receipt-summary>p{color:#a6b4a8;font-size:13px}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block-end:6px}
+.receipts-panel .empty-state{padding-block:22px}
+.receipts-panel .empty-state h3{margin:0 0 10px}
+@media(max-width:500px){
+ .dashboard-content .compact-banner .dashboard-mascot{width:130px;height:130px;right:-5px;bottom:-33px}
+ .quote-bar-label>strong{text-align:start}
+}
