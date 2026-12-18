@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import { getAddress } from 'viem';
-import { setEnvForTests } from '../src/config/env';
+import { env, setEnvForTests } from '../src/config/env';
 import { enabledTickers } from '../src/config/registry';
 import type { Quote } from '../src/quote/engine';
 
@@ -10,22 +10,25 @@ const realGetQuote = engine.getQuote;
 let active = false;
 let running = 0;
 let peak = 0;
-const calls: string[] = [];
+const calls: Parameters<typeof realGetQuote>[0][] = [];
 mock.module('../src/quote/engine', () => ({
   ...engine,
   getQuote: async (...args: Parameters<typeof realGetQuote>): Promise<Quote> => {
     if (!active) return realGetQuote(...args);
     const request = args[0];
-    calls.push(request.ticker);
     running++;
     peak = Math.max(peak, running);
     try {
       await Promise.resolve();
-      if (request.ticker === 'TSLA' || request.ticker === 'AAPL') throw new Error('max 10 USD per trade');
+      const notional = Number(request.amount) * (request.side === 'buy' ? 1 : 103);
+      if (notional > env().MAX_TRADE_USD) throw new Error('trade cap exceeded');
+      calls.push(request);
+      if (request.ticker === 'TSLA' || request.ticker === 'AAPL') throw new Error('quote unavailable');
       return {
         quoteId: request.ticker, ticker: request.ticker, name: request.ticker, side: request.side,
         amount: request.amount, slippageBps: 50, createdAt: '', expiresAt: '', routes: [], refusals: [],
-        reference: null, chainlink: [], disclosures: [],
+        reference: request.ticker === 'NVDA' ? { source: 'fixture', basis: 'per_share', bid: '99', ask: '101', mid: '100', generatedAt: '', staleSeconds: 1 } : null,
+        chainlink: [], disclosures: [],
       };
     } finally {
       running--;
@@ -53,7 +56,8 @@ describe('board cold build', () => {
       const [first, second] = await Promise.all([getBoard(), getBoard()]);
       expect(first).toBe(second);
       expect(first.rows.map((r) => r.ticker)).toEqual(expected);
-      expect(calls).toHaveLength(expected.length);
+      expect(first.probeUsd).toBe('100');
+      expect(calls.filter(c => c.side === 'buy').map(c => c.ticker)).toEqual(expected);
       expect(peak).toBe(3);
       const available = first.rows.find((r) => !r.error)!;
       const entry = enabledTickers().find((t) => t.ticker === available.ticker)!;
@@ -71,6 +75,28 @@ describe('board cold build', () => {
       globalThis.fetch = originalFetch;
       active = false;
       clearBoardCache();
+    }
+  });
+
+  test('a $10 limit permits both board quotes even when the sell pays 3% above reference', async () => {
+    setEnvForTests({ ENABLED_TICKERS: 'NVDA', MAX_TRADE_USD: '10' });
+    clearBoardCache();
+    calls.length = 0;
+    active = true;
+    try {
+      const board = await getBoard();
+      expect(board.rows[0].error).toBeNull();
+      const usd = Number(board.probeUsd);
+      expect(usd).toBeGreaterThanOrEqual(1);
+      expect(calls.map(c => c.side)).toEqual(['buy', 'sell']);
+      expect(Number(calls[0].amount)).toBe(usd);
+      expect(Number(calls[1].amount) * 100).toBeCloseTo(usd);
+      expect(board.note).toContain(`$${board.probeUsd} trade`);
+    } finally {
+      active = false;
+      calls.length = 0;
+      clearBoardCache();
+      setEnvForTests({});
     }
   });
 });
