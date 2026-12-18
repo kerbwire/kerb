@@ -30,18 +30,26 @@ export const testerMode = () => env().TESTER_MODE;
 export const testerWallets = () => parseTesterWallets(env().TESTER_WALLETS);
 
 /**
- * The region to use for eligibility. Outside tester mode this is the edge header. In tester mode it is the
- * operator-registered region of an approved wallet (and null with no wallet, so nothing is tradeable).
+ * Edge deployments use the network region. A private operator can register one local region for
+ * their wallets instead of maintaining the per-wallet list used in closed deployments.
  */
 export function resolveCountry(headerCountry: string | null, wallet: Address | null): string | null {
+  const local = env().LOCAL_OPERATOR_COUNTRY;
+  if (local) {
+    if (!wallet) return null;
+    if (headerCountry !== null && normalizeCountry(headerCountry) !== local) {
+      throw new TesterError('ELIGIBILITY_GEO_EXCLUDED', 'Your network location does not match the local trading region.');
+    }
+    return local;
+  }
   if (!testerMode()) return headerCountry;
   if (!wallet) return null;
   const registered = testerWallets().get(getAddress(wallet));
-  if (!registered) throw new TesterError('TESTER_ONLY', 'This is a closed test. Trading is open only to approved test wallets.');
+  if (!registered) throw new TesterError('TESTER_ONLY', 'Connect an approved wallet to trade.');
   const edge = normalizeCountry(headerCountry);
   if (env().NODE_ENV === 'production' && (!/^[A-Z]{2}$/.test(edge) || UNKNOWN_COUNTRIES.has(edge))) return null;
   if (edge && !UNKNOWN_COUNTRIES.has(edge) && edge !== registered) {
-    throw new TesterError('ELIGIBILITY_GEO_EXCLUDED', 'Your network location does not match the region registered for this test wallet.');
+    throw new TesterError('ELIGIBILITY_GEO_EXCLUDED', 'Your network location does not match the region registered for this wallet.');
   }
   return registered;
 }
