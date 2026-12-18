@@ -25,18 +25,20 @@ type Props = {
 };
 
 type Step = BuildResponse['steps'][number];
-const attestationTypes = { KerbAttestation: [
-  { name: 'wallet', type: 'address' }, { name: 'country', type: 'string' },
-  { name: 'notUSPerson', type: 'bool' }, { name: 'notInExcludedJurisdiction', type: 'bool' },
-  { name: 'rulesVersion', type: 'string' }, { name: 'issuedAt', type: 'uint256' },
-  { name: 'expiresAt', type: 'uint256' }, { name: 'nonce', type: 'string' },
-] } as const;
+const attestationTypes = {
+  KerbAttestation: [
+    { name: 'wallet', type: 'address' }, { name: 'country', type: 'string' },
+    { name: 'notUSPerson', type: 'bool' }, { name: 'notInExcludedJurisdiction', type: 'bool' },
+    { name: 'rulesVersion', type: 'string' }, { name: 'issuedAt', type: 'uint256' },
+    { name: 'expiresAt', type: 'uint256' }, { name: 'nonce', type: 'string' },
+  ]
+} as const;
 const permitTypes = {
   PermitSingle: [{ name: 'details', type: 'PermitDetails' }, { name: 'spender', type: 'address' }, { name: 'sigDeadline', type: 'uint256' }],
   PermitDetails: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }],
 } as const;
 const sameAddress = (a: string, b: string) => isAddress(a) && isAddress(b) && getAddress(a) === getAddress(b);
-class TradeGuardError extends Error {}
+class TradeGuardError extends Error { }
 
 function guardBeforeSend(check: () => void) {
   try { check(); } catch { throw new TradeGuardError('The build expired or no longer matches the reviewed trade. Obtain a fresh quote and review the new build.'); }
@@ -44,10 +46,8 @@ function guardBeforeSend(check: () => void) {
 const expired = (date: string) => !Number.isFinite(Date.parse(date)) || Date.parse(date) <= Date.now();
 const deadlineTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'long' });
 function deadlineLabel(timestamp: string, seconds: number) {
-  const time = Date.parse(timestamp);
-  if (!Number.isFinite(time)) return 'Deadline unavailable';
-  const countdown = seconds === 0 ? 'Expired' : `Expires in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
-  return `${countdown} · ${deadlineTime.format(time)}`;
+  if (!Number.isFinite(Date.parse(timestamp))) return 'Deadline unavailable';
+  return seconds === 0 ? 'Expired' : `Expires in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 function permitExpiry(seconds: string | number) {
   const time = Number(seconds) * 1000;
@@ -480,6 +480,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   const swapSeconds = swapExpiry ? secondsUntilExpiry(swapExpiry, now) : 0;
   const payment = config.paymentToken;
   const buy = quote.side === 'buy';
+  const spendingAmount = `${rawUnits(route.totalInRaw, buy ? payment.decimals : route.decimals)} ${buy ? payment.symbol : `${route.symbol} tokens`}`;
   const recipient = build ? buildWallet.current : wallet?.address;
   const tracking = submission ?? reportResult;
   const trackingPaused = tracking?.detail?.startsWith('automatic tracking paused;');
@@ -492,36 +493,38 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       return;
     }
     onOpenChange(next);
-  }} title="Review your trade." description="You sign in your wallet. Sending a transaction does not confirm the trade.">
+  }} title={`${buy ? 'Buy' : 'Sell'} ${route.symbol}`} description="Sign and approve in your wallet. Sending a swap does not confirm the trade.">
     <div className="trade-review-body" role="region" aria-label="Trade details" tabIndex={0}>
+      <dl className="quote-details trade-review-amounts">
+        <div><dt>You pay</dt><dd>{spendingAmount}{!buy && <small>Requested: {decimal(quote.amount)} underlying shares</small>}</dd></div>
+        <div><dt>Estimated to receive</dt><dd>{buy ? <>{rawUnits(route.expectedOutRaw, route.decimals)} {route.symbol} tokens<small>≈{decimal(route.expectedShares)} underlying shares</small></> : route.expectedNetUsd === null ? 'Unavailable' : `${decimal(route.expectedNetUsd)} ${payment.symbol}`}</dd></div>
+        <div><dt>Minimum to receive</dt><dd>{buy ? <>{rawUnits(route.minOutRaw, route.decimals)} {route.symbol} tokens<small>≈{decimal(route.minShares)} underlying shares</small></> : `${rawUnits(route.minOutRaw, payment.decimals)} ${payment.symbol}`}</dd></div>
+      </dl>
       <dl className="quote-details">
-        <div><dt>Issuer / listing</dt><dd>{issuerName(route.issuer)} / {route.symbol}</dd></div>
-        <div><dt>Route</dt><dd>{route.routeLabel}</dd></div>
+        <div><dt>Issuer</dt><dd>{issuerName(route.issuer)}</dd></div>
         <div><dt>Network</dt><dd>{config.chainName}</dd></div>
-        <div><dt>Recipient wallet</dt><dd>{recipient ? `${recipient.slice(0, 6)}…${recipient.slice(-4)}` : 'Connect a wallet to see the recipient'}</dd></div>
-        <div><dt>Trade</dt><dd>{buy ? 'Buy' : 'Sell'} · {decimal(quote.amount)} {buy ? payment.symbol : 'underlying shares'}</dd></div>
-        <div><dt>Maximum to spend</dt><dd>{rawUnits(route.totalInRaw, buy ? payment.decimals : route.decimals)} {buy ? payment.symbol : `${route.symbol} tokens`}</dd></div>
-        <div><dt>Estimated to receive</dt><dd>{buy ? `${rawUnits(route.expectedOutRaw, route.decimals)} ${route.symbol} tokens (≈${decimal(route.expectedShares)} underlying shares)` : route.expectedNetUsd === null ? 'Unavailable' : `${decimal(route.expectedNetUsd)} ${payment.symbol} after Kerb fee`}</dd></div>
-        <div><dt>Minimum to receive</dt><dd>{buy ? `${rawUnits(route.minOutRaw, route.decimals)} ${route.symbol} tokens (≈${decimal(route.minShares)} underlying shares)` : `${rawUnits(route.minOutRaw, payment.decimals)} ${payment.symbol} after Kerb fee`}</dd></div>
-        <div><dt>Slippage tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div>
-        <div><dt>{buy ? 'Kerb fee' : 'Estimated Kerb fee'}</dt><dd>{rawUnits(route.kerbFee.raw, payment.decimals)} {payment.symbol} ({route.kerbFee.bps / 100}%){buy ? ' · Included in the spending limit' : ' · Deducted from the proceeds'}</dd></div>
-        <div><dt>Estimated network fee</dt><dd>{decimal(route.gas.eth)} ETH{route.gas.usd === null ? '' : ` ($${decimal(route.gas.usd)})`} · Check the final network fee in your wallet.</dd></div>
-        <div><dt>{build ? 'Original quote deadline' : 'Quote deadline'}</dt><dd>{deadlineLabel(quote.expiresAt, quoteSeconds)}</dd></div>
-        {country && <div><dt>Detected country</dt><dd>{country}</dd></div>}
-        {build && <div><dt>Recipient check</dt><dd>{build.recipientStatus === 'simulation_passed' ? 'The swap passed a simulation for this wallet. Conditions can change before it settles.' : 'The swap has not yet passed a simulation for this wallet.'}</dd></div>}
-        {build && <div><dt>Trade preparation deadline</dt><dd>{buildExpiry ? deadlineLabel(buildExpiry, buildSeconds) : 'Deadline unavailable; cannot continue'}</dd></div>}
-        {step?.kind === 'swap' && <div><dt>Swap deadline</dt><dd>{swapExpiry ? deadlineLabel(swapExpiry, swapSeconds) : 'Deadline unavailable or invalid; cannot send'}</dd></div>}
-        {step?.kind === 'permit' && <div><dt>Spending authorization</dt><dd>Sign by {permitExpiry(step.typedData.message.sigDeadline)}. Spending permission ends {permitExpiry(step.typedData.message.details.expiration)}.</dd></div>}
-        {approvalHash && <div><dt>Spending approval</dt><dd>Sent. Check that it has confirmed before continuing.</dd></div>}
+        {recipient && <div><dt>Recipient wallet</dt><dd>{recipient.slice(0, 6)}…{recipient.slice(-4)}</dd></div>}
+        <div><dt>{buy ? 'Kerb fee' : 'Estimated Kerb fee'}</dt><dd>{rawUnits(route.kerbFee.raw, payment.decimals)} {payment.symbol} ({route.kerbFee.bps / 100}%)<small>{buy ? 'Included in the amount you pay' : 'Receive amounts are after the Kerb fee'}</small></dd></div>
+        <div><dt>Estimated swap network fee</dt><dd>{decimal(route.gas.eth)} ETH{route.gas.usd === null ? '' : ` ($${decimal(route.gas.usd)})`}<small>Check the final fee in your wallet</small></dd></div>
+        {!build && <div><dt>Quote deadline</dt><dd>{deadlineLabel(quote.expiresAt, quoteSeconds)}</dd></div>}
+        {build && !txHash && <div><dt>Preparation deadline</dt><dd>{buildExpiry ? deadlineLabel(buildExpiry, buildSeconds) : 'Deadline unavailable; cannot continue'}</dd></div>}
+        {step?.kind === 'swap' && !txHash && <div><dt>Swap deadline</dt><dd>{swapExpiry ? deadlineLabel(swapExpiry, swapSeconds) : 'Deadline unavailable or invalid; cannot send'}</dd></div>}
+        {build && !txHash && <div><dt>Wallet simulation</dt><dd>{build.recipientStatus === 'simulation_passed' ? 'Passed. Conditions can still change.' : 'The swap has not passed simulation for this wallet.'}</dd></div>}
+        {step?.kind === 'permit' && <div><dt>Spending authorization</dt><dd>Sign by {permitExpiry(step.typedData.message.sigDeadline)}.<small>Permission ends {permitExpiry(step.typedData.message.details.expiration)}.</small></dd></div>}
+        {approvalHash && <div><dt>Spending approval</dt><dd>Sent. Wait for confirmation before continuing.</dd></div>}
         {txHash && <div><dt>Swap status</dt><dd>{settlementMismatch ? 'Confirmed on-chain, but the recorded amounts or fee do not match the signed terms.' : trackingPaused ? 'Automatic tracking paused. The trade has not been confirmed.' : trackingLabel}</dd></div>}
       </dl>
-      {build && <p>The original quote sets the terms. Trade preparation and the swap have separate deadlines. Technical details has the original trade reference and transaction hash for recovery.</p>}
       {uncertain && <p className="field-error">The wallet or network response was uncertain. Check your wallet and the original transaction before taking further action. Do not send again.</p>}
       {txHash && !uncertain && tracking?.status !== 'confirmed' && tracking?.status !== 'reverted' && <p role="status">Check the original transaction in your wallet. Do not send again.</p>}
-      {readyToReviewSwap && <p>Check the transaction and network fee in your wallet before sending.</p>}
       <details>
-        <summary>Technical details</summary>
+        <summary>Technical details and recovery</summary>
         <dl className="quote-details">
+          <div><dt>Route</dt><dd>{route.routeLabel}</dd></div>
+          <div><dt>Slippage tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div>
+          <div><dt>Quote deadline</dt><dd>{Number.isFinite(Date.parse(quote.expiresAt)) ? deadlineTime.format(new Date(quote.expiresAt)) : 'Unavailable'}</dd></div>
+          {buildExpiry && <div><dt>Preparation deadline</dt><dd>{Number.isFinite(Date.parse(buildExpiry)) ? deadlineTime.format(new Date(buildExpiry)) : 'Unavailable'}</dd></div>}
+          {swapExpiry && <div><dt>Swap deadline</dt><dd>{deadlineTime.format(new Date(swapExpiry))}</dd></div>}
+          {country && <div><dt>Detected country</dt><dd>{country}</dd></div>}
           <div><dt>Chain ID</dt><dd>{config.chainId}</dd></div>
           {recipient && <div><dt>Recipient address</dt><dd>{recipient}</dd></div>}
           <div><dt>Input token address</dt><dd>{route.tokenIn}</dd></div>
@@ -545,7 +548,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
           </>}
         </dl>
       </details>
-      <TradeReceipt receipt={receipt} buildId={build?.buildId} txHash={txHash} config={config} assets={assets} verified={receiptVerified}/>
+      <TradeReceipt receipt={receipt} buildId={build?.buildId} txHash={txHash} config={config} assets={assets} verified={receiptVerified} />
     </div>
     <div className="trade-review-actions">
       <p role="status">{!build && !quoteSeconds ? 'Quote expired. Refresh the quote before building.' : ''}</p>
@@ -553,24 +556,30 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       {unavailable && <p className="field-error">Routing is disabled or this service is data-only. No signing is available.</p>}
       {recoveryError && recoveryError !== error && <p role="alert" className="field-error">{recoveryError}</p>}
       <p role="alert" className="field-error">{error}</p>
-      {!build && <Button className="full-width" disabled={busy} onClick={() => void run(refreshQuote)}>{busy && refreshController.current ? 'Refreshing quote…' : 'Refresh quote'}</Button>}
       {uncertain && !approvalHash && !txHash && <>
         <label htmlFor="recovery-hash">Original {uncertain} transaction hash from your wallet</label>
-        <input id="recovery-hash" value={recoveryHash} onChange={event => setRecoveryHash(event.target.value)} autoComplete="off"/>
+        <input id="recovery-hash" value={recoveryHash} onChange={event => setRecoveryHash(event.target.value)} autoComplete="off" />
         <Button className="full-width" disabled={busy} onClick={() => void run(recoverHash)}>Recover original transaction</Button>
       </>}
       {!wallet && <Button className="full-width" disabled={busy || unavailable} onClick={onConnect}>Connect wallet</Button>}
       {wallet && !attestation && !country && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkCountry)}>Check eligibility and country</Button>}
       {wallet && !attestation && country && <>
-        <label><input type="checkbox" checked={affirmed} onChange={event => setAffirmed(event.target.checked)}/> I affirm that my country is {country}, I am not a US person, and I am not in an excluded jurisdiction. The declaration includes my wallet and country.</label>
+        <label><input type="checkbox" checked={affirmed} onChange={event => setAffirmed(event.target.checked)} /> I affirm that my country is {country}, I am not a US person, and I am not in an excluded jurisdiction. The declaration includes my wallet and country.</label>
         <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(declare)}>Sign region declaration</Button>
       </>}
       {wallet && attestation && !build && <Button className="full-width" disabled={busy || unavailable || !quoteSeconds} onClick={() => void run(createBuild)}>Prepare trade</Button>}
-      {wallet && build && !txHash && !uncertain && step?.kind === 'approve' && !approvalHash && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => approve(step))}>Approve exact spending amount</Button>}
-      {wallet && approvalHash && !txHash && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkApproval)}>Check approval and refresh</Button>}
-      {wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'permit' && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => permit(step))}>Sign spending authorization</Button>}
-      {wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'swap' && <Button className="full-width" disabled={busy || unavailable || !swapSeconds} onClick={() => void run(() => sendSwap(step))}>Send reviewed swap</Button>}
+      {wallet && build && !txHash && !uncertain && step?.kind === 'approve' && !approvalHash && <>
+        <p className="trade-review-note">Allow Permit2 to spend up to <strong>{spendingAmount}</strong>. This approval has its own network fee; check it in your wallet. Approval does not send the swap.</p>
+        <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => approve(step))}>Approve exact amount in wallet</Button>
+      </>}
+      {wallet && approvalHash && !txHash && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkApproval)}>Check approval status</Button>}
+      {wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'permit' && <>
+        <p className="trade-review-note">Allow the swap router to spend up to <strong>{spendingAmount}</strong>. Signing does not send the swap.</p>
+        <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(() => permit(step))}>Sign spending authorization</Button>
+      </>}
+      {readyToReviewSwap && <Button className="full-width" disabled={busy || unavailable || !swapSeconds} onClick={() => void run(() => sendSwap(step))}>Send swap in wallet</Button>}
       {txHash && !reported && <Button className="full-width" disabled={busy} onClick={() => void run(() => reportHash(txHash))}>Retry reporting original hash</Button>}
+      {!build && <Button className="full-width" variant="ghost" disabled={busy} onClick={() => void run(refreshQuote)}>{busy && refreshController.current ? 'Refreshing quote…' : 'Refresh quote'}</Button>}
     </div>
   </Dialog>;
 }
