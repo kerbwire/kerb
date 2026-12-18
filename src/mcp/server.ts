@@ -156,7 +156,7 @@ export function buildMcpServer(): McpServer {
 
   server.registerTool('kerb_board', {
     title: 'Cross-issuer board',
-    description: `The live cross-issuer board: for every enabled ticker, each issuer token's buy and sell price per underlying share for a ~$100 trade on Robinhood Chain pools, spread, premium vs the reference share price, flags and the cross-issuer buy gap. Cached ~30s. ${NOT_ADVICE}`,
+    description: `The live cross-issuer board: for every enabled ticker, each issuer token's buy and sell price per underlying share at the reported probeUsd size on Robinhood Chain pools, spread, premium vs the reference share price, flags and the cross-issuer buy gap. Cached ~30s. ${NOT_ADVICE}`,
     annotations: READ_ONLY,
   }, async () => run(() => getBoard()));
 
@@ -299,7 +299,7 @@ export function createMcpApp(): Hono {
     let text = '';
     let bytes = 0;
     if (reader) {
-      for (;;) {
+      for (; ;) {
         const chunk = await reader.read();
         if (chunk.done) break;
         bytes += chunk.value.byteLength;
@@ -328,7 +328,7 @@ export function createMcpApp(): Hono {
       console.error('[mcp] transport failure');
       return rpcError(c, 500, -32603, 'Internal error.');
     } finally {
-      await server.close().catch(() => {});
+      await server.close().catch(() => { });
     }
   });
 
