@@ -11,13 +11,14 @@ describe('route comparison', () => {
   test('explains an empty quote and retains individual refusals', () => {
     const asset: Asset = { ticker: 'AAPL', name: 'Apple', isin: '', listings: [] };
     const quote: Quote = { quoteId: 'q', ticker: 'AAPL', name: 'Apple', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [], refusals: [{ listingId: 'l', symbol: 'AAP', issuer: 'robinhood', code: 'NO_ROUTE', detail: 'No pool available' }], reference: null, chainlink: [], disclosures: [] };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="" onSelect={() => {}} loading={false} error=""/>);
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="" onSelect={() => { }} loading={false} error="" />);
     expect(html).toContain('No routes available');
+    expect(html).toContain('<summary>Unavailable options</summary>');
     expect(html).toContain('No trade route is available for this amount.');
     expect(html).not.toContain('NO_ROUTE');
   });
 
-  test('uses the visible issuer, symbol, route and output as the route button name', () => {
+  test('shows the issuer and output first, and distinguishes multiple paths for the same token', () => {
     const address = '0x1111111111111111111111111111111111111111';
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
     const route: Quote['routes'][number] = {
@@ -31,47 +32,59 @@ describe('route comparison', () => {
       conversion: { source: 'chain', readAt: 'now', normalizationVersion: 'v1', pending: null },
     };
     const quote: Quote = { quoteId: 'q', ticker: 'TSLA', name: 'Tesla', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [route], refusals: [], reference: null, chainlink: [], disclosures: [] };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="r" onSelect={() => {}} loading={false} error=""/>);
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="r" onSelect={() => { }} loading={false} error="" />);
     const button = html.match(/<button[^>]*class="selected"[^>]*>/)?.[0];
     expect(button).toBeDefined();
     expect(button).not.toContain('aria-label');
     expect(html).toContain('Robinhood · TSLA');
-    expect(html).toContain('Uniswap v3 0.05%');
-    expect(html).toContain('2 shares');
-    const loading = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={true} error="" priceLoading={true}/>);
+    expect(html).not.toContain('Uniswap v3 0.05%');
+    expect(html).toContain('2 TSLA shares');
+    const closeQuotes = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={{
+      ...quote, routes: [
+        { ...route, expectedShares: '0.0030301281' },
+        { ...route, routeId: 'ondo', listingId: 'ondo', issuer: 'ondo', symbol: 'TSLAon', expectedShares: '0.0030309731' },
+      ]
+    }} reference={null} selectedId="r" onSelect={() => { }} loading={false} error="" />);
+    expect(closeQuotes).toContain('≈0.00303012 TSLA shares');
+    expect(closeQuotes).toContain('≈0.00303097 TSLA shares');
+    const sameToken = { ...route, routeId: 'other', routeLabel: 'Uniswap v4 0.30%' };
+    const options = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={{ ...quote, routes: [route, sameToken] }} reference={null} selectedId="r" onSelect={() => { }} loading={false} error="" />);
+    expect(options).toContain('Uniswap v3 0.05%');
+    expect(options).toContain('Uniswap v4 0.30%');
+    const loading = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => { }} loading={true} error="" priceLoading={true} />);
     expect(loading).toContain('aria-busy="true"');
     expect(loading).toContain('Refreshing quote');
     expect(loading).toContain('quote-bars');
-    expect(loading).toContain('2 shares');
+    expect(loading).toContain('2 TSLA shares');
     expect(loading).toContain('Loading prices');
     expect(loading).not.toContain('Reference price unavailable');
-    const failed = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => {}} loading={false} error="offline"/>);
+    const failed = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => { }} loading={false} error="offline" />);
     expect(failed).toContain('Refresh failed');
     expect(failed).toContain('quote-bars');
-    expect(failed).toContain('2 shares');
-    const changedContext = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={null} selectedId="" onSelect={() => {}} loading={true} error=""/>);
+    expect(failed).toContain('2 TSLA shares');
+    const changedContext = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={null} selectedId="" onSelect={() => { }} loading={true} error="" />);
     expect(changedContext).toContain('Loading live routes');
-    expect(changedContext).not.toContain('2 shares');
+    expect(changedContext).not.toContain('2 TSLA shares');
     expect(changedContext).not.toContain('quote-bars');
   });
 
   test('distinguishes pending board prices from unavailable references', () => {
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
-    const props = { assets: [asset], board: null, boardError: '', boardLoading: true, watch: ['TSLA'], toggleWatch: () => {} };
-    const overview = renderToStaticMarkup(<Overview {...props} tracked={[]}/>);
-    const watchlist = renderToStaticMarkup(<Watchlist {...props}/>);
+    const props = { assets: [asset], board: null, boardError: '', boardLoading: true, watch: ['TSLA'], toggleWatch: () => { } };
+    const overview = renderToStaticMarkup(<Overview {...props} tracked={[]} />);
+    const watchlist = renderToStaticMarkup(<Watchlist {...props} />);
     expect(overview).toContain('Loading prices');
     expect(watchlist).toContain('Loading prices');
     expect(overview).not.toContain('Reference price unavailable');
     expect(watchlist).not.toContain('Reference price unavailable');
-    const settled = renderToStaticMarkup(<Watchlist {...props} boardLoading={false}/>);
+    const settled = renderToStaticMarkup(<Watchlist {...props} boardLoading={false} />);
     expect(settled).toContain('Reference price unavailable');
     const board: Board = { asOf: '2026-01-02T00:00:00Z', probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
-    const sourced = renderToStaticMarkup(<Watchlist {...props} board={board}/>);
+    const sourced = renderToStaticMarkup(<Watchlist {...props} board={board} />);
     expect(sourced).toContain('$101');
     expect(sourced).toContain('Robinhood reference price');
     expect(sourced).not.toContain('robinhood_rhj');
-    const overviewSourced = renderToStaticMarkup(<Overview {...props} tracked={[]} board={board}/>);
+    const overviewSourced = renderToStaticMarkup(<Overview {...props} tracked={[]} board={board} />);
     expect(overviewSourced).toContain('Robinhood reference price');
     expect(overviewSourced).not.toContain('robinhood_rhj');
     expect(sourced).not.toContain('Loading prices');
@@ -80,7 +93,7 @@ describe('route comparison', () => {
   test('keeps a quote failure out of the chart', () => {
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
     const reference: NonNullable<Quote['reference']> = { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 };
-    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={reference} selectedId="" onSelect={() => {}} loading={false} error="AMOUNT_TOO_LARGE"/>);
+    const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={reference} selectedId="" onSelect={() => { }} loading={false} error="AMOUNT_TOO_LARGE" />);
     expect(html).toContain('No quote for this amount');
     expect(html).toContain('Robinhood reference price');
     expect(html).not.toContain('robinhood_rhj');
@@ -92,7 +105,7 @@ describe('route comparison', () => {
   test('shows empty history and tabular depth without inventing values', () => {
     const history: PremiumHistory = { ticker: 'TSLA', interval: '1h', from: '2026-01-01', to: '2026-01-02', points: [] };
     const depth: Depth = { ticker: 'TSLA', name: 'Tesla', asOf: '2026-01-02', reference: null, sizesUsd: ['100'], note: 'Before fees and gas.', listings: [{ listingId: 'l', symbol: 'TSLA', issuer: 'robinhood', sharesPerToken: '1', unavailable: null, levels: [{ usd: '100', buyPerShare: '380.25', sellPerShare: null, buyVsRefBps: null, sellVsRefBps: null, buyImpactBps: null, sellImpactBps: null, buyRoute: null, sellRoute: null }] }] };
-    const html = renderToStaticMarkup(<MarketContext history={history} depth={depth} actions={null}/>);
+    const html = renderToStaticMarkup(<MarketContext history={history} depth={depth} actions={null} />);
     expect(html).toContain('No history observations');
     expect(html).toContain('<table>');
     expect(html).toContain('Buy (USD/share)');
@@ -122,6 +135,7 @@ describe('route comparison', () => {
   test('explains the actual eligibility gate', () => {
     const eligible: Eligibility = { country: 'GB', regionKnown: true, regionExcluded: false, routingEnabled: true, paused: false, legalSignOffCoversRegion: true, canTrade: true, testerMode: false, testerApproved: null, rulesVersion: 'v1' };
     expect(eligibilityMessage(eligible, '', true, false)).toContain('Connect your wallet');
+    expect(eligibilityMessage({ ...eligible, canTrade: false, regionKnown: false }, '', true, false)).toContain('Connect your wallet');
     expect(eligibilityMessage({ ...eligible, canTrade: false, regionKnown: false }, '', true, true)).toContain('could not be determined');
     expect(eligibilityMessage({ ...eligible, canTrade: false, regionExcluded: true }, '', true, true)).toContain('not offered');
     expect(eligibilityMessage({ ...eligible, canTrade: false, legalSignOffCoversRegion: false }, '', true, true)).toContain('isn’t available in your region');
