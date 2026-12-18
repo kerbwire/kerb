@@ -61,8 +61,8 @@ export function eligibilityMessage(eligibility: Eligibility | null, error: strin
   if (!eligibility) return 'Checking eligibility…';
   if (!eligibility.routingEnabled) return 'Trading is unavailable.';
   if (eligibility.paused) return 'Trading is temporarily paused.';
-  if (eligibility.testerMode && !wallet) return 'Connect your wallet to check whether you can trade.';
-  if (eligibility.testerMode && eligibility.testerApproved === false) return 'This wallet is not approved for the trading preview.';
+  if (!wallet && (eligibility.testerMode || !eligibility.regionKnown)) return 'Connect your wallet to check whether you can trade.';
+  if (eligibility.testerMode && eligibility.testerApproved === false) return 'Trading isn’t enabled for this wallet. Connect an approved wallet to trade.';
   if (!eligibility.regionKnown) return 'Your region could not be determined.';
   if (eligibility.regionExcluded) return 'Trading is not offered in your region.';
   if (!eligibility.legalSignOffCoversRegion) return 'Trading isn’t available in your region yet.';
@@ -70,12 +70,17 @@ export function eligibilityMessage(eligibility: Eligibility | null, error: strin
   return wallet ? 'You can trade. Eligibility is checked again before signing.' : 'Connect your wallet to continue.';
 }
 
-export function compactDecimal(value: string) {
+export function compactDecimal(value: string, places = 6) {
   const parts = value.split('.');
-  if (parts.length !== 2 || parts[1].length <= 6 || /e/i.test(value)) return value;
-  const kept = parts[1].slice(0, 6).replace(/0+$/, '');
-  const truncated = /[1-9]/.test(parts[1].slice(6));
+  if (parts.length !== 2 || parts[1].length <= places || /e/i.test(value)) return value;
+  const kept = parts[1].slice(0, places).replace(/0+$/, '');
+  const truncated = /[1-9]/.test(parts[1].slice(places));
   return `${truncated ? '≈' : ''}${parts[0]}${kept ? `.${kept}` : ''}`;
+}
+
+export function shareEquivalent(shares: string, ticker: string) {
+  const amount = compactDecimal(decimal(shares), 8);
+  return `${amount === '≈0' ? '<0.00000001' : amount} ${ticker} ${amount === '1' ? 'share' : 'shares'}`;
 }
 
 export function relativeAge(timestamp: string | null | undefined, now = Date.now()) {
