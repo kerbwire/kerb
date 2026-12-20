@@ -7,7 +7,7 @@
  */
 import { getAddress, isAddress, type Address } from 'viem';
 import { env } from '../config/env';
-import { excludedForBuild, normalizeCountry, UNKNOWN_COUNTRIES } from './rules';
+import { excludedForBuild, normalizeCountry, knownRegion } from './rules';
 
 export class TesterError extends Error {
   constructor(public code: string, message: string, public status = 403) { super(message); }
@@ -19,7 +19,7 @@ export function parseTesterWallets(raw: string | undefined): Map<Address, string
     const [a, c] = part.split(':').map((s) => s.trim());
     if (!a || !isAddress(a)) throw new Error('TESTER_WALLETS: expected address:COUNTRY');
     const cc = normalizeCountry(c);
-    if (!/^[A-Z]{2}$/.test(cc) || UNKNOWN_COUNTRIES.has(cc)) throw new Error('TESTER_WALLETS: expected a known 2-letter country code');
+    if (!/^[A-Z]{2}$/.test(cc) || !knownRegion(cc)) throw new Error('TESTER_WALLETS: expected a known 2-letter country code');
     if (excludedForBuild().has(cc)) throw new Error('TESTER_WALLETS: excluded region');
     out.set(getAddress(a), cc);
   }
@@ -35,8 +35,8 @@ export function resolveCountry(headerCountry: string | null, wallet: Address | n
   const registered = testerWallets().get(getAddress(wallet));
   if (!registered) throw new TesterError('TESTER_ONLY', 'Connect an approved wallet to trade.');
   const edge = normalizeCountry(headerCountry);
-  if (env().NODE_ENV === 'production' && (!/^[A-Z]{2}$/.test(edge) || UNKNOWN_COUNTRIES.has(edge))) return null;
-  if (edge && !UNKNOWN_COUNTRIES.has(edge) && edge !== registered) {
+  if (env().NODE_ENV !== 'test' && (!/^[A-Z]{2}$/.test(edge) || !knownRegion(edge))) return null;
+  if (edge && knownRegion(edge) && edge !== registered) {
     throw new TesterError('ELIGIBILITY_GEO_EXCLUDED', 'Your network location does not match the region registered for this wallet.');
   }
   return registered;

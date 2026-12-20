@@ -13,7 +13,7 @@ import { isIP } from 'node:net';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { env } from '../config/env';
 import { activeLegalGates, getSetting, recordAttestation } from '../db/repo';
-import { excludedForBuild, normalizeCountry, RULES_VERSION, UNKNOWN_COUNTRIES } from './rules';
+import { excludedForBuild, normalizeCountry, RULES_VERSION, knownRegion } from './rules';
 import { verifyAttestation, AttestationError, type AttestationMessage } from './attestation';
 import { receiptSigner } from '../receipts/signer';
 import { resolveCountry, TesterError } from './testers';
@@ -58,10 +58,12 @@ export function trustedClientIp(h: Headers): string {
 
 export function countryFromHeaders(h: Headers): string | null {
   const e = env();
-  if (!e.TRUST_GEO_HEADER) return null;
+  if (!e.TRUST_GEO_HEADER || !originAuthenticated(h)) return null;
+  if (e.NODE_ENV !== 'test' && !e.EDGE_ORIGIN_TOKEN) return null;
   const raw = h.get(e.GEO_HEADER);
   if (!raw) return null;
-  return normalizeCountry(raw);
+  const code = normalizeCountry(raw);
+  return knownRegion(code) ? code : null;
 }
 
 export async function checkExecutionGate(input: GateInput): Promise<GateResult> {
@@ -74,7 +76,7 @@ export async function checkExecutionGate(input: GateInput): Promise<GateResult> 
   catch (err) { if (err instanceof TesterError) throw new GateError(err.code, err.message, err.status); throw err; }
   const country = normalizeCountry(resolved);
   if (!e.TRUST_GEO_HEADER && e.NODE_ENV === 'production') throw new GateError('GEO_UNTRUSTED', 'geo header not trusted');
-  if (!country || UNKNOWN_COUNTRIES.has(country)) throw new GateError('ELIGIBILITY_GEO_UNKNOWN', 'Your region could not be determined, so trading is not available.');
+  if (!country || !knownRegion(country)) throw new GateError('ELIGIBILITY_GEO_UNKNOWN', 'Your region could not be determined, so trading is not available.');
   if (excludedForBuild().has(country)) throw new GateError('ELIGIBILITY_GEO_EXCLUDED', 'This product is not offered in your region.');
 
   const gates = await activeLegalGates();
