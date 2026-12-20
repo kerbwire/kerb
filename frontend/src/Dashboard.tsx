@@ -6,6 +6,7 @@ import { Overview, Watchlist } from './dashboard/Overview';
 import { ComparisonAnalysis } from './dashboard/ComparisonAnalysis';
 import { TradeDialog } from './dashboard/TradeDialog';
 import { ReceiptDetails } from './dashboard/ReceiptDetails';
+import { RecentActivity, requestedTrade, tradeStatus } from './dashboard/RecentActivity';
 import { SellBalances } from './dashboard/SellBalances';
 import { Dialog } from './components/ui/dialog';
 import { type WalletSession } from './wallet';
@@ -23,15 +24,8 @@ import { matchingRoute } from './dashboard/quoteRefresh';
 
 const client = createKerbClient();
 const nav = [['', 'Overview', LayoutDashboard], ['/compare', 'Compare', Layers], ['/watchlist', 'Watchlist', Star], ['/receipts', 'Receipts', Receipt]] as const;
-type Details = { ticker: string, passports: PassportsResponse | null, history: PremiumHistory | null, depth: Depth | null, actions: CorporateActionsResult | null };
+type Details = { ticker: string, passports: PassportsResponse | null, depth: Depth | null, actions: CorporateActionsResult | null };
 type MaxSell = { wallet: WalletSession; ticker: string; listingId: string; seed: { amount: string; quote: Quote; limited: boolean; refresh: number } | null };
-const buildLabels: Record<BuildStatusResponse['build']['status'], string> = {
- awaiting_approval: 'Waiting for token approval',
- awaiting_permit: 'Waiting for wallet authorization',
- ready: 'Ready to send',
- submitted: 'Submitted',
- expired: 'Trade request expired',
-};
 export type CompareQuoteState = { key: string, refresh: number, value: Quote | null, selectedId: string, loading: boolean, error: QuoteFailure | null, chooseAgain: boolean };
 export function quoteForContext(state: CompareQuoteState | null, key: string): Quote | null {
  return state?.key === key ? state.value : null;
@@ -52,6 +46,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const [maxSell, setMaxSell] = useState<MaxSell | null>(null), [balanceRefresh, setBalanceRefresh] = useState(0);
  const [quoteState, setQuoteState] = useState<CompareQuoteState | null>(null), [quoteRefresh, setQuoteRefresh] = useState(0), [refresh, setRefresh] = useState(0);
  const [details, setDetails] = useState<Details | null>(null), [tab, setTab] = useState('Issuers'), [now, setNow] = useState(Date.now());
+ const [history, setHistory] = useState<PremiumHistory | null>(null);
  const [eligibilityState, setEligibilityState] = useState<{ wallet: WalletSession | null, refresh: number, value: Eligibility | null, error: string } | null>(null);
  const eligibility = eligibilityState && eligibilityState.wallet === wallet && eligibilityState.refresh === refresh ? eligibilityState.value : null, eligibilityError = eligibilityState && eligibilityState.wallet === wallet && eligibilityState.refresh === refresh ? eligibilityState.error : '';
  const [walletOpen, setWalletOpen] = useState(false), [buildOpen, setBuildOpen] = useState(false);
@@ -61,9 +56,17 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const [watchOnly, setWatchOnly] = useState(false);
  const [tracked, setTracked] = useState<TrackedBuild[]>(() => { try { return readTrackedBuilds(localStorage) } catch { return [] } });
  const [recordId, setRecordId] = useState(''), [hashInput, setHashInput] = useState(''), [activeId, setActiveId] = useState(''), [record, setRecord] = useState<BuildStatusResponse | null>(null), [receipt, setReceipt] = useState<SignedReceipt | null>(null), [recordError, setRecordError] = useState(''), [recoveryMessage, setRecoveryMessage] = useState(''), [verification, setVerification] = useState<boolean | string | null>(null), [recordLoading, setRecordLoading] = useState(false);
- const [receiptOpen, setReceiptOpen] = useState(false);
- const receiptTriggerRef = useRef<HTMLButtonElement>(null);
- useEffect(() => { setReceiptOpen(false) }, [activeId, refresh]);
+ const receiptTriggerRef = useRef<HTMLButtonElement | null>(null);
+ const openTrade = (id: string, trigger: HTMLButtonElement) => {
+  receiptTriggerRef.current = trigger;
+  setRecordLoading(true);
+  setReceipt(null);
+  setVerification(null);
+  setRecordError('');
+  setHashInput('');
+  setRecoveryMessage('');
+  setActiveId(id);
+ };
  const asset = findAsset(assets || [], query) || (!query ? assets?.[0] : undefined), ticker = asset?.ticker || '';
  const invalidQuery = !!assets && !!query && !asset;
  const sellTarget = side === 'sell' && maxSell && maxSell.wallet === wallet && maxSell.ticker === ticker ? asset?.listings.find(listing => listing.listingId === maxSell.listingId) : undefined;
@@ -104,14 +107,45 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
   const timer = setTimeout(() => { client.quote({ ticker, side, amount: quoteAmount, ...(quote ? { slippageBps: quote.slippageBps } : {}) }, controller.signal).then(value => { if (current()) setQuoteState(state => state ? completeCompareQuote(state, quoteKey, quoteRefresh, forTarget(value)) : state) }).catch(e => { if (current() && !controller.signal.aborted) setQuoteState(state => state && state.key === quoteKey && state.refresh === quoteRefresh ? { ...state, loading: false, error: quoteFailure(e, side) } : state) }) }, 350);
   return () => { active = false; clearTimeout(timer); controller.abort() };
  }, [page, ticker, side, quoteAmount, quoteRefresh, quoteKey, sellTarget, sellSeed, invalidAmount]);
- useEffect(() => { if (!ticker || page !== '/compare') return; let active = true; setDetails(null); Promise.allSettled([client.passports(ticker), client.history(ticker), client.depth(ticker), client.corporateActions(ticker)] as const).then(([p, h, d, c]) => { if (!active) return; setDetails({ ticker, passports: p.status === 'fulfilled' ? p.value : null, history: h.status === 'fulfilled' ? h.value : null, depth: d.status === 'fulfilled' ? d.value : null, actions: c.status === 'fulfilled' ? c.value : null }) }); return () => { active = false } }, [ticker, page]);
+ useEffect(() => {
+  if (!ticker || page !== '/compare') return;
+  let active = true;
+  setDetails(null);
+  Promise.allSettled([client.passports(ticker), client.depth(ticker), client.corporateActions(ticker)] as const).then(([p, d, c]) => {
+   if (active) setDetails({ ticker, passports: p.status === 'fulfilled' ? p.value : null, depth: d.status === 'fulfilled' ? d.value : null, actions: c.status === 'fulfilled' ? c.value : null });
+  });
+  return () => { active = false };
+ }, [ticker, page]);
+ const minute = Math.floor(now / 60_000);
+ useEffect(() => {
+  if (!ticker || page !== '/compare') return;
+  let active = true;
+  const from = new Date((minute - 60) * 60_000).toISOString();
+  client.history(ticker, { interval: '1m', from }).then(
+   result => { if (active) setHistory(result) },
+   () => { if (active) setHistory(null) },
+  );
+  return () => { active = false };
+ }, [ticker, page, minute]);
  useEffect(() => { if (!config || config.mode === 'data') return; const controller = new AbortController(); let active = true; client.eligibility(wallet?.address, controller.signal).then(value => { if (active) setEligibilityState({ wallet, refresh, value, error: '' }) }).catch(() => { if (active && !controller.signal.aborted) setEligibilityState({ wallet, refresh, value: null, error: 'Unable to check eligibility. Refresh and try again.' }) }); return () => { active = false; controller.abort() } }, [config, wallet, refresh]);
  useEffect(() => { if (!activeId) return; let active = true; setRecord(null); setReceipt(null); setVerification(null); setRecordError(''); setRecordLoading(true); client.buildStatus(activeId).then(async result => { if (!active) return; setRecord(result); if (result.receipt) { const exact = await client.receipt(result.receipt.id); if (exact.body.buildId !== activeId) throw new Error('Receipt belongs to a different trade.'); if (active) setReceipt(exact) } }).catch(e => { if (active) setRecordError(errorMessage(e)) }).finally(() => { if (active) setRecordLoading(false) }); return () => { active = false } }, [activeId, refresh]);
  useEffect(() => { if (!receipt) return; let active = true; setVerification(null); if (!config?.receiptSigner) { setVerification('No signer is available to verify this receipt.'); return } verifyReceipt(receipt, config.receiptSigner).then(ok => { if (active) setVerification(ok) }).catch(() => { if (active) setVerification('Could not verify the receipt. Check the transaction in your wallet.') }); return () => { active = false } }, [receipt, config?.receiptSigner]);
  const toggleWatch = (t: string) => { const next = watch.includes(t) ? watch.filter(x => x !== t) : [...watch, t]; setWatch(next); if (!saveLocal('kerb-watchlist', next)) setNotice('Storage is unavailable. Your watchlist will last for this visit only.') };
  const track = async (id: string, txHash?: string, kind: 'approval' | 'swap' = 'swap') => { setTracked(await updateTrackedBuildLocked(localStorage, navigator.locks, id, txHash ? (kind === 'approval' ? { approvalHash: txHash } : { txHash }) : {})) };
- const recover = async (item: TrackedBuild) => { if (!item.txHash || !/^0x[0-9a-fA-F]{64}$/.test(item.txHash)) { setRecoveryMessage('No valid transaction hash is saved for this trade.'); return } setRecoveryMessage(''); try { const result = await client.report(item.id, item.txHash as `0x${string}`); setRecoveryMessage(result.txHash.toLowerCase() === item.txHash.toLowerCase() ? 'Transaction reported. Check its status below.' : 'The reported hash did not match. Check your wallet before taking any action.') } catch { setRecoveryMessage('Could not report the transaction. Check its status below and do not send it again.') } finally { setActiveId(item.id); setRefresh(n => n + 1) } };
- const openId = async () => { const id = recordId.trim(); if (!id) return; try { await track(id); setActiveId(id); setRefresh(n => n + 1) } catch (e) { setRecordError(errorMessage(e)) } };
+ const recover = async (item: TrackedBuild) => {
+  if (!item.txHash || !/^0x[0-9a-fA-F]{64}$/.test(item.txHash)) { setRecoveryMessage('No valid transaction hash is saved for this trade.'); return }
+  setRecoveryMessage('');
+  try {
+   const result = await client.report(item.id, item.txHash as `0x${string}`);
+   setRecoveryMessage(result.txHash.toLowerCase() === item.txHash.toLowerCase() ? 'Transaction reported. Check its status.' : 'The reported hash did not match. Check your wallet before taking any action.');
+  } catch { setRecoveryMessage('Could not report the transaction. Check your wallet and do not send it again.') }
+  finally { setRefresh(n => n + 1) }
+ };
+ const openId = async (trigger: HTMLButtonElement) => {
+  const id = recordId.trim();
+  if (!id) return;
+  try { await track(id); openTrade(id, trigger) } catch (e) { setRecordError(errorMessage(e)) }
+ };
  const recoverEntered = async () => { const hash = hashInput.trim(); if (!activeId || !/^0x[0-9a-fA-F]{64}$/.test(hash)) { setRecordError('Enter the original 32-byte transaction hash.'); return } try { if (readTrackedBuilds(localStorage).find(r => r.id === activeId)?.pending) { setRecordError('Resolve the uncertain wallet request above before reporting a transaction.'); return } await track(activeId, hash); await recover({ id: activeId, txHash: hash }) } catch (e) { setRecordError(errorMessage(e)) } };
  const resolvePending = async (item: TrackedBuild, withHash: boolean) => { const hash = hashInput.trim(); if (withHash && !/^0x[0-9a-fA-F]{64}$/.test(hash)) { setRecordError('Enter the original 32-byte wallet transaction hash.'); return } if (!withHash && !window.confirm('Only clear this warning after checking your wallet and confirming that no transaction was sent. If the outcome is unknown, cancel and keep this warning. Clear it?')) return; try { setTracked(await resolveTrackedSend(localStorage, navigator.locks, item.id, withHash ? hash : undefined)); setRecordError(''); setHashInput(''); setRecoveryMessage(withHash ? `Original ${item.pending} hash saved. ${item.pending === 'approval' ? 'Check it in your wallet; it is not a swap.' : 'Report it from the saved build.'}` : 'Warning cleared after your confirmation that no transaction was sent.') } catch (e) { setRecordError(errorMessage(e)) } };
  const term = search.trim().toLowerCase();
@@ -122,17 +156,9 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const currentRecord = record?.build.buildId === activeId ? record : null;
  const currentReceipt = receipt?.body.buildId === activeId ? receipt : null;
  const activeTracked = tracked.find(r => r.id === activeId);
- const submission = currentRecord?.submissions.find(s => s.status === 'confirmed' || s.status === 'reverted') ?? currentRecord?.submissions.at(-1);
- const receiptStatus = verification === true ? currentReceipt?.body.status : undefined;
- const tradeStatus = receiptStatus === 'settled_with_discrepancy' || submission?.reconciliation?.ok === false ? 'Settlement needs review' :
-  receiptStatus === 'reverted' || submission?.status === 'reverted' ? 'Trade failed on-chain' :
-   receiptStatus === 'settled' ? 'Trade settled' :
-    submission?.status === 'confirmed' ? 'Confirmed on-chain' :
-     submission?.status === 'replaced' ? 'Transaction replaced' :
-      submission?.status === 'dropped' ? 'Transaction dropped' :
-       submission?.status === 'rejected' ? 'Transaction not accepted' :
-        submission?.status === 'pending' ? 'Waiting for confirmation' :
-         currentRecord ? buildLabels[currentRecord.build.status] : '';
+ const status = currentRecord ? tradeStatus(currentRecord, verification === true ? currentReceipt : null) : '';
+ const requested = currentRecord && !currentReceipt && !recordLoading ? requestedTrade(currentRecord.build, config, assets) : null;
+ const activity = <RecentActivity tracked={tracked} assets={assets} config={config} compact={page === ''} onOpen={openTrade} latest={record} />;
  return <div className="console"><aside ref={sidebarRef} id="workspace-sidebar" role={mobile && menu ? 'dialog' : undefined} aria-modal={mobile && menu ? true : undefined} aria-label={mobile && menu ? 'Workspace navigation' : undefined} inert={mobile && !menu} className={`sidebar ${menu ? 'sidebar-open' : ''}`}><Brand /><button className="sidebar-close circle" onClick={() => setMenu(false)} aria-label="Close sidebar"><X size={18} /></button><div className="workspace-label"><span className="tiny-dot" />PERSONAL WORKSPACE</div><nav aria-label="Console navigation">{nav.map(([path, label, Icon]) => <a key={path} className={page === path ? 'active' : ''} href={'/dashboard' + path} onClick={() => setMenu(false)}><Icon size={17} />{label}{label === 'Watchlist' && <span className="nav-count">{watch.length}</span>}</a>)}</nav><div className="sidebar-bottom"><a className="sidebar-docs" href="/docs"><img src="/media/mascot.png" width={20} height={20} alt="" />Documentation <ArrowUpRight size={12} /></a><a href="/"><ArrowLeft size={16} />Back to website</a><span className="sidebar-foot">KERB AGENTS / CONSOLE</span></div></aside>
   <div className="console-main" inert={mobile && menu}><header className="console-header"><div><button ref={sidebarTriggerRef} className="sidebar-toggle circle" onClick={() => setMenu(!menu)} aria-label="Open sidebar" aria-expanded={menu} aria-controls="workspace-sidebar"><Menu size={18} /></button><span>Workspace</span><span className="breadcrumb-divider">/</span><strong>{page === '/watchlist' ? 'Watchlist' : page === '/receipts' ? 'Receipts' : page === '/compare' ? 'Compare' : 'Overview'}</strong></div><div className="header-actions">{config?.mode === 'trade' && <WalletControl lifecycle={lifecycle} view={walletView} open={walletOpen} onOpenChange={setWalletOpen} />}</div></header>
    <main id="main" className="dashboard-content"><div className="dashboard-intro world-banner compact-banner"><img className="dashboard-border-art" src="/media/border-corner-v2.png" alt="" /><div><h1>{page === '/receipts' ? <>Trade <em>receipts</em></> : page === '/watchlist' ? <>Your <em>watchlist</em></> : page === '/compare' ? <>Compare <em>issuers</em></> : <>Browse <em>stocks</em></>}</h1><p>{page === '/receipts' ? 'Check the outcome of your trades.' : page === '/watchlist' ? 'Revisit your saved stocks.' : page === '/compare' ? 'See what the same amount gets you from each issuer.' : 'Find a stock and compare its tokens.'}</p></div><div className="dashboard-mascot"><Scene name="mission" /></div></div>
@@ -141,40 +167,20 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
      {notice && <p className="notice" role="alert">{notice}</p>}
      {page === '/compare' && boardError && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></p>}
      {page === '/compare' && tracked.some(r => r.pending) && <p className="notice" role="alert">A wallet request is unresolved. <a href="/dashboard/receipts">Check it in Receipts</a> before sending again.</p>}
-     {page === '/receipts' && recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
+     {page === '/receipts' && !activeId && recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
      {page === '/receipts' && tracked.filter(r => r.pending).map(r => <section className="panel layer-frame rules-list" key={`pending-${r.id}`}><h3>{r.pending === 'approval' ? 'Token approval' : 'Trade'} status unknown</h3><p>Check your wallet before sending again. If the transaction was sent, save its original hash below.</p><label className="field-label" htmlFor={`pending-${r.id}`}>Original transaction hash</label><div className="recovery-action-row"><input id={`pending-${r.id}`} value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={() => void resolvePending(r, true)}>Save original hash</Button></div><Button variant="outline" size="sm" onClick={() => void resolvePending(r, false)}>I checked: nothing was sent</Button><p>Reference: {r.id}</p></section>)}
     </div>
     {page === '/receipts' ? <section className="panel layer-frame receipts-panel">
      <div className="panel-heading"><h2>Recent activity</h2></div>
-     {tracked.length > 0 ? <div className="receipt-list">{tracked.map(r => <div key={r.id}><button aria-pressed={activeId === r.id} onClick={() => setActiveId(r.id)}><Receipt size={20} aria-hidden="true" /><div><strong>{r.pending ? 'Wallet status unknown' : r.txHash ? 'Trade submitted' : r.approvalHash ? 'Token approval saved' : 'Trade prepared'}</strong><small title={r.id}>Reference ending in {r.id.slice(-8)}</small></div><ArrowUpRight size={16} aria-hidden="true" /></button></div>)}</div> :
+     {tracked.length > 0 ? activity :
       <div className="empty-state"><Receipt size={30} aria-hidden="true" /><h3>No trades on this device yet</h3><Button asChild variant="outline"><a href="/dashboard/compare">Compare stocks</a></Button></div>}
-     {recordError && <p className="field-error" role="alert">{recordError}</p>}
-     {activeId && <section className="receipt-summary" aria-label="Trade status">
-      {recordLoading ? <p role="status">Checking trade status…</p> : currentRecord && <>
-       <h3 role="status">{tradeStatus}</h3>
-       {currentReceipt ? <>
-        <div className="receipt-actions"><Button ref={receiptTriggerRef} onClick={() => setReceiptOpen(true)}>View receipt</Button><Button variant="outline" onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>Download receipt <Download size={14} /></Button></div>
-        <Dialog open={receiptOpen} onOpenChange={open => { setReceiptOpen(open); if (!open) requestAnimationFrame(() => receiptTriggerRef.current?.focus()) }} title="Trade receipt" description="Amounts, fees and the outcome of your trade."><ReceiptDetails receipt={currentReceipt} config={config} assets={assets} verification={verification} /><Button onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>Download receipt <Download size={14} /></Button></Dialog>
-       </> : <p>No signed receipt is available yet.</p>}
-       <Button variant="ghost" size="sm" onClick={() => setRefresh(n => n + 1)}>Refresh status</Button>
-      </>}
-      <details className="dashboard-disclosure">
-       <summary>Transaction details{config?.mode === 'trade' ? ' and recovery' : ''}</summary>
-       <p>Trade reference: {activeId}</p>
-       {currentRecord?.submissions.map(s => <p key={s.id}>{s.txHash} · {s.status}{s.detail && ` · ${s.detail}`}{s.reconciliation && !s.reconciliation.ok && ` · ${s.reconciliation.issues.join('; ')}`}</p>)}
-       {config?.mode === 'trade' && <>
-        {activeTracked?.txHash && <Button variant="outline" size="sm" onClick={() => recover(activeTracked)}>Report saved hash</Button>}
-        <p>If a send was interrupted, use the original transaction hash from your wallet. Do not send again.</p>
-        <label className="field-label" htmlFor="recovery-hash">Original transaction hash</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>Save and report</Button></div>
-       </>}
-      </details>
-     </section>}
+     {!activeId && recordError && <p className="field-error" role="alert">{recordError}</p>}
      <details className="dashboard-disclosure">
       <summary>Find a missing trade</summary>
-      <label className="field-label" htmlFor="record-id">Trade reference (build ID)</label><div className="recovery-action-row"><input id="record-id" value={recordId} onChange={e => setRecordId(e.target.value)} placeholder="Enter the trade reference" /><Button size="sm" onClick={openId}>Find trade</Button></div>
+      <label className="field-label" htmlFor="record-id">Trade reference</label><div className="recovery-action-row"><input id="record-id" value={recordId} onChange={e => setRecordId(e.target.value)} placeholder="Enter the trade reference" /><Button size="sm" onClick={event => openId(event.currentTarget)}>Find trade</Button></div>
      </details>
      {approvals.length > 0 && <details className="dashboard-disclosure"><summary>Saved token approvals</summary><p>These approvals are not trades. Check them in your wallet.</p><ul>{approvals.map(r => <li key={r.id}>{r.approvalHash} · {r.id}</li>)}</ul></details>}
-    </section> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={assets} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} tracked={tracked} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={assets} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers <ArrowRight size={15} /></a></Button></div> : asset ? <>
+    </section> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={assets} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={assets} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers <ArrowRight size={15} /></a></Button></div> : asset ? <>
      <div className="catalog-toolbar">
       <div className="search-field"><Search size={16} /><input aria-label="Search tickers" placeholder="Search stocks or tickers" value={search} onChange={e => setSearch(e.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search"><X size={14} /></button>}</div>
       <button className="watch-filter" aria-pressed={watchOnly} onClick={() => setWatchOnly(!watchOnly)}>
@@ -195,7 +201,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
      })}</div> : <div className="empty-state layer-frame" role="status">
       {watchOnly && !watch.length ? 'Your watchlist is empty. Turn off the filter and star a stock to add it.' : watchOnly ? 'No matching stocks in your watchlist.' : 'No matching tickers.'}
      </div>}
-     <div className="dashboard-grid"><div className="market-column"><ComparisonAnalysis asset={asset} quote={quote} reference={reference} selectedId={selectedId} onSelect={selectRoute} loading={quoting} error={quoteError?.message || ''} priceLoading={boardLoading} />
+     <div className="dashboard-grid"><div className="market-column"><ComparisonAnalysis asset={asset} quote={quote} reference={reference} selectedId={selectedId} onSelect={selectRoute} loading={quoting} error={quoteError?.message || ''} priceLoading={boardLoading} expired={expired} />
       <details open className="panel layer-frame issuer-panel dashboard-disclosure">
        <summary>Market details</summary>
        <div className="data-tabs" role="tablist" aria-label="Ticker detail views">{['Issuers', 'Reference marks', 'Rules'].map(t => <button key={t} role="tab" aria-selected={tab === t} aria-controls="ticker-panel" id={'view-' + t.replaceAll(' ', '-')} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={e => { const views = ['Issuers', 'Reference marks', 'Rules']; let index = views.indexOf(t); if (e.key === 'ArrowRight') index = (index + 1) % views.length; else if (e.key === 'ArrowLeft') index = (index + views.length - 1) % views.length; else if (e.key === 'Home') index = 0; else if (e.key === 'End') index = views.length - 1; else return; e.preventDefault(); setTab(views[index]); document.getElementById('view-' + views[index].replaceAll(' ', '-'))?.focus() }}>{t}</button>)}</div>
@@ -206,7 +212,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         {reference ? <div><div><strong>{referencePriceLabel(reference.source)}</strong><span>USD per underlying share · {age(reference.generatedAt)}</span></div><strong>${decimal(reference.mid)}</strong></div> : boardLoading ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</p> : <p>Reference price unavailable.</p>}
         {quote?.chainlink.map(m => { const symbol = asset.listings.find(l => l.listingId === m.listingId)?.symbol; return <div key={m.listingId}><div><strong>{symbol ? `Chainlink · ${symbol}` : 'Chainlink'}</strong><span>USD per token · {age(m.updatedAt)}</span></div><strong>${decimal(m.price)}</strong></div> })}
        </div> : <div className="rules-list">{!currentDetails ? <p>Loading issuer details…</p> : <><PassportFacts passports={currentDetails.passports} /><div><strong>Eligibility</strong><span>{config?.mode === 'data' ? 'Trading is unavailable.' : eligibilityMessage(eligibility, eligibilityError, !!config?.routingEnabled, !!wallet)}</span></div></>}</div>}
-        {currentDetails && <MarketContext history={currentDetails.history} depth={currentDetails.depth} actions={currentDetails.actions} />}
+        {currentDetails && <MarketContext history={history?.ticker === ticker ? history : null} depth={currentDetails.depth} actions={currentDetails.actions} />}
        </div></details></div>
       <aside className="route-panel panel layer-frame"><div className="panel-heading"><h2>Trade preview</h2></div><label className="field-label" htmlFor="trade-side">Buy or sell</label><div className="select-wrap"><select id="trade-side" value={side} onChange={e => { const next = e.target.value as 'buy' | 'sell'; setMaxSell(null); setAmount(next === 'sell' ? '' : '1'); setSide(next) }}><option value="buy">Buy</option><option value="sell">Sell</option></select><ChevronDown size={14} /></div><label className="amount-box"><span>{side === 'buy' ? 'You pay' : 'You sell'} <small>{side === 'buy' ? 'USDG' : 'Underlying shares'}</small></span><input aria-label={side === 'buy' ? 'USDG to spend' : 'Underlying shares to sell'} aria-invalid={!!amountError} aria-describedby={amountError ? 'amount-error' : undefined} inputMode="decimal" className={side === 'sell' && quoteAmount.length > 14 ? 'amount-precise' : undefined} title={side === 'sell' && quoteAmount ? quoteAmount : undefined} value={quoteAmount} onChange={e => { setMaxSell(current => current ? { ...current, seed: null } : null); setAmount(e.target.value) }} /><span className="amount-hint">{side === 'buy' ? 'Includes the Kerb fee' : 'Enter the share value your tokens represent.'}</span></label>
        {side === 'sell' && config?.mode === 'trade' && <SellBalances key={ticker} asset={asset} wallet={wallet} config={config} passports={currentDetails?.passports ?? null} prices={boardRow(board, ticker)?.listings} referencePrice={reference?.mid ?? null} refresh={balanceRefresh} quote={client.quote} onMax={(listingId, result) => {
@@ -233,6 +239,36 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         {quote.disclosures.map(d => <p key={d}>{d}</p>)}
        </details></>}</aside></div></> : <div className="empty-state layer-frame">No stocks are available.</div>}
     <div className="console-bottom"><span><span className="tiny-dot" />YOUR KEYS STAY YOURS</span><a href="/docs#rules">Read the rules <ArrowUpRight size={12} /></a></div></main></div>
+  {activeId && <Dialog open onOpenChange={open => {
+   if (open) return;
+   setActiveId('');
+   setRecordError('');
+   setHashInput('');
+   setRecoveryMessage('');
+   requestAnimationFrame(() => receiptTriggerRef.current?.focus());
+  }} title={currentReceipt ? 'Trade receipt' : 'Trade details'} description={currentReceipt ? 'Amounts and fees for this trade.' : 'Check the status of your trade.'}>
+   {recordError && <p className="field-error" role="alert">{recordError}</p>}
+   {recoveryMessage && <p role="status">{recoveryMessage}</p>}
+   {recordLoading ? <p role="status">Checking trade status…</p> : currentReceipt ?
+    <ReceiptDetails receipt={currentReceipt} config={config} assets={assets} verification={verification} allowSuccess={status === 'Trade settled'} /> :
+    currentRecord && <>
+     {requested && <div className="trade-summary">
+      <div className="trade-summary-heading"><AssetLogo ticker={requested.ticker} /><div><h3>{requested.title}</h3><small>{requested.subtitle}</small></div></div>
+      <p>{requested.amount}</p>
+     </div>}
+     <p role="status">{status}. No receipt is available yet.</p>
+    </>}
+   <div className="receipt-actions">
+    {currentReceipt && <Button onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>Download receipt <Download size={14} /></Button>}
+    {status !== 'Trade settled' && <Button variant="outline" disabled={recordLoading} onClick={() => setRefresh(n => n + 1)}>Refresh status</Button>}
+   </div>
+   {config?.mode === 'trade' && !currentReceipt && !recordLoading && <details className="dashboard-disclosure">
+    <summary>Recover an interrupted trade</summary>
+    {activeTracked?.txHash && <Button variant="outline" size="sm" onClick={() => recover(activeTracked)}>Report saved hash</Button>}
+    <p>Use the original transaction hash from your wallet. Do not send again.</p>
+    <label className="field-label" htmlFor="recovery-hash">Original transaction hash</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>Save and report</Button></div>
+   </details>}
+  </Dialog>}
   {config && quote && selected && <TradeDialog key={`${quote.quoteId}:${selected.routeId}`} open={buildOpen} onOpenChange={open => { setBuildOpen(open); if (!open && side === 'sell') setBalanceRefresh(n => n + 1) }} config={config} assets={assets} quote={quote} route={selected} wallet={wallet} onWallet={onWallet} onConnect={() => { setBuildOpen(false); setWalletOpen(true) }} onTracked={track} />}
  </div>;
 }

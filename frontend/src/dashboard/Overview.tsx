@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { ArrowUpRight, ArrowRight, Star, Search, Receipt, X, LoaderCircle } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowUpRight, ArrowRight, Star, Search, X, LoaderCircle } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
-import { boardRow, decimal, age, type TrackedBuild } from '../live';
+import { boardRow, decimal, age } from '../live';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import { Button } from '../components/ui/button';
 import { issuerName, referencePriceLabel } from './presentation';
 
-type Props = { assets: Asset[], board: Board | null, boardError: string, boardLoading: boolean, watch: string[], tracked: TrackedBuild[], toggleWatch: (ticker: string) => void };
-export function Overview({ assets, board, boardError, boardLoading, watch, tracked, toggleWatch }: Props) {
+type Props = { assets: Asset[], board: Board | null, boardError: string, boardLoading: boolean, watch: string[], toggleWatch: (ticker: string) => void };
+export function Overview({ assets, board, boardError, boardLoading, watch, activity, toggleWatch }: Props & { activity: ReactNode }) {
  const [search, setSearch] = useState('');
  const filtered = assets.filter(a => `${a.ticker} ${a.name}`.toLowerCase().includes(search.toLowerCase()));
  return <div className="overview-view">
@@ -31,12 +31,12 @@ export function Overview({ assets, board, boardError, boardLoading, watch, track
    </section>
    <div className="overview-side">
     <section className="watch-summary art-panel layer-frame"><img className="panel-ornament" src="/media/border-corner-v2.png" alt="" /><div className="panel-heading"><h2>Your watchlist</h2><a href="/dashboard/watchlist" aria-label="Open watchlist"><ArrowUpRight size={18} /></a></div><div className="watch-pills">{watch.length ? watch.slice(0, 5).map(t => <a href={'/dashboard/compare?ticker=' + encodeURIComponent(t)} key={t}><AssetLogo ticker={t} />{t}<ArrowUpRight size={12} /></a>) : <span>Star a stock to save it here.</span>}</div></section>
-    <section className="recent-summary art-panel layer-frame"><div className="panel-heading"><h2>Recent activity</h2><a href="/dashboard/receipts" aria-label="Open receipts"><ArrowUpRight size={18} /></a></div>{tracked.length ? <div className="recent-records">{tracked.slice(0, 3).map(r => <a key={r.id} href="/dashboard/receipts"><Receipt size={18} aria-hidden="true" /><span><strong>{r.pending ? 'Wallet status unknown' : r.txHash ? 'Trade submitted' : r.approvalHash ? 'Token approval saved' : 'Trade prepared'}</strong><small>Reference ending in {r.id.slice(-8)}</small></span><ArrowUpRight size={15} /></a>)}</div> : <div className="no-records"><p>No trades on this device yet.</p></div>}</section>
+    <section className="recent-summary art-panel layer-frame"><div className="panel-heading"><h2>Recent activity</h2><a href="/dashboard/receipts" aria-label="Open receipts"><ArrowUpRight size={18} /></a></div>{activity ?? <div className="no-records"><p>No trades on this device yet.</p></div>}</section>
    </div>
   </div>
  </div>;
 }
-export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch }: Omit<Props, 'tracked'>) {
+export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch }: Props) {
  const [search, setSearch] = useState(''); const shown = assets.filter(a => watch.includes(a.ticker) && `${a.ticker} ${a.name}`.toLowerCase().includes(search.toLowerCase()));
  return <section className="watchlist-view"><div className="watchlist-toolbar"><label className="directory-search"><Search size={17} /><input aria-label="Search watchlist" placeholder="Find a saved ticker" value={search} onChange={e => setSearch(e.target.value)} /></label><Button size="sm" variant="outline" asChild><a href="/dashboard">Add tickers <ArrowUpRight size={14} /></a></Button></div>
   {boardError && <p role="status">{boardError} <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></p>}
