@@ -122,7 +122,7 @@ describe('trade lifecycle through the API', () => {
     expect(BigInt(typed.message.expiresAt) - BigInt(typed.message.issuedAt)).toBe(30n * 24n * 3600n);
     expect(typed.message.nonce).toBeTruthy();
 
-    for (const [country, code] of [['XX', 'ELIGIBILITY_GEO_UNKNOWN'], ['US', 'ELIGIBILITY_GEO_EXCLUDED']]) {
+    for (const [country, code] of [['XX', 'ELIGIBILITY_GEO_UNKNOWN'], ['US', 'ELIGIBILITY_GEO_EXCLUDED'], ['IT', 'ROUTING_DISABLED'], ['AF', 'ELIGIBILITY_GEO_EXCLUDED']]) {
       const refused = await post('/v1/attestation/typed-data', { wallet: user.address }, { ...h, 'cf-ipcountry': country });
       expect(refused.status).toBe(403);
       expect((await refused.json()).error.code).toBe(code);
