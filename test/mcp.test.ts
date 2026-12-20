@@ -29,7 +29,7 @@ const stubQuote = (req: { ticker: string; side: 'buy' | 'sell'; amount: string; 
     quoteId: 'q_test', ticker: req.ticker, name: 'Tesla', side: req.side, amount: req.amount, slippageBps: req.slippageBps ?? 50,
     createdAt: '2026-11-04T00:00:00.000Z', expiresAt: '2026-11-04T00:00:30.000Z',
     routes: [{
-      routeId: 'r_1', listingId: 'rhc:0xabab', issuer: 'robinhood', symbol: 'TSLA', token: '0xabab', decimals: 18,
+      routeId: 'r_1', listingId: 'rhc:0xabab', issuer: 'robinhood', symbol: 'TSLA', token: '0x1111111111111111111111111111111111111111', decimals: 18,
       routeLabel: 'USDG -> TSLA (v3 0.3%)', routeKey: 'k', tokenIn: '0x01', tokenOut: '0xabab',
       totalInRaw: '250000000', swapInRaw: '250000000', expectedOutRaw: '1', minOutRaw: '1',
       kerbFee: { bps: 0, raw: '0', usd: '0', token: '0x01', recipient: null },
@@ -98,16 +98,33 @@ describe('mcp server', () => {
     expect(j.result.instructions).toContain('per underlying share');
   });
 
-  test('tools/list returns exactly the 9 read-only tools', async () => {
+  test('tools/list returns exactly the 11 read-only tools', async () => {
     const j = await (await rpc('tools/list')).json();
     const names = j.result.tools.map((t: any) => t.name).sort();
-    expect(names).toEqual(['kerb_best_price', 'kerb_board', 'kerb_corporate_actions', 'kerb_depth', 'kerb_list_assets', 'kerb_passport', 'kerb_premium_history', 'kerb_premium_stats', 'kerb_resolve_ticker']);
+    expect(names).toEqual(['kerb_best_price', 'kerb_board', 'kerb_compare_markets', 'kerb_corporate_actions', 'kerb_depth', 'kerb_list_assets', 'kerb_passport', 'kerb_premium_history', 'kerb_premium_stats', 'kerb_prepare_review', 'kerb_resolve_ticker']);
     for (const t of j.result.tools) {
       expect(t.description).toContain('not an offer');
       expect(t.annotations.readOnlyHint).toBe(true);
     }
     const best = j.result.tools.find((t: any) => t.name === 'kerb_best_price');
     expect(best.inputSchema.required.sort()).toEqual(['amount', 'side', 'ticker']);
+  });
+
+  test('review links pin the exact requested issuer without any transaction identifiers', async () => {
+    const args = { ticker: 'tsla', issuer: 'robinhood', side: 'buy', amount: '250' };
+    const result = await call('kerb_prepare_review', args);
+    expect(result.structuredContent.route.issuer).toBe('robinhood');
+    expect(result.structuredContent.reviewPath).toBe('/dashboard/compare?review=1&ticker=TSLA&side=buy&amount=250&issuer=robinhood&token=0x1111111111111111111111111111111111111111');
+    expect(result.content[0].text).not.toMatch(/routeId|quoteId|buildId|calldata|recipient/);
+    expect((await call('kerb_prepare_review', { ...args, issuer: 'ondo' })).content[0].text).toContain('NO_ROUTE');
+    expect((await call('kerb_prepare_review', { ...args, amount: '100.0000001' })).isError).toBe(true);
+    expect((await call('kerb_prepare_review', { ...args, ticker: 'XAU' })).isError).toBe(true);
+  });
+
+  test('comparison rejects invalid amounts and unknown markets before provider calls', async () => {
+    const args = { ticker: 'UNKNOWN', side: 'sell', amount: '1' };
+    expect((await call('kerb_compare_markets', args)).isError).toBe(true);
+    expect((await call('kerb_compare_markets', { ...args, ticker: 'NVDA', amount: '0' })).isError).toBe(true);
   });
 
   test('kerb_list_assets returns enabled tickers with listings', async () => {
