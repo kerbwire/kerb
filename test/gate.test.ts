@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { connect, migrate, setDbForTests } from '../src/db/db';
 import { addLegalGate, setSetting } from '../src/db/repo';
-import { checkExecutionGate, GateError } from '../src/eligibility/gate';
+import { checkExecutionGate, countryFromHeaders, GateError } from '../src/eligibility/gate';
 import { resolveCountry } from '../src/eligibility/testers';
 import { attestationTypedData } from '../src/eligibility/attestation';
 import { setEnvForTests } from '../src/config/env';
@@ -112,32 +112,14 @@ describe('key-material firewall', () => {
   });
 });
 
-describe('private operator wallets', () => {
-  const local = { NODE_ENV: 'development', TRUST_GEO_HEADER: 'false', LOCAL_OPERATOR_COUNTRY: 'DE', ROUTING_ENABLED: 'true' };
-
-  test('each connected account must sign for itself and the registered region', async () => {
-    setEnvForTests(local);
-    await addLegalGate({ allowedRegions: ['DE'], opinionHash: 'c'.repeat(64), signedBy: 'local-operator' });
-    expect(resolveCountry(null, null)).toBeNull();
-    for (const account of [acct, other]) {
-      const input = { country: null, wallet: account.address, attestation: await signed('DE', account) };
-      expect(await code(checkExecutionGate(input))).toBe('OK');
-      expect(await code(checkExecutionGate({ ...input, country: 'FR' }))).toBe('ELIGIBILITY_GEO_EXCLUDED');
-    }
-    const switched = { country: null, wallet: other.address };
-    expect(await code(checkExecutionGate(switched))).toBe('ATTESTATION_REQUIRED');
-    expect(await code(checkExecutionGate({ ...switched, attestation: await signed('DE') }))).toBe('ATTESTATION_WALLET_MISMATCH');
-    expect(await code(checkExecutionGate({ ...switched, attestation: await signed('FR', other) }))).toBe('ELIGIBILITY_GEO_EXCLUDED');
-    setEnvForTests({ ...local, LOCAL_OPERATOR_COUNTRY: 'IT' });
-    expect(await code(checkExecutionGate({ ...switched, attestation: await signed('IT', other) }))).toBe('ROUTING_DISABLED');
-  });
-
-  test('cannot override production, edge, closed access or regional restrictions', () => {
-    for (const override of [{ NODE_ENV: 'production' }, { TRUST_GEO_HEADER: 'true' }, { EDGE_ORIGIN_TOKEN: 'x'.repeat(32) },
-    { TESTER_MODE: 'true' }, { TESTER_WALLETS: `${acct.address}:DE` }, { LOCAL_OPERATOR_COUNTRY: 'US' }, { LOCAL_OPERATOR_COUNTRY: 'XX' }]) {
-      expect(() => setEnvForTests({ ...local, ...override })).toThrow('LOCAL_OPERATOR_COUNTRY');
-    }
-  });
+test('a wallet and declaration cannot supply a region when the network header is untrusted', async () => {
+  setEnvForTests({ NODE_ENV: 'development', TRUST_GEO_HEADER: 'false', ROUTING_ENABLED: 'true' });
+  const country = countryFromHeaders(new Headers({ 'cf-ipcountry': 'DE' }));
+  expect(country).toBeNull();
+  for (const account of [acct, other]) {
+    const input = { country, wallet: account.address, attestation: await signed('DE', account) };
+    expect(await code(checkExecutionGate(input))).toBe('ELIGIBILITY_GEO_UNKNOWN');
+  }
 });
 
 describe('tester mode (closed trading test)', () => {
