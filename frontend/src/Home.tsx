@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, ArrowRight, ArrowDown, Search, Plus, Minus, Check, Terminal, Code2, Wallet, Activity } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, ArrowDown, Search, Plus, Minus, Terminal, Code2, Wallet, Activity } from 'lucide-react';
 import { navigate } from './App';
 import { Navbar, Footer, LayerIcon } from './components/shared';
 import { Button } from './components/ui/button';
