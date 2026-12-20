@@ -9,6 +9,7 @@
     "worker": "bun src/worker.ts",
     "verify:chain": "bun scripts/verify-chain.ts",
     "db:migrate": "bun scripts/migrate.ts",
+    "sdk:pack": "node sdk/build.mjs && cd sdk && npm pack --ignore-scripts",
     "web:build": "pnpm --dir frontend build",
     "test": "bun test",
     "typecheck": "tsc --noEmit",

@@ -14,6 +14,10 @@ scratch
 .DS_Store
 *.zip
 
+sdk/dist/
+sdk/LICENSE
+sdk/*.tgz
+
 # Local tooling and generated reports
 .factory/
 .claude/
