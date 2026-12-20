@@ -11,6 +11,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CatalogFilterError, catalogFilters, enabledTickers, filteredTickers, getTicker, listingId, type TickerEntry } from '../config/registry';
+import { compareMarkets, comparisonInput } from '../markets/compare';
+import { extraAssets, resolveMarket } from '../markets/model';
+import { reviewPath } from '../markets/review';
 import { getBoard } from '../quote/board';
 import { getQuote, QuoteError, type Quote } from '../quote/engine';
 import { getDepth } from '../quote/depth';
@@ -30,7 +33,8 @@ const NOT_ADVICE = 'Information only: not an offer, a solicitation or investment
 /** Instructions presented to MCP consumers describing the information-only service. */
 export const MCP_INSTRUCTIONS = [
   'Kerb compares tokenized stocks on Robinhood Chain across issuers (Robinhood Stock Tokens and Ondo tokens) in underlying-share terms.',
-  'All prices are USD per underlying share, already converted with each issuer token\'s live shares-per-token, so issuers are directly comparable.',
+  'Use kerb_compare_markets for cross-network comparisons including XAU, USDY and syrupUSDC. Only kerb_prepare_review creates a human review link for an explicitly chosen Robinhood Chain issuer. Never send a transaction.',
+  'Stock prices are USD per underlying share, already converted with each issuer token\'s live shares-per-token, so issuers are directly comparable.',
   'Typical flow: kerb_list_assets or kerb_board for an overview, then kerb_best_price for a size-specific comparison, kerb_depth for liquidity, kerb_premium_history / kerb_premium_stats for how premiums behaved over time, kerb_passport for what each token actually is, and kerb_corporate_actions for dividends and splits.',
   'Different issuers grant different legal rights; a token is not a share. Kerb currently runs as an information service only: it does not trade, and nothing it returns is an offer or investment advice.',
 ].join(' ');
@@ -174,6 +178,57 @@ export function buildMcpServer(): McpServer {
   }, async ({ ticker, side, amount, slippageBps }) => run(async () => {
     requireTicker(ticker);
     return trimQuote(await getQuote({ ticker: ticker.toUpperCase(), side, amount, slippageBps }));
+  }));
+
+  server.registerTool('kerb_compare_markets', {
+    title: 'Compare live markets',
+    description: `Compare an enabled stock or ETF, XAU (gold), USDY or syrupUSDC. Buy in dollars or sell in underlying units. Ethereum and Solana quotes are for comparison only. Check timestamps and missing results. ${NOT_ADVICE}`,
+    inputSchema: comparisonInput.shape,
+    annotations: READ_ONLY,
+  }, async (args) => run(async () => {
+    const parsed = comparisonInput.safeParse(args);
+    if (!parsed.success) throw new ToolInputError('INVALID_COMPARISON', 'Check the amount, precision and market limit.');
+    const ticker = resolveMarket(args.ticker, enabledTickers().map(t => t.ticker));
+    if (!ticker) throw new ToolInputError('TICKER_NOT_ENABLED', 'Unsupported comparison asset.');
+    const q = { ...parsed.data, ticker };
+    const asset = extraAssets.find(a => a.ticker === ticker);
+    const [native, other] = await Promise.allSettled([
+      asset ? Promise.resolve(null) : getQuote(q).then(trimQuote),
+      compareMarkets(q),
+    ]);
+    if (native.status === 'rejected' && (other.status === 'rejected' || !other.value)) throw native.reason;
+    if (other.status === 'rejected' && asset) throw other.reason;
+    return {
+      ...q, unit: asset?.unit ?? 'share',
+      robinhoodChain: native.status === 'fulfilled' ? native.value : null,
+      otherMarkets: other.status === 'fulfilled' ? other.value : null,
+      unavailable: [...(native.status === 'rejected' ? ['Robinhood Chain'] : []), ...(other.status === 'rejected' ? ['External markets'] : [])],
+      basis: 'USDG on Robinhood Chain and USDC elsewhere at assumed dollar parity. Compare expected shares or net USD against output before gas. Null results are unavailable.',
+      disclosure: NOT_ADVICE,
+    };
+  }));
+
+  server.registerTool('kerb_prepare_review', {
+    title: 'Prepare a Robinhood Chain comparison for review',
+    description: `Fetch one issuer’s estimate and a relative link for a human to check fresh prices on this Kerb site. Use only the issuer the person requested. No transaction, access decision, wallet connection or signature. ${NOT_ADVICE}`,
+    inputSchema: { ...comparisonInput.shape, ticker: tickerField, issuer: z.enum(['robinhood', 'ondo']) },
+    annotations: READ_ONLY,
+  }, async ({ ticker, side, amount, issuer }) => run(async () => {
+    const request = { ticker: requireTicker(ticker).ticker, side, amount };
+    if (!comparisonInput.safeParse(request).success || (amount.split('.')[1]?.length ?? 0) > (side === 'buy' ? 6 : 18))
+      throw new ToolInputError('INVALID_AMOUNT', 'Check the amount, precision and market limit.');
+    const q = await getQuote(request);
+    const index = q.routes.findIndex(r => r.issuer === issuer);
+    if (index < 0) throw new ToolInputError('NO_ROUTE', 'The requested issuer is unavailable. No substitute selected.');
+    const route = q.routes[index];
+    const { routes, ...summary } = trimQuote(q);
+    return {
+      ...summary, network: 'Robinhood Chain', payment: 'USDG', route: routes[index],
+      token: route.token, estimatedGas: route.gas, kerbFeeUsd: route.kerbFee.usd,
+      reviewPath: reviewPath({ ...request, issuer, token: route.token }),
+      next: 'Review a fresh quote on the same Kerb origin. Check token, price, fees, minimum and eligibility. No trade has been sent.',
+      disclosure: NOT_ADVICE,
+    };
   }));
 
   server.registerTool('kerb_depth', {
