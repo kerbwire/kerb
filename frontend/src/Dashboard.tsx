@@ -4,6 +4,7 @@ import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Board
 import { navigate } from './App';
 import { Overview, Watchlist } from './dashboard/Overview';
 import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } from './dashboard/Markets';
+import { parseReview, type Review } from '../../src/markets/review';
 import { extraAssets, resolveMarket } from '../../src/markets/model';
 import { ComparisonAnalysis } from './dashboard/ComparisonAnalysis';
 import { TradeDialog } from './dashboard/TradeDialog';
@@ -32,19 +33,25 @@ export type CompareQuoteState = { key: string, refresh: number, value: Quote | n
 export function quoteForContext(state: CompareQuoteState | null, key: string): Quote | null {
  return state?.key === key ? state.value : null;
 }
-export function completeCompareQuote(state: CompareQuoteState, key: string, refresh: number, value: Quote): CompareQuoteState {
+export function completeCompareQuote(state: CompareQuoteState, key: string, refresh: number, value: Quote, draft?: Review | null): CompareQuoteState {
  if (state.key !== key || state.refresh !== refresh) return state;
+ if (draft && !state.value) {
+  const requested = value.routes.find(r => r.issuer === draft.issuer && r.token.toLowerCase() === draft.token.toLowerCase());
+  return { ...state, value, selectedId: requested?.routeId ?? '', loading: false, error: null, chooseAgain: !requested };
+ }
  const selected = state.value?.routes.find(route => route.routeId === state.selectedId);
  const match = selected ? matchingRoute(value.routes, selected) : null;
  return { ...state, value, selectedId: state.value ? (match?.routeId || '') : (value.routes[0]?.routeId || ''), loading: false, error: null, chooseAgain: selected ? !match : state.chooseAgain };
 }
 export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { url: string, wallet: WalletSession | null, onWallet: (wallet: WalletSession | null, expected: WalletSession | null) => void, lifecycle: WalletLifecycle, walletView: WalletView }) {
+ const review = parseReview(url);
+ const draft = review === 'invalid' ? null : review;
  const query = new URLSearchParams(url.split('?')[1] || '').get('ticker');
  const page = url.split('?')[0].replace('/dashboard', '') || '';
  const [assets, setAssets] = useState<Asset[] | null>(null), [board, setBoard] = useState<Board | null>(null), [config, setConfig] = useState<ApiConfig | null>(null);
  const [catalogError, setCatalogError] = useState(''), [boardError, setBoardError] = useState(''), [configError, setConfigError] = useState('');
  const [boardLoading, setBoardLoading] = useState(true);
- const [amount, setAmount] = useState('1000'), [side, setSide] = useState<'buy' | 'sell'>('buy');
+ const [amount, setAmount] = useState(draft?.amount ?? '1000'), [side, setSide] = useState<'buy' | 'sell'>(draft?.side ?? 'buy');
  const [maxSell, setMaxSell] = useState<MaxSell | null>(null), [balanceRefresh, setBalanceRefresh] = useState(0);
  const [quoteState, setQuoteState] = useState<CompareQuoteState | null>(null), [quoteRefresh, setQuoteRefresh] = useState(0), [refresh, setRefresh] = useState(0);
  const [details, setDetails] = useState<Details | null>(null), [tab, setTab] = useState('Issuers'), [now, setNow] = useState(Date.now());
@@ -72,7 +79,9 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  };
  const universe = allAssets(assets || []);
  const canonical = query ? resolveMarket(query,(assets||[]).map(a=>a.ticker)) : assets?.[0]?.ticker;
- const asset = assets ? findAsset(universe,canonical??null) : undefined, ticker = asset?.ticker || '';
+ const candidate = assets ? findAsset(universe,canonical??null) : undefined;
+ const invalidReview = review === 'invalid' || (draft && assets && (candidate?.ticker !== draft.ticker || !candidate.listings.some(l=>l.issuer===draft.issuer && l.address.toLowerCase()===draft.token.toLowerCase())));
+ const asset = invalidReview ? undefined : candidate, ticker = asset?.ticker || '';
  const extra = extraAssets.find(a=>a.ticker===ticker);
  const unit = extra?.unit ?? 'share';
  const invalidQuery = !!assets && !!query && !asset;
@@ -96,7 +105,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const selected = comparing || invalidAmount ? null : quote?.routes.find(r => r.routeId === selectedId) || null;
  const expired = !!quote && (!Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= now);
  const currentDetails = details?.ticker === ticker ? details : null;
- useEffect(() => { let active = true; client.assets().then(v => { if (active) setAssets(v.tickers) }).catch(() => { if (active) setCatalogError('Reload the market to try again.') }); client.board().then(v => { if (active) setBoard(v) }).catch(() => { if (active) setBoardError('Reference prices are temporarily unavailable.') }).finally(() => { if (active) setBoardLoading(false) }); client.config().then(v => { if (active) { setConfig(v); if(v.mode==='trade') setAmount(current=>current==='1000'?'1':current) } }).catch(() => { if (active) setConfigError('Unable to connect. Reload the market to try again.') }); return () => { active = false } }, []);
+ useEffect(() => { let active = true; client.assets().then(v => { if (active) setAssets(v.tickers) }).catch(() => { if (active) setCatalogError('Reload the market to try again.') }); client.board().then(v => { if (active) setBoard(v) }).catch(() => { if (active) setBoardError('Reference prices are temporarily unavailable.') }).finally(() => { if (active) setBoardLoading(false) }); client.config().then(v => { if (active) { setConfig(v); if(!draft && v.mode==='trade') setAmount(current=>current==='1000'?'1':current) } }).catch(() => { if (active) setConfigError('Unable to connect. Reload the market to try again.') }); return () => { active = false } }, []);
  useEffect(() => { const sync = () => { try { setTracked(readTrackedBuilds(localStorage)) } catch (e) { setNotice(`Tracked builds unavailable: ${errorMessage(e)}. Do not send until recovery storage is available.`) } }; sync(); const changed = (event: StorageEvent) => { if (event.key === null || event.key === 'kerb-builds-v1') sync(); if (event.key === null || event.key === 'kerb-watchlist') setWatch(readLocal('kerb-watchlist', [], (v): v is string[] => Array.isArray(v) && v.every(t => typeof t === 'string'))) }; window.addEventListener('storage', changed); return () => window.removeEventListener('storage', changed) }, []);
  useEffect(() => { const media = matchMedia('(max-width:700px)'); const change = () => { setMobile(media.matches); if (!media.matches) setMenu(false) }; media.addEventListener('change', change); return () => media.removeEventListener('change', change) }, []);
  useEffect(() => { if (!mobile || !menu) return; const sidebar = sidebarRef.current; if (!sidebar) return; const focusable = () => Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]')).filter(element => element.getClientRects().length > 0); focusable()[0]?.focus(); const keydown = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setMenu(false); return } if (e.key !== 'Tab') return; const items = focusable(), first = items[0], last = items[items.length - 1]; if (!first) return; if (e.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) { e.preventDefault(); last.focus() } else if (!e.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) { e.preventDefault(); first.focus() } }; const focusin = (e: FocusEvent) => { if (e.target instanceof Node && !sidebar.contains(e.target)) focusable()[0]?.focus() }; document.addEventListener('keydown', keydown); document.addEventListener('focusin', focusin); return () => { document.removeEventListener('keydown', keydown); document.removeEventListener('focusin', focusin); const trigger = sidebarTriggerRef.current; if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus() } }, [mobile, menu]);
@@ -116,7 +125,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
   }
   setQuoteState(state => ({ key: quoteKey, refresh: quoteRefresh, value: state?.key === quoteKey ? state.value : null, selectedId: state?.key === quoteKey ? state.selectedId : '', loading: true, error: null, chooseAgain: state?.key === quoteKey ? state.chooseAgain : false }));
   const current = () => active && requestRef.current.key === quoteKey && requestRef.current.refresh === quoteRefresh && requestRef.current.page === '/compare';
-  const timer = setTimeout(() => { client.quote({ ticker, side, amount: quoteAmount, ...(quote ? { slippageBps: quote.slippageBps } : {}) }, controller.signal).then(value => { if (current()) setQuoteState(state => state ? completeCompareQuote(state, quoteKey, quoteRefresh, forTarget(value)) : state) }).catch(e => { if (current() && !controller.signal.aborted) setQuoteState(state => state && state.key === quoteKey && state.refresh === quoteRefresh ? { ...state, loading: false, error: quoteFailure(e, side) } : state) }) }, 350);
+  const timer = setTimeout(() => { client.quote({ ticker, side, amount: quoteAmount, ...(quote ? { slippageBps: quote.slippageBps } : {}) }, controller.signal).then(value => { if (current()) setQuoteState(state => state ? completeCompareQuote(state, quoteKey, quoteRefresh, forTarget(value), !sellTarget && draft?.side === side ? draft : null) : state) }).catch(e => { if (current() && !controller.signal.aborted) setQuoteState(state => state && state.key === quoteKey && state.refresh === quoteRefresh ? { ...state, loading: false, error: quoteFailure(e, side) } : state) }) }, 350);
   return () => { active = false; clearTimeout(timer); controller.abort() };
  }, [page, ticker, side, quoteAmount, quoteRefresh, quoteKey, sellTarget, sellSeed, invalidAmount]);
  useEffect(() => {
@@ -200,7 +209,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
       <label className="field-label" htmlFor="record-id">Trade reference</label><div className="recovery-action-row"><input id="record-id" value={recordId} onChange={e => setRecordId(e.target.value)} placeholder="Enter the trade reference" /><Button size="sm" onClick={event => openId(event.currentTarget)}>Find trade</Button></div>
      </details>
      {approvals.length > 0 && <details className="dashboard-disclosure"><summary>Saved token approvals</summary><p>These approvals are not trades. Check them in your wallet.</p><ul>{approvals.map(r => <li key={r.id}>{r.approvalHash} · {r.id}</li>)}</ul></details>}
-    </section> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers <ArrowRight size={15} /></a></Button></div> : asset ? <>
+    </section> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> : invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers <ArrowRight size={15} /></a></Button></div> : asset ? <>
+     {draft && <p className="draft-notice" role="status"><strong>Original draft</strong> {draft.side === 'buy' ? 'Buy with ' + draft.amount + ' USDG' : 'Sell ' + draft.amount + ' shares'} · {draft.ticker} · {issuerName(draft.issuer)}. Check the latest price and fees. Nothing was sent.</p>}
      <CompareControls asset={asset} assets={universe} watch={watch} onStar={toggleWatch}
       onPick={t=>{setChoice(null);setMaxSell(null);setMore(false);setTab('Issuers');navigate('/dashboard/compare?ticker='+encodeURIComponent(t))}}
       side={side} onSide={s=>{setChoice(null);setMaxSell(null);setAmount(s==='sell'?'1':buyDefault);setSide(s)}}
