@@ -18,7 +18,7 @@ describe('route comparison', () => {
     expect(html).not.toContain('NO_ROUTE');
   });
 
-  test('shows the issuer and output first, and distinguishes multiple paths for the same token', () => {
+  function fixture() {
     const address = '0x1111111111111111111111111111111111111111';
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
     const route: Quote['routes'][number] = {
@@ -32,6 +32,28 @@ describe('route comparison', () => {
       conversion: { source: 'chain', readAt: 'now', normalizationVersion: 'v1', pending: null },
     };
     const quote: Quote = { quoteId: 'q', ticker: 'TSLA', name: 'Tesla', side: 'buy', amount: '10', slippageBps: 50, createdAt: '', expiresAt: '', routes: [route], refusals: [], reference: null, chainlink: [], disclosures: [] };
+    return { asset, route, quote };
+  }
+
+  test('compares the best all-in price per issuer, independently of selection', () => {
+    const { asset, route, quote } = fixture();
+    const other = { ...route, issuer: 'ondo' as const, listingId: 'ondo', routeId: 'other', symbol: 'TSLAon', allInPricePerShare: '100' };
+    const render = (side: Quote['side'], price: string | null, expired = false) =>
+      renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={{ ...quote, side, routes: [{ ...route, allInPricePerShare: price }, other] }}
+        reference={null} selectedId="other" onSelect={() => { }} loading={false} error="" expired={expired} />);
+    const buy = render('buy', '99.95');
+    expect(buy).toContain('Robinhood is 0.05% lower per share than Ondo GM');
+    expect(buy.indexOf('Best price')).toBeGreaterThan(buy.indexOf('Robinhood · TSLA'));
+    expect(buy.indexOf('Best price')).toBeLessThan(buy.indexOf('class="selected"'));
+    expect(render('sell', '101')).toContain('1% higher per share');
+    expect(render('buy', '99.999999')).toContain('&lt;0.001% lower');
+    expect(render('buy', '100')).not.toContain('Best price');
+    expect(render('buy', null)).not.toContain('Best price');
+    expect(render('sell', '101', true)).not.toContain('Best price');
+  });
+
+  test('shows the issuer and output first, and distinguishes multiple paths for the same token', () => {
+    const { asset, route, quote } = fixture();
     const html = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={quote.reference} selectedId="r" onSelect={() => { }} loading={false} error="" />);
     const button = html.match(/<button[^>]*class="selected"[^>]*>/)?.[0];
     expect(button).toBeDefined();
@@ -71,7 +93,7 @@ describe('route comparison', () => {
   test('distinguishes pending board prices from unavailable references', () => {
     const asset: Asset = { ticker: 'TSLA', name: 'Tesla', isin: '', listings: [] };
     const props = { assets: [asset], board: null, boardError: '', boardLoading: true, watch: ['TSLA'], toggleWatch: () => { } };
-    const overview = renderToStaticMarkup(<Overview {...props} tracked={[]} />);
+    const overview = renderToStaticMarkup(<Overview {...props} activity={null} />);
     const watchlist = renderToStaticMarkup(<Watchlist {...props} />);
     expect(overview).toContain('Loading prices');
     expect(watchlist).toContain('Loading prices');
@@ -84,7 +106,7 @@ describe('route comparison', () => {
     expect(sourced).toContain('$101');
     expect(sourced).toContain('Robinhood reference price');
     expect(sourced).not.toContain('robinhood_rhj');
-    const overviewSourced = renderToStaticMarkup(<Overview {...props} tracked={[]} board={board} />);
+    const overviewSourced = renderToStaticMarkup(<Overview {...props} activity={null} board={board} />);
     expect(overviewSourced).toContain('Robinhood reference price');
     expect(overviewSourced).not.toContain('robinhood_rhj');
     expect(sourced).not.toContain('Loading prices');
