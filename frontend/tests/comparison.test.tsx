@@ -43,13 +43,13 @@ describe('route comparison', () => {
         reference={null} selectedId="other" onSelect={() => { }} loading={false} error="" expired={expired} />);
     const buy = render('buy', '99.95');
     expect(buy).toContain('Robinhood is 0.05% lower per share than Ondo GM');
-    expect(buy.indexOf('Best price')).toBeGreaterThan(buy.indexOf('Robinhood · TSLA'));
-    expect(buy.indexOf('Best price')).toBeLessThan(buy.indexOf('class="selected"'));
+    expect(buy.indexOf('Lower cost · RHC')).toBeGreaterThan(buy.indexOf('Robinhood · TSLA'));
+    expect(buy.indexOf('Lower cost · RHC')).toBeLessThan(buy.indexOf('class="selected"'));
     expect(render('sell', '101')).toContain('1% higher per share');
     expect(render('buy', '99.999999')).toContain('&lt;0.001% lower');
-    expect(render('buy', '100')).not.toContain('Best price');
-    expect(render('buy', null)).not.toContain('Best price');
-    expect(render('sell', '101', true)).not.toContain('Best price');
+    expect(render('buy', '100')).not.toContain('class="best-price"');
+    expect(render('buy', null)).not.toContain('class="best-price"');
+    expect(render('sell', '101', true)).not.toContain('class="best-price"');
   });
 
   test('shows the issuer and output first, and distinguishes multiple paths for the same token', () => {
