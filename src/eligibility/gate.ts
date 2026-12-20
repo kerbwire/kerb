@@ -58,6 +58,7 @@ export function trustedClientIp(h: Headers): string {
 
 export function countryFromHeaders(h: Headers): string | null {
   const e = env();
+  if (!e.TRUST_GEO_HEADER) return null;
   const raw = h.get(e.GEO_HEADER);
   if (!raw) return null;
   return normalizeCountry(raw);

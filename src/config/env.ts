@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { parseTesterWallets } from '../eligibility/testers';
-import { excludedForBuild, UNKNOWN_COUNTRIES } from '../eligibility/rules';
 import { RHC_PUBLIC_RPC_URL } from './constants';
 
 const addr = z.string().refine(isAddress, 'must be an EVM address').transform((a) => getAddress(a) as Address);
@@ -44,8 +43,6 @@ const schema = z.object({
   GEO_HEADER: z.string().default('cf-ipcountry'),
   /** Only trust GEO_HEADER when the request came through the edge. In dev, a missing header is treated as unknown. */
   TRUST_GEO_HEADER: bool,
-  /** Registered region of the single operator on a private loopback installation. */
-  LOCAL_OPERATOR_COUNTRY: z.string().regex(/^[A-Z]{2}$/).optional(),
   /**
    * Closed trading test on a separate deployment. Only wallets listed in TESTER_WALLETS can trade, using the
    * region the operator registered for each. Allows an env receipt key in production (testers only).
@@ -88,14 +85,6 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   }
   if (parsed.TESTER_MODE && parsed.DATA_ONLY) throw new Error('TESTER_MODE needs trading on (DATA_ONLY=false)');
   parseTesterWallets(parsed.TESTER_WALLETS); // throws on a malformed or excluded entry
-  if (parsed.LOCAL_OPERATOR_COUNTRY) {
-    if (parsed.NODE_ENV !== 'development' || parsed.TESTER_MODE || parsed.TESTER_WALLETS || parsed.TRUST_GEO_HEADER || parsed.EDGE_ORIGIN_TOKEN) {
-      throw new Error('LOCAL_OPERATOR_COUNTRY requires private development mode without an edge or wallet list');
-    }
-    if (UNKNOWN_COUNTRIES.has(parsed.LOCAL_OPERATOR_COUNTRY) || excludedForBuild().has(parsed.LOCAL_OPERATOR_COUNTRY)) {
-      throw new Error('LOCAL_OPERATOR_COUNTRY must be a known, non-excluded region');
-    }
-  }
   if (parsed.NODE_ENV === 'production') {
     let databaseUrl: URL;
     try { databaseUrl = new URL(source.DATABASE_URL ?? ''); } catch { throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production'); }

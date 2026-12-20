@@ -29,19 +29,7 @@ export function parseTesterWallets(raw: string | undefined): Map<Address, string
 export const testerMode = () => env().TESTER_MODE;
 export const testerWallets = () => parseTesterWallets(env().TESTER_WALLETS);
 
-/**
- * Edge deployments use the network region. A private operator can register one local region for
- * their wallets instead of maintaining the per-wallet list used in closed deployments.
- */
 export function resolveCountry(headerCountry: string | null, wallet: Address | null): string | null {
-  const local = env().LOCAL_OPERATOR_COUNTRY;
-  if (local) {
-    if (!wallet) return null;
-    if (headerCountry !== null && normalizeCountry(headerCountry) !== local) {
-      throw new TesterError('ELIGIBILITY_GEO_EXCLUDED', 'Your network location does not match the local trading region.');
-    }
-    return local;
-  }
   if (!testerMode()) return headerCountry;
   if (!wallet) return null;
   const registered = testerWallets().get(getAddress(wallet));
