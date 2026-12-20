@@ -1,0 +1,128 @@
+.price-history {
+  --history-muted: #a6b4a8;
+  --history-ink: #e6ede4;
+  --history-sage: #a9cfa2;
+  --history-rule: #a6b4a82e;
+  min-width: 0;
+  color: var(--history-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-history-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block-end: 8px;
+}
+.price-history .price-history-heading h4 { color: var(--history-ink); margin: 0; }
+.price-history-heading > span { font-size: 11px; }
+
+.price-history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  row-gap: 4px;
+  margin: 0 0 12px;
+}
+.price-history-legend > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.price-history-legend dt { display: flex; gap: 6px; align-items: center; }
+.price-history-legend dd { margin: 0; color: var(--history-ink); overflow-wrap: anywhere; }
+.price-history-legend svg { width: 18px; height: 4px; flex: none; }
+
+.price-history-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  margin-block: 8px 4px;
+  padding-inline-end: 4px;
+}
+.price-history-y,
+.price-history-plot { position: relative; margin-block: 8px; }
+.price-history-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font-size: 11px;
+  margin-block: 0;
+}
+.price-history-plot {
+  height: clamp(112px, 12vw, 156px);
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+}
+.price-history-plot-compact { height: 88px; cursor: default; }
+.price-history-plot-compact:has(.price-history-inspector) { cursor: crosshair; }
+.price-history-plot:focus-within { outline: 2px solid var(--history-sage); outline-offset: 5px; }
+.price-history-inspector { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.price-history-traces { display: block; width: 100%; height: 100%; overflow: visible; }
+.price-history-grid { fill: none; stroke: var(--history-rule); }
+.price-history-x { position: relative; grid-column: 2; min-height: 1.5em; font-size: 11px; }
+.price-history-x span { position: absolute; white-space: nowrap; }
+
+.price-history-buy-0 { --history-series: var(--history-sage); --history-stroke: 2; }
+.price-history-buy-1 { --history-series: #e1bc86; --history-dash: 2 3; --history-stroke: 2; }
+.price-history-buy-2 { --history-series: #8fb7a1; --history-dash: 7 2 2 2; --history-stroke: 2; }
+.price-history-reference { --history-series: #b4beb0; --history-dash: 5 4; --history-stroke: 1.25; }
+.price-history-traces path.price-history-series,
+.price-history-legend path {
+  fill: none;
+  stroke: var(--history-series);
+  stroke-width: var(--history-stroke);
+  stroke-dasharray: var(--history-dash, none);
+}
+.price-history-cursor {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px solid #a6b4a866;
+  pointer-events: none;
+}
+.price-history-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--history-series);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.price-history-active { width: 7px; height: 7px; border: 1px solid #101910; }
+.price-history-timestamp { display: block; font-size: 11px; }
+
+.price-history .price-history-table {
+  --history-table-surface: #101910;
+  max-block-size: 11.25rem;
+  margin-block-start: 4px;
+  overflow: auto;
+  scroll-padding-block-start: calc(1.6em + 11px);
+  background: var(--history-table-surface);
+}
+.price-history .price-history-table table {
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.price-history .price-history-table :is(th, td) { padding: 5px 8px; }
+.price-history-table td { color: var(--history-ink); }
+.price-history-table th { position: sticky; background: var(--history-table-surface); }
+.price-history-table thead th { inset-block-start: 0; z-index: 1; border-color: var(--history-rule); }
+.price-history-table th:first-child { inset-inline-start: 0; }
+.price-history-table thead th:first-child { z-index: 2; }
+.price-history-table:focus-visible { outline: 2px solid var(--history-sage); outline-offset: 2px; }
+
+@media (forced-colors: active) {
+  .price-history-plot:focus-within, .price-history-table:focus-visible { outline-color: Highlight; }
+  .price-history-traces path, .price-history-legend path { stroke: CanvasText; }
+  .price-history-grid { opacity: .4; }
+  .price-history-dot { background: CanvasText; forced-color-adjust: none; }
+}
