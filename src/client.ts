@@ -1,4 +1,6 @@
 import { getAddress, isAddress, keccak256, toHex, verifyMessage, type Address, type Hex } from 'viem';
+import { marketsSchema, type Markets } from './markets/model';
+export type { Markets, Offer } from './markets/model';
 import { z } from 'zod';
 
 const text = z.string();
@@ -134,6 +136,8 @@ export interface KerbClient {
   assets(): Promise<{ tickers: Asset[] }>;
   /** Read the cross-issuer comparison board. */
   board(): Promise<Board>;
+  /** Non-executable comparisons on other networks. Use the canonical ticker. */
+  markets(request: Pick<QuoteRequest, 'ticker' | 'side' | 'amount'>, signal?: AbortSignal): Promise<Markets>;
   /** Request a quote: buy amount is USD; sell amount is underlying shares. Trade mode may persist it. */
   quote(request: QuoteRequest, signal?: AbortSignal): Promise<Quote>;
   /** Read geographic and routing eligibility, optionally for a wallet. */
@@ -207,6 +211,12 @@ export function createKerbClient(baseUrl = '', fetchImpl: typeof fetch = fetch):
     config: () => request('/v1/config', configSchema),
     health: () => request('/v1/health', healthSchema),
     assets: () => request('/v1/assets', z.object({ tickers: z.array(assetSchema) })),
+    markets: async ({ ticker, amount, side }, signal) => {
+      const result = await request('/v1/markets?' + new URLSearchParams({ ticker, amount, side }), marketsSchema, { signal });
+      if (result.ticker.toUpperCase() !== ticker.toUpperCase() || result.amount !== amount || result.side !== side)
+        throw new ApiError('INVALID_RESPONSE', 'Market comparison does not match the request', 200);
+      return result;
+    },
     board: () => request('/v1/board', boardSchema),
     quote: async (q: QuoteRequest, signal?: AbortSignal) => {
       const params = new URLSearchParams({ ticker: q.ticker, side: q.side, amount: q.amount });
