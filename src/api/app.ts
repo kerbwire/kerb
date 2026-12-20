@@ -3,6 +3,7 @@ import { serveStatic } from 'hono/bun';
 import { getAddress, HttpRequestError, InternalRpcError, isAddress, isHash, LimitExceededRpcError, ResourceUnavailableRpcError, TimeoutError, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { env, effectiveFeeBps } from '../config/env';
+import { compareMarkets, comparisonInput } from '../markets/compare';
 import { getBoard } from '../quote/board';
 import { getDepth } from '../quote/depth';
 import { getPremiumHistory, getPremiumStats, HistoryError } from '../history/history';
@@ -17,7 +18,7 @@ import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/build
 import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused, originAuthenticated, trustedClientIp } from '../eligibility/gate';
 import { resolveCountry, testerMode, TesterError } from '../eligibility/testers';
 import { attestationTypedData } from '../eligibility/attestation';
-import { excludedForBuild, RULES_VERSION, SANCTIONED, UNKNOWN_COUNTRIES } from '../eligibility/rules';
+import { excludedForBuild, RULES_VERSION, SANCTIONED, knownRegion } from '../eligibility/rules';
 import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
 import { publicSubmissionDetail, reportSubmission, SubmitError } from '../tracker/tracker';
 import { rejectKeyMaterial } from './keyguard';
@@ -83,6 +84,7 @@ function isProviderError(error: Error): boolean {
 export function createApp() {
   const app = new Hono();
   const buckets = new Map<string, { tokens: number; at: number }>();
+  const marketBuckets = new Map<string, { tokens: number; at: number }>();
   const tradingBuckets = new Map<string, { tokens: number; at: number }>();
   const submissionBuckets = new Map<string, { tokens: number; at: number }>();
   let tradingInFlight = 0;
@@ -232,6 +234,13 @@ export function createApp() {
     return send(c, quote);
   });
 
+  // No quote persistence, wallet, transaction, route ID or user-supplied provider URL.
+  app.get('/v1/markets', async (c) => {
+    if (!rateLimit(marketBuckets, clientIp(c), 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'Slow down' } }, 429);
+    const result = await compareMarkets(comparisonInput.parse(c.req.query()));
+    return result ? send(c, result) : send(c, { error: { code: 'TICKER_NOT_ENABLED', message: 'Market unavailable' } }, 404);
+  });
+
   /** GET /v1/board: read the rate-limited cross-issuer comparison board. */
   app.get('/v1/board', async (c) => {
     if (!rateLimit(buckets, `board:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
@@ -292,7 +301,7 @@ export function createApp() {
       if (!(err instanceof TesterError)) throw err;
       country = null; testerApproved = false;
     }
-    const known = !!country && !UNKNOWN_COUNTRIES.has(country);
+    const known = !!country && knownRegion(country);
     const excluded = known && excludedForBuild().has(country!);
     const gates = await activeLegalGates();
     const regionOpen = known && gates.some((g) => g.allowed_regions.map((r) => r.toUpperCase()).includes(country!));
@@ -312,8 +321,11 @@ export function createApp() {
     let country: string | null;
     try { country = resolveCountry(countryFromHeaders(c.req.raw.headers), wallet as Address); }
     catch (err) { if (err instanceof TesterError) throw new GateError(err.code, err.message, err.status); throw err; }
-    if (!country || UNKNOWN_COUNTRIES.has(country)) throw new GateError('ELIGIBILITY_GEO_UNKNOWN', 'Your region could not be determined.');
+    if (!country || !knownRegion(country)) throw new GateError('ELIGIBILITY_GEO_UNKNOWN', 'Your region could not be determined.');
     if (excludedForBuild().has(country)) throw new GateError('ELIGIBILITY_GEO_EXCLUDED', 'This product is not offered in your region.');
+    if (!env().ROUTING_ENABLED || await isPaused() || !(await activeLegalGates()).some(g => g.allowed_regions.some(r => r.toUpperCase() === country))) {
+      throw new GateError('ROUTING_DISABLED', 'Trading is not enabled for this region.');
+    }
     return send(c, attestationTypedData(wallet, country));
   });
 
@@ -427,7 +439,7 @@ export function createApp() {
   /** POST /admin/legal-gate: operator records an approval for non-excluded regions. */
   admin.post('/legal-gate', async (c) => {
     const g = z.object({
-      allowedRegions: z.array(z.string().regex(/^[a-z]{2}$/i).transform((s) => s.toUpperCase()).refine((s) => !UNKNOWN_COUNTRIES.has(s))).min(1),
+      allowedRegions: z.array(z.string().regex(/^[a-z]{2}$/i).transform((s) => s.toUpperCase()).refine((s) => knownRegion(s))).min(1),
       opinionHash: z.string().regex(/^[0-9a-f]{64}$/), signedBy: z.string().min(2).max(60),
     }).parse(await c.req.json());
     const excluded = excludedForBuild();
