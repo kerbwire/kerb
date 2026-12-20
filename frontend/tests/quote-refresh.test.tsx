@@ -1,3 +1,4 @@
+import { parseReview, reviewPath } from '../../src/markets/review';
 import { describe, expect, test } from 'bun:test';
 import { createKerbClient, type Quote, type RouteOption } from '../../src/client';
 import { refreshSelectedQuote, secondsUntilExpiry } from '../src/dashboard/quoteRefresh';
@@ -30,6 +31,17 @@ function clientReturning(value: Quote, capture?: (url: string, signal: AbortSign
 }
 
 describe('compare quote state', () => {
+  test('a review link can select only its intended token on first load', () => {
+    const path = reviewPath({ issuer: 'robinhood', ticker: 'TSLA', amount: '1', side: 'buy', token });
+    const draft = parseReview(path);
+    if (!draft || draft === 'invalid') throw Error('expected a review');
+    const pending: CompareQuoteState = { key: 'TSLA|buy|1', refresh: 2, value: null, selectedId: '', loading: true, error: null, chooseAgain: false };
+    const other = { ...route, token: payment, routeId: 'another' };
+    expect(completeCompareQuote(pending, pending.key, 2, { ...fresh, routes: [other, nextRoute] }, draft).selectedId).toBe('new-route');
+    expect(completeCompareQuote(pending, pending.key, 2, { ...fresh, routes: [other] }, draft)).toMatchObject({selectedId:'',chooseAgain:true});
+    for (const bad of [path+'&amount=9', path+'&buildId=123', path.replace('amount=1','amount=0'), path.replace('side=buy','side=send')]) expect(parseReview(bad)).toBe('invalid');
+    expect(parseReview('/dashboard/compare?ticker=TSLA')).toBeNull();
+  });
   test('preserves the latest exact selection, never substitutes a missing route, and ignores old requests', () => {
     const other = { ...route, routeId: 'other-old', listingId: 'ondo', issuer: 'ondo' as const, symbol: 'TSLAon', routeKey: 'ondo-path' };
     const updatedOther = { ...other, routeId: 'other-new', expectedShares: '0.0017' };
