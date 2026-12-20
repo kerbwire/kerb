@@ -1,6 +1,8 @@
 import type { CorporateActionsResult, Depth, PassportsResponse, PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
+import { PriceHistory } from './PriceHistory';
+import { MarketDepth } from './MarketDepth';
 
 export function PassportFacts({ passports }: { passports: PassportsResponse | null }) {
   if (!passports) return <p>Issuer details unavailable.</p>;
@@ -35,9 +37,9 @@ const actionLabels: Partial<Record<string, string>> = {
 const actionStatuses: Partial<Record<string, string>> = { upcoming: 'Upcoming', in_progress: 'In progress', completed: 'Completed', observed: 'Observed' };
 
 export function MarketContext({ history, depth, actions }: { history: PremiumHistory | null; depth: Depth | null; actions: CorporateActionsResult | null }) {
-  return <section className="market-context"><h3>Market context</h3>
-    <div className="market-section"><h4>History</h4>{!history ? <p>History unavailable.</p> : !history.points.length ? <p>No history observations for this period · {history.interval} interval · through {relativeAge(history.to)}.</p> : <><p>{history.points.length} observations · {history.interval} interval · through {relativeAge(history.to)}</p><details className="market-disclosure"><summary>View history observations</summary><ul>{history.points.map(point => <li key={point.t}>{relativeAge(point.t)} · {point.session} · reference {decimal(point.reference)} USD/share{point.listings.map(l => ` · ${l.symbol}: buy ${decimal(l.buyPerShare)}, sell ${decimal(l.sellPerShare)} USD/share`).join('')}</li>)}</ul></details></>}</div>
-    <div className="market-section"><h4>Depth {depth && <small>· {relativeAge(depth.asOf)}</small>}</h4>{!depth ? <p>Depth unavailable.</p> : <><p>{depth.note}</p><div className="market-table-scroll"><table><thead><tr><th>Issuer / token</th><th>Size (USD)</th><th>Buy (USD/share)</th><th>Sell (USD/share)</th></tr></thead><tbody>{depth.listings.flatMap(l => l.levels.length ? l.levels.map((level, i) => <tr key={`${l.listingId}-${i}`}><th scope="row">{issuerName(l.issuer)} · {l.symbol}</th><td>{decimal(level.usd)}</td><td>{decimal(level.buyPerShare)}</td><td>{decimal(level.sellPerShare)}</td></tr>) : [<tr key={l.listingId}><th scope="row">{issuerName(l.issuer)} · {l.symbol}</th><td>—</td><td>—</td><td>—</td></tr>])}</tbody></table></div>{depth.listings.filter(l => l.unavailable).map(l => <p key={l.listingId}>{l.symbol}: Depth unavailable.</p>)}</>}</div>
-    <div className="market-section"><h4>Corporate actions {actions && <small>· {relativeAge(actions.asOf)}</small>}</h4>{!actions ? <p>Corporate actions unavailable.</p> : <>{actions.warnings.length > 0 && <p>Some corporate action data is unavailable.</p>}{actions.events.length ? <ul>{actions.events.map(e => <li key={e.id}><strong>{actionLabels[e.kind] ?? 'Other event'} · {actionStatuses[e.status] ?? 'Status unavailable'}</strong> · {e.date ? relativeAge(e.date) : 'Date unavailable'}<br/>{e.explanation}</li>)}</ul> : <p>No corporate actions reported.</p>}</>}</div>
+  return <section className="market-context" aria-label="Market context">
+    <PriceHistory history={history} />
+    <MarketDepth depth={depth} />
+    <div className="market-section"><h4>Corporate actions {actions && <small>· {relativeAge(actions.asOf)}</small>}</h4>{!actions ? <p>Corporate actions unavailable.</p> : <>{actions.warnings.length > 0 && <p>Some corporate action data is unavailable.</p>}{actions.events.length ? <ul>{actions.events.map(e => <li key={e.id}><strong>{actionLabels[e.kind] ?? 'Other event'} · {actionStatuses[e.status] ?? 'Status unavailable'}</strong> · {e.date ? relativeAge(e.date) : 'Date unavailable'}<br />{e.explanation}</li>)}</ul> : <p>No corporate actions reported.</p>}</>}</div>
   </section>;
 }
