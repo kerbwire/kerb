@@ -519,3 +519,14 @@
   margin-top: 14px;
   line-height: 1.55;
 }
+.draft-notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-left: 3px solid currentColor;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.draft-notice strong {
+  margin-right: 8px;
+}
