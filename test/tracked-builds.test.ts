@@ -67,3 +67,57 @@ describe('tracked transaction recovery', () => {
     expect(readTrackedBuilds(storage).find(r => r.id === 'second')).toEqual({ id: 'second' });
   });
 });
+
+describe('interrupted wallet rehearsal', () => {
+  const locks = { request: async (_: string, _options: unknown, fn: (lock: object) => unknown) => fn({}) } as unknown as LockManager;
+  const approval = `0x${'12'.repeat(32)}` as const;
+  const swap = `0x${'34'.repeat(32)}` as const;
+
+  test('recovers the original trade after a lost response and refuses a repeat even after reload', async () => {
+    const storage = memoryStorage();
+    let calls = 0;
+    const submit = () => runTrackedSend(storage, locks, 'build', 'swap', async () => {
+      calls++;
+      throw new Error('response lost');
+    }, () => false);
+    await expect(submit()).rejects.toThrow('response lost');
+    const reload = memoryStorage({ 'kerb-builds-v1': storage.getItem('kerb-builds-v1')! });
+    const retry = () => runTrackedSend(reload, locks, 'build', 'swap', async () => { calls++; return swap; }, () => false);
+    await expect(retry()).rejects.toThrow('uncertain');
+    await resolveTrackedSend(reload, locks, 'build', swap, 'swap');
+    expect(readTrackedBuilds(reload)).toEqual([{ id: 'build', txHash: swap }]);
+    await expect(retry()).rejects.toThrow('already has a transaction');
+    await expect(updateTrackedBuildLocked(reload, locks, 'build', { txHash: approval })).rejects.toThrow('different transaction');
+    expect(readTrackedBuilds(reload)[0].txHash).toEqual(swap);
+    expect(calls).toBe(1);
+  });
+
+  test('isolates requests and keeps the marker on bad, cross-row and cross-tab input', async () => {
+    const storage = memoryStorage();
+    updateTrackedBuild(storage, 'a', { pending: 'approval' });
+    updateTrackedBuild(storage, 'b', { pending: 'swap' });
+    for (const value of ['', '0x01', '0x' + '0'.repeat(64)]) {
+      await expect(resolveTrackedSend(storage, locks, 'a', value, 'approval')).rejects.toThrow('hash');
+    }
+    await expect(resolveTrackedSend(storage, locks, 'a', swap, 'swap')).rejects.toThrow('changed');
+    await expect(updateTrackedBuildLocked(storage, locks, 'b', { txHash: swap })).rejects.toThrow('Resolve');
+    await resolveTrackedSend(storage, locks, 'a', approval, 'approval');
+    await expect(resolveTrackedSend(storage, locks, 'b', approval, 'swap')).rejects.toThrow('already saved');
+    expect(readTrackedBuilds(storage)).toEqual([{ id: 'a', approvalHash: approval }, { id: 'b', pending: 'swap' }]);
+    await resolveTrackedSend(storage, locks, 'b', swap, 'swap');
+    expect(readTrackedBuilds(storage)).toEqual([{ id: 'b', txHash: swap }, { id: 'a', approvalHash: approval }]);
+  });
+
+  test('an approval can precede one swap but neither can be repeated', async () => {
+    const storage = memoryStorage();
+    let calls = 0;
+    const submit = (kind: 'approval' | 'swap') => runTrackedSend(storage, locks, 'one', kind,
+      async () => { calls++; return kind === 'approval' ? approval : swap; }, () => false);
+    await submit('approval');
+    await expect(submit('approval')).rejects.toThrow('already has');
+    await submit('swap');
+    await expect(submit('swap')).rejects.toThrow('already has');
+    expect(calls).toBe(2);
+    expect(readTrackedBuilds(storage)[0]).toEqual({ id: 'one', approvalHash: approval, txHash: swap });
+  });
+});

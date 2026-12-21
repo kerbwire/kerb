@@ -80,3 +80,12 @@
 }
 .ledger-local dd { overflow-wrap: anywhere }
 .ledger-local dt { flex: none }
+
+.kerb-desk .desk-recovery { padding: 20px 0; width: min(100%, 700px); border-bottom: 1px solid var(--rule); text-align: left; color: var(--soft) }
+.kerb-desk .desk-recovery h2 { display: flex; gap: 9px; align-items: center; color: #ebc386; font-size: 18px; font-weight: 600; margin: 0 0 4px }
+.desk-recovery code { display: block; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, monospace }
+.desk-recovery label { display: block; margin: 14px 0 6px; font-size: 14px }
+.desk-recovery p { margin: 8px 0 }
+.desk-recovery .recovery-action-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.desk-recovery .recovery-action-row input { flex: 1 1 240px; min-width: 0; padding: 12px; color: white; font: 14px/1.5 ui-monospace, monospace; background: #131814; border-radius: 9px; border: 1px solid var(--rule) }
+.desk-recovery .recovery-clear { font-size: 14px; min-height: 44px; text-align: left; text-decoration: underline; text-underline-offset: 3px }
