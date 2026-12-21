@@ -39,6 +39,18 @@ export function bscClient(): PublicClient {
   return bsc;
 }
 
+// Give grouped comparison reads their own time budget. A slow provider must not
+// hold the board for four ten-second attempts or outlive its price snapshot.
+export function comparisonOracleClient(network: 'bsc' | 'ethereum'): PublicClient {
+  const bnb = network === 'bsc';
+  return createPublicClient({
+    chain: bnb ? bscChain : mainnet,
+    transport: http(bnb ? env().BSC_RPC_URL : env().ETH_RPC_URL, {
+      retryCount: 0, timeout: 3_000,
+    }),
+  }) as PublicClient;
+}
+
 /** Test hook: swap in a client (e.g. pointed at a fork). */
 export function setRhcClientForTests(c: PublicClient) {
   rhc = c;

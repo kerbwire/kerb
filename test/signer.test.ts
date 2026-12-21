@@ -61,3 +61,18 @@ test('KMS signs the personal-message digest and propagates service failures', as
     setEnvForTests({});
   }
 });
+
+test('readiness checks the expected account before signing a distinct receipt challenge', async () => {
+  const { checkSigner } = await import('../scripts/check-receipt-signer');
+  const seen: Hex[] = [];
+  const signer = {
+    address: async () => account.address,
+    signHash: async (raw: Hex) => { seen.push(raw); return account.signMessage({ message: { raw } }); },
+  };
+  await expect(checkSigner(signer, '0x1000000000000000000000000000000000000001')).rejects.toThrow('Unexpected signer');
+  expect(seen).toHaveLength(0);
+  await checkSigner(signer, account.address);
+  await checkSigner(signer, account.address);
+  expect(seen[0]).not.toBe(seen[1]);
+  await expect(checkSigner({ ...signer, signHash: () => signer.signHash(seen[0]) }, account.address)).rejects.toThrow('Signature verification failed');
+});

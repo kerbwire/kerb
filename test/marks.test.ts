@@ -72,3 +72,26 @@ test('an older in-flight asset fetch cannot overwrite a newer refresh', async ()
     Date.now = originalNow;
   }
 });
+
+test('simultaneous ordinary asset lookups use a single request and recover after a failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNow = Date.now;
+  const token = getAddress('0x0000000000000000000000000000000000000001');
+  let calls = 0;
+  Date.now = () => 120_000;
+  globalThis.fetch = Object.assign(async () => {
+    calls++;
+    if (calls === 1) return new Response(null, { status: 503 });
+    return Response.json({ assets: [{ status: 'OK', deployments: [{ contractAddress: token, chainId: 4663 }] }] });
+  }, { preconnect: originalFetch.preconnect });
+  try {
+    const failed = await Promise.allSettled([getAsset(token), getAsset(token)]);
+    expect(failed.every(x => x.status === 'rejected')).toBe(true);
+    expect(calls).toBe(1);
+    expect((await getAsset(token))?.status).toBe('OK');
+    expect(calls).toBe(2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalNow;
+  }
+});

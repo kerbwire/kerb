@@ -25,7 +25,7 @@ bun run typecheck
 pnpm --dir frontend test
 bun --no-env-file test ./frontend/tests/*.test.ts ./frontend/tests/*.test.tsx
 pnpm --dir frontend build
-bun --no-env-file scripts/postgres-smoke.ts "$LOCAL_PG_URL"    # disposable loopback Postgres only
+bun --no-env-file scripts/postgres-smoke.ts "$LOCAL_PG_URL" --restore    # disposable loopback Postgres only
 DATA_ONLY=true bun --no-env-file scripts/verify-chain.ts --check    # live reads, no edits
 DATA_ONLY=false KERB_FEE_BPS=0 bun --no-env-file scripts/simulate-mainnet.ts  # eth_call, no sends
 ```
@@ -74,7 +74,7 @@ GRANT SELECT (ticker, ts) ON public.premium_obs TO kerb_monitor;
 GRANT SELECT (id, action) ON public.audit_log TO kerb_monitor;
 ```
 
-The monitor polls every minute. Alert on three consecutive failures of liveness/commit or DB access, a pending submission older than ten minutes, a TSLA recorder point older than three minutes or unavailable, and a missing TSLA reference or one older than 15 minutes during scheduled US market hours. TSLA is a canary, not an all-listings check. Use `KERB_MONITOR_EXPECT_HISTORY=false` only on a staging database or a deployment intentionally without a recorder. Pause, unpause and gate changes are posted without actor, reason or user data. Alerts retry if not accepted; review `audit_log` after monitor downtime, since its cursor is in memory.
+The monitor polls every minute. Set `RECORDER_INTERVAL_S` on both the recorder and the monitor to the same value. Alert on three consecutive failures of liveness/commit or DB access, a pending submission older than ten minutes, a missing TSLA recorder point or one older than the recording interval plus one minute (three minutes minimum), and a missing TSLA reference or one older than 15 minutes during scheduled US market hours. TSLA is a canary, not an all-listings check. Use `KERB_MONITOR_EXPECT_HISTORY=false` only on a staging database or a deployment intentionally without a recorder. Pause, unpause and gate changes are posted without actor, reason or user data. Alerts retry if not accepted; review `audit_log` after monitor downtime, since its cursor is in memory.
 The recorder freshness check uses PostgreSQL's clock, not the monitor host's clock.
 
 1. Run `bun --no-env-file scripts/monitor.ts --test-delivery` and verify that the primary and backup receive the test incident. A 2xx alone does not prove the page reached a person.
@@ -94,6 +94,8 @@ The recorder freshness check uses PostgreSQL's clock, not the monitor host's clo
    Record returned gate IDs with the signed documents. The API refuses excluded/unknown regions. A row is not a replacement for the original approval or the wallet declaration.
 
 2. A separate closed test uses `DATA_ONLY=false`, `TESTER_MODE=true`, `KERB_FEE_BPS=0`, no fee recipient and `RUN_RECORDER=false`. Assign only approved tester wallet/region pairs and use a separate receipt key. The trusted edge must report the tester's registered country. Public trading uses `TESTER_MODE=false`, `RECEIPT_SIGNER=kms`, `RECEIPT_KMS_KEY_ID`, `AWS_REGION`, and an independently verified receive-only fee wallet if fees are enabled. Restrict the service identity to `kms:GetPublicKey`/`kms:Sign` on that receipt key; it never holds user funds.
+   Before enabling routing, run `bun --no-env-file scripts/check-receipt-signer.ts "$EXPECTED_SIGNER"` in the private production trading environment. Use the independently recorded public signer address. The check makes one KMS challenge signature after matching the address. It sends no transaction and stores no receipt.
+
 3. Verify missing gate, excluded/unknown geography, missing or mismatched tester, missing declaration, pause and revocation in staging before activation. After successful simulations and operator approval, set `ROUTING_ENABLED=true`; use `bun --no-env-file scripts/verify-release.ts "$TRADE_ORIGIN" "$sha" "$EXPECTED_COUNTRY" trade "$EXPECTED_SIGNER" "$APPROVED_FEE_BPS" "$APPROVED_FEE_RECIPIENT"` (omit recipient for zero fees). For the closed profile use `"$TEST_ORIGIN" "$sha" - closed-test "$EXPECTED_TEST_SIGNER"` and separately check an approved wallet from its registered country. Obtain expected signer addresses independently of the API.
 4. Follow [the acceptance checklist](ACCEPTANCE.md) within the approved test scope. Check exact token/amount/recipient/fee/minimum, final wallet simulation, canonical transaction, reconciliation and signed receipt. Verify affected listings/directions rather than extrapolating from TSLA. Two confirmations are not finality. Build recovery IDs do not prove settlement.
 
@@ -109,6 +111,8 @@ The recorder freshness check uses PostgreSQL's clock, not the monitor host's clo
 The registry retains the project catalog, not a promise of market liquidity. `DATA_ONLY=true bun --no-env-file scripts/verify-chain.ts --output /tmp/kerb-registry.json` generates a review candidate; inspect the changes before replacing the committed file. Routes whose applicable $5 price-impact probe cannot be verified are refused at quote and build re-quote time. A smaller trade that cannot use the probe still needs an executable quote and exact minimum protection.
 
 ## Information-only Railway profile
+
+For a low-volume comparison site, use `RECORDER_INTERVAL_S=600` for ten-minute chart samples. A finer chart interval can contain empty buckets. The visitor board still refreshes on demand with a 30-second cache.
 
 The optional `scripts/information-server.ts` entry point serves the comparison site and read-only MCP on one public port. Build with the public snapshot revision as `KERB_COMMIT`. Set the container command to `bun --no-env-file scripts/information-server.ts`. Check `/v1/health` before cutover and confirm the release revision, assets, config, market JSON, history and tool list afterwards.
 

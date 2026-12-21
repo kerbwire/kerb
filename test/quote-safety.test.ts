@@ -16,6 +16,7 @@ const realReadTokenMark = feeds.readTokenMark;
 const realQuotePlan = routes.quotePlan;
 const realRhcClient = clients.rhcClient;
 let active = true;
+let gasReads = 0, feedReads = 0, markReads = 0;
 let ethPrice: number | null = null;
 let zeroOutput = false;
 let conversionFailure: Error | null = null;
@@ -32,13 +33,13 @@ mock.module('../src/marks/robinhood', () => ({
   ...marks,
   getAsset: (...args: Parameters<typeof marks.getAsset>) => active ? Promise.resolve(undefined) : realGetAsset(...args),
   getShareMark: (...args: Parameters<typeof marks.getShareMark>) => active
-    ? Promise.resolve({ source: 'robinhood_rhj' as const, basis: 'per_share' as const, bid: pricePerShare(100), ask: pricePerShare(100), mid: pricePerShare(100), isTradingHalt: false, generatedAt: new Date(Date.now() - 3_600_000).toISOString(), staleSeconds: 3600 })
+    ? (markReads++, Promise.resolve({ source: 'robinhood_rhj' as const, basis: 'per_share' as const, bid: pricePerShare(100), ask: pricePerShare(100), mid: pricePerShare(100), isTradingHalt: false, generatedAt: new Date(Date.now() - 3_600_000).toISOString(), staleSeconds: 3600 }))
     : realGetShareMark(...args),
 }));
 mock.module('../src/marks/chainlink', () => ({
   ...feeds,
   ethUsd: () => active ? Promise.resolve(ethPrice) : realEthUsd(),
-  readTokenMark: (...args: Parameters<typeof feeds.readTokenMark>) => active ? Promise.resolve(null) : realReadTokenMark(...args),
+  readTokenMark: (...args: Parameters<typeof feeds.readTokenMark>) => active ? (feedReads++, Promise.resolve(null)) : realReadTokenMark(...args),
 }));
 mock.module('../src/venues/routes', () => ({
   ...routes,
@@ -53,10 +54,10 @@ mock.module('../src/venues/routes', () => ({
 }));
 mock.module('../src/chain/clients', () => ({
   ...clients,
-  rhcClient: () => active ? { getGasPrice: async () => 1_000_000_000n } : realRhcClient(),
+  rhcClient: () => active ? { getGasPrice: async () => { gasReads++; return 1_000_000_000n; } } : realRhcClient(),
 }));
 
-const { getQuote } = await import('../src/quote/engine');
+const { getQuote, boardReads } = await import('../src/quote/engine');
 const { planFromOption, requoteGuard } = await import('../src/build/builder');
 afterAll(() => { active = false; });
 
@@ -176,4 +177,24 @@ describe('quote cost and reference safety', () => {
       await expect(requoteGuard(planFromOption(option, side), BigInt(option.swapInRaw), BigInt(option.minOutRaw), side, option.kerbFee.bps, option)).resolves.toBeDefined();
     }
   });
+});
+
+
+test('information board shares gas and marks, while direct and trading quotes keep their own checks', async () => {
+  setEnvForTests({ DATA_ONLY: 'true', ROUTING_ENABLED: 'false' });
+  const shared = boardReads();
+  const buy = { ticker: 'TSLA', side: 'buy' as const, amount: '100' };
+  gasReads = feedReads = markReads = 0;
+  try {
+    await expect(getQuote({ ...buy, amount: '0.01' }, shared)).rejects.toThrow('minimum');
+    expect([gasReads, feedReads, markReads]).toEqual([0, 0, 0]);
+    const values = await Promise.all([getQuote(buy, shared), getQuote({ ...buy, side: 'sell', amount: '1' }, shared)]);
+    expect(values.every(q => q.routes.length > 0)).toBe(true);
+    expect([gasReads, feedReads, markReads]).toEqual([1, 0, 1]);
+    await getQuote(buy);
+    expect([gasReads, feedReads, markReads]).toEqual([2, 1, 2]);
+    setEnvForTests({ DATA_ONLY: 'false', ROUTING_ENABLED: 'true' });
+    await getQuote(buy, shared);
+    expect([gasReads, feedReads, markReads]).toEqual([3, 2, 3]);
+  } finally { setEnvForTests({}); }
 });

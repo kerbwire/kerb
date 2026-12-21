@@ -5,7 +5,7 @@
  */
 import { env } from '../config/env';
 import { enabledTickers, listingId, type Listing } from '../config/registry';
-import { getQuote, type Quote, type RouteOption } from './engine';
+import { boardReads, getQuote, type Quote, type RouteOption } from './engine';
 import { Decimal } from '../normalize/units';
 import { getShareMark } from '../marks/robinhood';
 
@@ -64,16 +64,17 @@ async function buildBoard(): Promise<Board> {
   // Leave room for a sell above the reference price: the cap also applies to gross proceeds.
   const probeUsd = String(Math.min(100, Math.max(1, Math.floor(MAX_TRADE_USD / (1 + POOL_SANITY_BPS / 10_000)))));
   const rows: BoardRow[] = [];
+  const shared = env().DATA_ONLY ? boardReads() : undefined;
   // Limit concurrent tickers to avoid a cold board overwhelming the public RPC.
   for (let i = 0; i < tickers.length; i += 3) {
     const batch = await Promise.all(tickers.slice(i, i + 3).map(async (t): Promise<BoardRow> => {
       try {
-        const buy = await getQuote({ ticker: t.ticker, side: 'buy', amount: probeUsd });
+        const buy = await getQuote({ ticker: t.ticker, side: 'buy', amount: probeUsd }, shared);
         const refMid = buy.reference ? new Decimal(buy.reference.mid) : buy.routes[0] ? new Decimal(buy.routes[0].execPricePerShare) : null;
-        const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(probeUsd).div(refMid).toDecimalPlaces(8, Decimal.ROUND_DOWN).toString() }).catch(() => null) : null;
+        const sell = refMid ? await getQuote({ ticker: t.ticker, side: 'sell', amount: new Decimal(probeUsd).div(refMid).toDecimalPlaces(8, Decimal.ROUND_DOWN).toString() }, shared).catch(() => null) : null;
         return toRow(t.ticker, t.name, buy, sell, t.listings);
       } catch {
-        const ref = await getShareMark(t.ticker);
+        const ref = await (shared ? shared.mark(t.ticker) : getShareMark(t.ticker));
         const reference = ref ? { source: ref.source, basis: ref.basis, bid: ref.bid.toString(), ask: ref.ask.toString(), mid: ref.mid.toString(), generatedAt: ref.generatedAt, staleSeconds: ref.staleSeconds } : null;
         return { ticker: t.ticker, name: t.name, reference, listings: [], crossIssuerBuyGapBps: null, error: 'Quote unavailable; try again later.' };
       }

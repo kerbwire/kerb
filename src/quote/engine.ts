@@ -93,7 +93,27 @@ export const QUOTE_TTL_MS = 30_000;
 const GAS_OVERHEAD = 140_000n; // permit + fee transfer + settle/sweep around the swap
 const REF_STALE_S = 15 * 60;
 
-export async function getQuote(req: QuoteRequest): Promise<Quote> {
+// Created once per information board. Never share inputs with executable quotes.
+export function boardReads() {
+  let gas: Promise<[bigint, number | null]> | undefined;
+  const marks = new Map<string, { at: number; pending: Promise<ShareMark | null> }>();
+  return {
+    gas: () => gas ??= Promise.all([rhcClient().getGasPrice(), ethUsd()]),
+    mark(ticker: string) {
+      const hit = marks.get(ticker);
+      if (hit && Date.now() - hit.at < 5_000) {
+        return hit.pending.then(ref => ref && ({
+          ...ref, staleSeconds: Math.max(ref.staleSeconds, Math.round((Date.now() - Date.parse(ref.generatedAt)) / 1000)),
+        }));
+      }
+      const pending = getShareMark(ticker);
+      marks.set(ticker, { at: Date.now(), pending });
+      return pending;
+    },
+  };
+}
+
+export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boardReads>): Promise<Quote> {
   const e = env();
   const t = getTicker(req.ticker);
   if (!t) throw new QuoteError('TICKER_NOT_ENABLED', `${req.ticker} is not enabled`);
@@ -103,11 +123,16 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
   const amount = new Decimal(req.amount);
   if (!amount.isFinite() || amount.lte(0)) throw new QuoteError('AMOUNT_TOO_SMALL', 'amount must be positive');
 
-  const [ref, gasPrice, ethPx] = await Promise.all([getShareMark(t.ticker), rhcClient().getGasPrice(), ethUsd()]);
-  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= REF_STALE_S ? pricePerShare(ref.mid) : null;
   if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
-  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
   if (req.side === 'buy' && amount.lt(1)) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum 1 USD');
+
+  const shared = e.DATA_ONLY ? board : undefined;
+  const [ref, [gasPrice, ethPx]] = await Promise.all([
+    shared ? shared.mark(t.ticker) : getShareMark(t.ticker),
+    shared ? shared.gas() : Promise.all([rhcClient().getGasPrice(), ethUsd()]),
+  ]);
+  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= REF_STALE_S ? pricePerShare(ref.mid) : null;
+  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
 
   const routes: RouteOption[] = [];
   const refusals: Refusal[] = [];
@@ -145,8 +170,9 @@ export async function getQuote(req: QuoteRequest): Promise<Quote> {
 
   routes.sort((a, b) => compareRoutes(a, b, req.side));
 
+  // The board omits the supplementary feed. Keep it in all direct quotes.
   const chainlink = [];
-  for (const l of t.listings) if (l.issuer === 'robinhood') {
+  if (!shared) for (const l of t.listings) if (l.issuer === 'robinhood') {
     const m = await readTokenMark(l.chainlinkFeed);
     if (m) chainlink.push({ listingId: listingId(l), basis: 'per_token' as const, price: m.price.toString(), updatedAt: m.updatedAt, staleSeconds: m.staleSeconds });
   }

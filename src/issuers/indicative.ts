@@ -1,5 +1,5 @@
-import type { Address, PublicClient } from 'viem';
-import { bscClient, ethClient } from '../chain/clients';
+import { HttpRequestError, RpcRequestError, TimeoutError, type Address } from 'viem';
+import { comparisonOracleClient } from '../chain/clients';
 import { ondoSharesOracleAbi } from '../chain/abis';
 import { ADDR } from '../config/constants';
 import { enabledTickers } from '../config/registry';
@@ -10,23 +10,33 @@ type Value = readonly [bigint, boolean];
 type Network = 'bsc' | 'ethereum';
 const MAX_AGE = 25_000;
 
-async function read(client: PublicClient, address: Address, assets: Address[]) {
-  const contracts = assets.map(asset => ({
-    address, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [asset],
-  } as const));
-  const responses = await client.multicall({ contracts, allowFailure: true });
-  const values = new Map<string, Value>();
-  responses.forEach((response, i) => {
-    if (response.status === 'success') values.set(assets[i].toLowerCase(), response.result);
-  });
-  return values;
+// Viem nests the transport error under the failed contract call. Never log
+// error messages, raw responses or URLs, which may contain provider keys.
+function failure(error: unknown, now: number) {
+  for (let i = 0; i < 10 && error instanceof Error; i++, error = error.cause) {
+    if (error instanceof TimeoutError) return { reason: 'timeout', delay: 0 };
+    if (error instanceof HttpRequestError || error instanceof RpcRequestError) {
+      const limited = error.status === 429 ||
+        (error instanceof RpcRequestError && [429, -32005, -32007].includes(error.code));
+      const after = error.headers?.get('retry-after')?.trim();
+      const requested = after && /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after ?? '') - now;
+      const delay = Number.isSafeInteger(requested) && requested > 0 ? requested : limited ? 60_000 : 0;
+      const reason = limited ? 'rate-limited' : error.status ? 'http-' + error.status :
+        error instanceof RpcRequestError ? 'rpc' : 'network';
+      return { reason, delay };
+    }
+  }
+  return { reason: 'contract', delay: 0 };
 }
 
-export function shareReads(load: () => Promise<Map<string, Value>>, now = Date.now) {
+export function shareReads(load: (backoff: (ms: number) => void) => Promise<Map<string, Value>>, now = Date.now) {
+  let retryAt = 0;
+  const backoff = (ms: number) => { retryAt = Math.max(retryAt, now() + ms); };
   let snapshot: { at: number; pending: Promise<Map<string, Value>> } | undefined;
   return async (asset: Address) => {
     if (!snapshot || now() - snapshot.at >= MAX_AGE) {
-      snapshot = { at: now(), pending: load() };
+      if (now() < retryAt) throw new Error('Conversion unavailable');
+      snapshot = { at: now(), pending: load(backoff) };
     }
     const current = snapshot;
     const value = (await current.pending).get(asset.toLowerCase());
@@ -49,5 +59,29 @@ function catalog(network: Network) {
   return [...assets];
 }
 
-export const indicativeBsc = shareReads(() => read(bscClient(), ADDR.ondoSharesOracleBsc, catalog('bsc')));
-export const indicativeEth = shareReads(() => read(ethClient(), ADDR.ondoSharesOracleEth, catalog('ethereum')));
+export function comparisonReader(network: Network, now = Date.now) {
+  const address = network === 'bsc' ? ADDR.ondoSharesOracleBsc : ADDR.ondoSharesOracleEth;
+  return shareReads(async backoff => {
+    const assets = catalog(network);
+    const contracts = assets.map(asset => ({
+      address, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [asset],
+    } as const));
+    const responses = await comparisonOracleClient(network).multicall({ contracts, allowFailure: true });
+    const values = new Map<string, Value>();
+    const reasons = new Set<string>();
+    responses.forEach((response, i) => {
+      if (response.status === 'success') values.set(assets[i].toLowerCase(), response.result);
+      else {
+        const { reason, delay } = failure(response.error, now());
+        if (delay) backoff(delay);
+        reasons.add(reason);
+      }
+    });
+    // One failed eth_call can appear as failures on every asset in the network.
+    if (reasons.size) console.warn('[ondo] comparison read failed', network, [...reasons].join(','), assets.length - values.size, 'of', assets.length);
+    return values;
+  }, now);
+}
+
+export const indicativeBsc = comparisonReader('bsc');
+export const indicativeEth = comparisonReader('ethereum');
