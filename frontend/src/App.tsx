@@ -6,7 +6,7 @@ import { parseReview } from '../../src/markets/review';
 import { Dashboard } from './Dashboard';
 import { DocsPage } from './Docs';
 import { MotionContext } from './components/motion';
-import { createKerbClient } from '../../src/client';
+import { readStartupConfig } from './dashboard/marketRequests';
 import { WalletLifecycle, type WalletView } from './wallet-lifecycle';
 import type { WalletSession } from './wallet';
 export function navigate(to:string){history.pushState(null,'',to);window.dispatchEvent(new PopStateEvent('popstate'));}
@@ -19,7 +19,7 @@ export default function App(){
  const [walletView,setWalletView]=useState<WalletView>({wallets:[],wallet:null,pending:false,busy:false,message:''});
  const wallet=walletView.wallet;
  const onWallet=useCallback((next:WalletSession|null,expected:WalletSession|null)=>{if(!next&&expected)lifecycle.invalidate(expected)},[lifecycle]);
- useEffect(()=>{const unsubscribe=lifecycle.subscribe(setWalletView);lifecycle.start();let active=true;createKerbClient().config().then(config=>{if(active)lifecycle.setConfig(config)}).catch(()=>{if(active)lifecycle.setConfig(null)});return()=>{active=false;unsubscribe()}},[lifecycle]);
+ useEffect(()=>{const unsubscribe=lifecycle.subscribe(setWalletView);lifecycle.start();let active=true;readStartupConfig().then(config=>{if(active)lifecycle.setConfig(config)}).catch(()=>{if(active)lifecycle.setConfig(null)});return()=>{active=false;unsubscribe()}},[lifecycle]);
  const [hash,setHash]=useState(location.hash);
  const previousPath=useRef<string|null>(null);
  useEffect(()=>{const onPop=()=>{setUrl(location.pathname+location.search);setHash(location.hash)};window.addEventListener('popstate',onPop);window.addEventListener('hashchange',onPop);const onLink=(e:MouseEvent)=>{const a=e.target instanceof Element?e.target.closest('a'):null;if(a&&a.origin===location.origin&&!a.hasAttribute('download')&&!a.target&&!e.defaultPrevented&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();const to=a.pathname+a.search+a.hash;if(to===location.pathname+location.search+location.hash){const anchor=anchorFor(a.hash);if(anchor)focusAnchor(anchor)}else navigate(to)}};document.addEventListener('click',onLink);return()=>{window.removeEventListener('popstate',onPop);window.removeEventListener('hashchange',onPop);document.removeEventListener('click',onLink);};},[]);
