@@ -1,0 +1,82 @@
+.desk-receipts { --ledger-cols: 12% 25% 18.5% 24% 20.5% }
+.ledger-find,.ledger-tools,.ledger-tabs,.ledger-filters,.directory-latest { display: flex; align-items: center }
+.ledger-find { gap: 16px }
+.ledger-find .desk-search { flex: 1; height: 52px; font-size: 17px }
+.ledger-find .desk-cta { height: 52px; gap: .25em }
+.desk-receipts .field-error { padding-top: 12px }
+.ledger-tools { justify-content: space-between; border-bottom: 1px solid var(--rule); padding-top: 35px }
+.ledger-tabs { gap: 54px; font-size: 18px }
+.ledger-tabs button { position: relative; color: var(--soft); min-height: 51px }
+.ledger-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600 }
+.ledger-tabs button[aria-pressed=true]::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; border-radius: 1px; background: currentColor }
+.ledger-filters { gap: 12px; margin-bottom: 8px }
+.ledger-filters select { height: 39px; font-size: 14px }
+.ledger-filter,.ledger-empty p span+span { display: none }
+.ledger-empty { display: grid; justify-items: center; text-align: center }
+.ledger-empty img {
+  width: 270px; aspect-ratio: 1; object-fit: contain; margin-top: 3px;
+  mask-image: radial-gradient(circle closest-side,black 57%,rgb(0 0 0 / .97) 78%,transparent);
+}
+.ledger-empty h2 { font: 500 29px/1.35 'Plus Jakarta Sans',sans-serif; letter-spacing: -.043em; margin-top: -3px }
+.ledger-empty p { font-size: 16px; margin: 9px 0 25px; letter-spacing: -.015em }
+.ledger-empty .desk-cta { min-width: 202px }
+.directory-latest { font-size: 15px; font-weight: 500; color: var(--soft); text-align: left }
+.ledger-row,.ledger-labels,.ledger-open { display: grid; align-items: center; grid-template-columns: var(--ledger-cols) }
+.ledger-row,.ledger-labels { border-bottom: 1px solid var(--rule) }
+.ledger-labels { height: 58px; color: var(--dim); padding-top: 11px; font-size: 14px }
+.ledger-open { grid-area: 1/1/2/-1; min-height: 98px; text-align: left; font-size: 17px }
+.ledger-identity,.ledger-state,.ledger-copy { display: flex; align-items: center; gap: 14px; min-width: 0 }
+.ledger-identity strong,.ledger-amount { font-size: 18px }
+.ledger-identity small,.ledger-time small { display: block; font-size: 14px }
+.ledger-state { grid-column: 5; font-size: 16px; gap: 9px; color: var(--soft) }
+.ledger-state[data-status="Needs review"] { color: #ebc386 }
+.ledger-state[data-status="Settled"] { color: var(--teal) }
+.ledger-state[data-status="Failed or expired"] { color: #eb9d93 }
+.ledger-row :is(.ledger-copy,.manual-copy) { grid-area: 1/4; z-index: 1; justify-self: start }
+.ledger-copy,.manual-copy { font: 400 15px/1.4 ui-monospace,monospace; max-width: 100%; min-height: 44px; color: #d3d7d2; background: transparent }
+.ledger-approvals>p { padding: 24px 0 }
+.ledger-approvals>div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--rule) }
+.ledger-approvals button { overflow-wrap: anywhere; text-align: left }
+.desk-receipts>.desk-outline { margin-top: 20px }
+@media (hover:hover) {
+  .ledger-row:hover { background: var(--field) }
+  .ledger-copy:hover,.directory-latest:hover { color: var(--teal) }
+}
+@media (max-width: 1050px) {
+  .ledger-copy,.ledger-state { font-size: 14px }
+  .ledger-identity strong,.ledger-amount { font-size: 16px }
+  .ledger-identity { gap: 8px }
+  .ledger-tabs { gap: 25px }
+}
+@media (max-width: 800px) {
+  .ledger-find { gap: 10px }
+  .ledger-find .desk-search { height: 44px }
+  .ledger-find .desk-cta { min-height: 44px; height: 44px; padding: 0 18px; font-size: 14px }
+  .ledger-find .desk-cta span,.ledger-empty p span:first-child,.ledger-filters,.ledger-labels { display: none }
+  .ledger-tools { padding-top: 18px }
+  .ledger-tabs { font-size: 15px; gap: 35px }
+  .ledger-tabs button { min-height: 42px; padding-bottom: 2px }
+  .ledger-filter { display: grid; place-items: center; width: 44px; height: 42px; color: var(--soft) }
+  .ledger-empty img { margin: 41px 0 12px; width: min(236px,72vw) }
+  .ledger-empty h2 { font-size: 22px }
+  .ledger-empty p { font-size: 14px }
+  .ledger-empty p span+span { display: inline }
+  .ledger-empty .desk-cta { min-width: 190px }
+  .ledger-row { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 1fr 44px; padding: 16px 0 6px }
+  .ledger-open { grid-area: 1/1/-1/-1; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto 44px; min-height: 82px }
+  .ledger-identity { grid-area: 1/1/3/2; gap: 12px; --logo: 34px }
+  .ledger-amount { grid-area: 1/2; text-align: right; font-size: 15px }
+  .ledger-time { grid-area: 2/2; text-align: right; font-size: 12px; color: var(--dim) }
+  .ledger-time small { display: inline; margin-left: 6px; font-size: 12px }
+  .ledger-state { grid-area: 3/1/4/-1; margin-right: 136px; margin-left: 46px; font-size: 13px; gap: 6px }
+  .ledger-state svg { width: 15px }
+  .ledger-row :is(.ledger-copy,.manual-copy) { grid-area: 2/2; font-size: 13px; max-width: 130px; gap: 8px }
+}
+@media (max-width: 365px) {
+  .ledger-tools { gap: 6px }
+  .ledger-tabs { gap: 20px; font-size: 14px }
+  .ledger-find .desk-search input::placeholder { font-size: 12px }
+  .ledger-state { margin-left: 0 }
+}
+.ledger-local dd { overflow-wrap: anywhere }
+.ledger-local dt { flex: none }

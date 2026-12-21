@@ -1,0 +1,109 @@
+.desk-watch {
+  display: grid; grid-template-columns: 32.7% minmax(0,1fr); column-gap: 3.3%;
+  padding-bottom: 18px;
+}
+.watch-mobile,.watch-tools .watch-open-search,.watch-tools h2 { display: none }
+.watch-library { padding-right: 9%; border-right: 1px solid var(--rule); min-width: 0 }
+.watch-tools { display: flex; gap: 15px; padding-top: 2px }
+.watch-tools .desk-search { flex: 1; font-size: 15px }
+.watch-tools .desk-outline { padding-inline: 17px; gap: 19px; font-size: 15px }
+.watch-label { display: flex; justify-content: space-between; padding: 33px 58px 12px 8px; font-size: 14px; color: var(--dim); border-bottom: 1px solid var(--rule) }
+.watch-intro { font-size: 14px; line-height: 1.6; color: var(--soft); padding: 20px 0 0 }
+.watch-intro strong { color: var(--ink) }
+.watch-rows { --height: clamp(72px,10.22dvh,92px); max-height: max(390px,100dvh - 339px) }
+.watch-intro ~ .watch-rows { max-height: max(325px,100dvh - 411px) }
+.watch-row { display: flex; min-height: var(--height); position: relative; isolation: isolate }
+.watch-row::before { content: ''; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid var(--rule) }
+.watch-row[data-active=true]::before { inset-block: 3px; background: var(--selected); border-radius: 5px; border-color: transparent }
+.watch-row[data-active=true] .watch-value { color: var(--teal) }
+.watch-row>button:first-child { flex: 1; min-width: 0; gap: 16px; padding-left: 13px; display: flex; align-items: center; text-align: left; font-size: 18px }
+.watch-row>button:focus-visible,.directory-line :is(a,button):focus-visible { outline-offset: -2px }
+.watch-symbol { min-width: 0; flex: 1; display: grid; gap: 1px }
+.watch-symbol small { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-size: 14px }
+.watch-row .desk-star { flex: none; width: 54px }
+.watch-value { max-width: 43%; font-size: 18px; white-space: nowrap }
+.watch-value small { font-size: 14px }
+.watch-prices { min-width: 0; position: relative }
+.watch-focus { display: flex; align-items: center; gap: 16px; padding-right: 210px; --logo: 48px; min-height: 49px }
+.watch-focus h2,.watch-tools h2 { font: 600 24px/1.3 'Plus Jakarta Sans', sans-serif; letter-spacing: -.035em }
+.watch-focus>span:nth-child(3) { color: var(--soft); font-size: 18px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.watch-prices .desk-cta { position: absolute; top: 1px; right: 0; min-width: 200px; gap: .25em }
+.watch-chart-head { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; margin-top: 43px }
+.watch-chart-head h3 { font-size: 20px; font-weight: 500; letter-spacing: -.04em; color: var(--ink) }
+.watch-chart-head>span>span:first-child { padding-inline: 8px }
+.watch-no-chart { min-height: 270px; display: flex; align-items: center; justify-content: center; font-size: 15px; gap: 12px; color: var(--dim) }
+.watch-chart { --history-ink: var(--ink); --history-rule: #2c3530; --history-muted: var(--soft); --history-sage: var(--teal); position: relative }
+.watch-chart .price-history-legend { padding-top: 28px; margin-bottom: 0; gap: 0; color: var(--soft) }
+.watch-chart .price-history-legend>div { width: 29%; display: grid; gap: 3px }
+.watch-chart .price-history-legend dt { font-size: 15px; gap: 9px }
+.watch-chart .price-history-legend svg { width: 24px }
+.watch-chart .price-history-legend dd { font-size: clamp(22px,1.96vw,28px); font-weight: 500 }
+.watch-chart .price-history-buy-1 { --history-series: #c1a0ec; --history-dash: none }
+.watch-chart .price-history-reference { --history-series: #d3d7d2; --history-stroke: 2; --history-dash: 6 5 }
+.watch-chart .price-history-chart { margin: 33px 0; grid-template-columns: minmax(0,1fr) auto; gap: 0 24px }
+.watch-chart .price-history-y { grid-column: 2; grid-row: 1; font-size: 13px; color: var(--dim); font-weight: 400 }
+.watch-chart .price-history-x { grid-column: 1; font-size: 13px; margin-top: 6px; color: var(--dim); font-weight: 400 }
+.watch-chart .price-history-plot { grid-column: 1; grid-row: 1; height: clamp(185px,100dvh - 574px,400px) }
+.watch-chart .price-history-grid { stroke-dasharray: 3 4 }
+.watch-chart .price-history-timestamp { position: absolute; right: 0; bottom: -25px; font-size: 12px }
+.watch-chart .price-history-timestamp[data-inspecting=false] { display: none }
+.watch-chart:not(:focus-within,:hover) .price-history-cursor { display: none }
+.kerb-desk .watch-chart-note { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 14px; letter-spacing: -.01em }
+@media (hover:hover) {
+  .watch-row[data-active=false]:hover { background: #121a15 }
+}
+@media (max-width: 1150px) {
+  .desk-watch { grid-template-columns: minmax(302px,35%) minmax(0,1fr); column-gap: 2.5% }
+  .watch-library { padding-right: 5% }
+  .watch-tools .desk-outline { padding-inline: 12px; gap: 7px }
+  .watch-row>button:first-child { padding-left: 9px; font-size: 16px; gap: 10px }
+  .watch-row .desk-star { width: 43px }
+  .watch-value { font-size: 16px }
+  .watch-label { padding-right: 44px }
+  .watch-chart .price-history-legend>div { width: 33.3% }
+  .watch-chart .price-history-legend dt { font-size: 13px; gap: 5px }
+  .watch-chart .price-history-legend svg { width: 16px }
+  .watch-prices .desk-cta { min-width: 160px; font-size: 15px; padding: 0 15px }
+  .watch-focus { padding-right: 170px; gap: 10px }
+  .watch-focus>span:nth-child(3) { font-size: 15px }
+}
+@media (max-width: 800px) {
+  .desk-watch { display: flex; flex-direction: column-reverse; padding-bottom: 0 }
+  .watch-desktop,.watch-chart-head h3,.watch-focus>span:nth-child(3),.watch-label,.watch-chart-note svg { display: none }
+  .watch-mobile,.watch-tools h2 { display: inline }
+  .watch-focus { --logo: 32px; min-height: 32px; padding: 6px 0 0; gap: 10px }
+  .watch-focus h2 { font-size: 20px }
+  .watch-focus .watch-mobile { margin-left: auto; font-size: 22px }
+  .watch-focus .watch-mobile small { font-size: 14px }
+  .watch-chart-head { font-size: 13px; margin-top: 8px; font-weight: 400 }
+  .watch-chart { display: flex; flex-direction: column-reverse }
+  .watch-chart .price-history-chart { margin: 12px 0 14px; gap: 0 8px }
+  .watch-chart .price-history-plot { height: clamp(130px,36vw,240px) }
+  .watch-chart .price-history-y,.watch-chart .price-history-x { font-size: 11px }
+  .watch-chart .price-history-y span:nth-child(even) { display: none }
+  .watch-chart .price-history-x { margin-top: 0 }
+  .watch-chart .price-history-legend { gap: 6px; padding-top: 0; justify-content: space-between }
+  .watch-chart .price-history-legend>div { width: auto }
+  .watch-chart .price-history-legend dt { gap: 5px; font-size: clamp(10px,3.1vw,14px) }
+  .watch-chart .price-history-legend svg { width: 15px }
+  .watch-chart .price-history-legend dd { display: none; font-size: 14px }
+  .watch-chart:has([data-inspecting=true]) dd { display: block }
+  .watch-chart .price-history-timestamp { position: static; text-align: right; margin-top: 6px }
+  .kerb-desk .watch-chart-note { font-size: 12px; padding: 9px 0 14px }
+  .watch-prices .desk-cta { position: static; display: flex; width: 100%; min-height: 42px; font-size: 14px }
+  .watch-no-chart { min-height: 150px }
+  .watch-library { padding: 16px 0 0; border: 0 }
+  .watch-tools { align-items: center; gap: 7px }
+  .watch-tools h2 { font-size: 16px; margin-right: auto }
+  .watch-tools[data-open=true] h2,.watch-tools[data-open=false] .desk-search,.watch-tools .desk-outline span { display: none }
+  .watch-tools :is(.desk-outline,.watch-open-search) { display: grid; place-items: center; width: 44px; padding: 0; min-height: 44px; border: 0 }
+  .watch-tools .desk-outline svg { width: 22px; height: 22px }
+  .watch-intro { font-size: 13px; padding: 0 0 10px }
+  .watch-rows,.watch-intro ~ .watch-rows { --height: 57px; max-height: none; overflow: visible }
+  .watch-row { margin: 0 -6px; --logo: 30px }
+  .watch-row>button:first-child { font-size: 15px; padding-left: 9px }
+  .watch-symbol { display: flex; gap: 10px; align-items: baseline }
+  .watch-symbol small { font-size: 13px; color: var(--dim) }
+  .watch-row .desk-star { width: 40px }
+  .watch-row .desk-star svg { width: 18px }
+}

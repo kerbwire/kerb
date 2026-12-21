@@ -1,0 +1,156 @@
+/* Option A. Keep the four tools in one workspace, with actions on the first line. */
+.kerb-desk {
+  --ink: #f5f6ef;
+  --soft: #bbc1bc;
+  --dim: #a2aba5;
+  --rule: #292f2c;
+  --paper: #0a0d0b;
+  --raised: #151c18;
+  --field: #111613;
+  --teal: #b4e5ca;
+  --selected: #1c3026;
+  --edge: max(calc((100% - 1276px) / 2), clamp(24px, 10vw - 62px, 82px));
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 16px/1.4 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -.024em;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.kerb-desk :is(button, input, select) { letter-spacing: inherit }
+.kerb-desk :is(button,a) { touch-action: manipulation; transition: background-color .14s, color .14s }
+.kerb-desk :is(a,button,input,summary,select):focus-visible { outline: 2px solid var(--teal); outline-offset: 2px }
+.kerb-desk :is(a,button):disabled { cursor: default }
+.kerb-desk :is(p,small) { color: var(--soft); font-weight: 400; line-height: 1.5 }
+.kerb-desk strong { font-weight: 600 }
+.kerb-desk .field-error { color: #f1a797; font-size: 14px }
+.kerb-desk :where(svg.lucide) { flex: none; stroke-width: 1.65 }
+.kerb-desk :is(.asset-logo,.issuer-logo),.market-chooser .asset-logo {
+  width: var(--logo,36px); height: var(--logo,36px); border: 0; border-radius: 50%; box-shadow: none;
+}
+.kerb-desk .logo-market, .market-chooser .logo-market { padding: 0; background: transparent }
+.kerb-desk .issuer-logo { padding: calc(var(--logo,36px) * .17); background: #ecefed }
+.kerb-desk .issuer-logo:has([src$="robinhood.png"]) { background: #ccfb00 }
+.kerb-desk .issuer-logo.logo-dark:not(:has([src$="robinhood.png"])) { background: #353d38 }
+.kerb-desk .logo-light { background: #ecefed }
+.kerb-desk .logo-unknown { font-size: 11px }
+.kerb-desk .gold-pair { width: var(--logo,36px); min-width: var(--logo,36px); border-radius: 0; overflow: visible }
+.kerb-desk .gold-pair img { width: 64%; height: 64% }
+.desk-header,.desk-content,.desk-foot { margin-inline: var(--edge); min-width: 0 }
+.desk-header {
+  height: 93px; display: grid; grid-template-columns: minmax(0,1fr) min(544px,55vw) minmax(0,1fr);
+  align-items: center; flex: none;
+}
+.desk-header .brand { justify-self: start; gap: 7px; font: 700 23px/1 Inter,sans-serif; letter-spacing: -1.16px }
+.desk-header .brand img { width: 39px; height: 39px }
+.desk-header .brand span { margin: 2px 0 0 4px; font-size: 10px; letter-spacing: 1.14px; font-weight: 700 }
+.desk-nav {
+  display: grid; grid-template-columns: repeat(4,1fr); padding: 4px; min-height: 56px;
+  border-radius: 99px; background: linear-gradient(#222824,#151b17);
+  border: 1px solid #363f39; box-shadow: inset 0 1px #ffffff0c;
+}
+.desk-nav a,.desk-actions,.desk-actions>a,.desk-mode,.desk-foot span,.desk-nav a span {
+  display: flex; align-items: center; gap: 8px; color: var(--soft);
+}
+.desk-nav a { justify-content: center; border-radius: 99px; font-size: 15px; letter-spacing: -.02em }
+.desk-nav a[aria-current] { background: #c5e9d4; color: #101c14; font-weight: 600 }
+.desk-nav a[aria-current] span { color: inherit }
+.desk-actions { justify-self: end; font-size: 15px; gap: 18px; margin-right: 12px }
+.desk-actions>a { min-height: 42px; gap: 9px }
+.desk-mode { white-space: nowrap; gap: 9px; border-left: 1px solid #343d37; padding-left: 18px }
+.desk-content { flex: 1; padding-block: 35px 20px; outline: none }
+.desk-content:has(.deal-flow) { padding-bottom: 12px }
+.desk-content:has(.desk-overview) { padding-top: 0 }
+.desk-alerts:not(:empty) { margin-block: 12px; display: grid; gap: 12px }
+.desk-alerts:empty { display: none }
+.desk-alerts .panel { padding: 20px }
+.desk-foot {
+  min-height: 59px; border-top: 1px solid var(--rule);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 14px; letter-spacing: -.01em;
+}
+.desk-foot span { gap: 12px; font-weight: 400 }
+.desk-foot a { padding-block: 12px }
+.desk-cta,.desk-outline {
+  min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 15px;
+  padding: 0 24px; border-radius: 999px; font-size: 16px; white-space: nowrap; font-weight: 500;
+}
+.desk-cta { color: #101c14; background: #c3eed6 }
+.desk-outline { border: 1px solid #3a443d; min-height: 46px }
+.desk-search {
+  display: flex; align-items: center; min-width: 0; gap: 10px; height: 46px;
+  background: var(--field); padding: 0 13px; border: 1px solid #303a33;
+  border-radius: 9px; color: var(--soft); font-weight: 400;
+}
+.desk-search:focus-within { border-color: var(--teal) }
+.desk-search input { width: 100%; min-width: 0; height: 100%; background: none; color: var(--ink); outline: none!important }
+.desk-search input::placeholder { color: var(--dim); opacity: 1 }
+.desk-search button { display: grid; place-items: center; padding: 8px; margin-right: -8px }
+.desk-filter { position: relative; display: inline-flex; color: var(--ink); font-size: 15px; font-weight: 500 }
+.desk-filter select {
+  appearance: none; height: 46px; line-height: 1.2; width: 100%; color: inherit; text-overflow: ellipsis;
+  background: transparent; padding: 0 35px 0 24px; border-radius: 99px; border: 1px solid #3a443d; cursor: pointer;
+}
+.desk-filter svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none }
+.desk-filter option { color: var(--ink); background: #161e19 }
+.desk-empty { text-align: center; padding: 60px 0 }
+.desk-empty h2 { font: 500 25px/1.25 'Plus Jakarta Sans', sans-serif; letter-spacing: -.04em }
+.desk-empty p { margin: 10px 0 24px }
+.desk-star { display: grid; place-items: center; color: #818c84; min-height: 44px }
+.desk-star[aria-pressed=true] { color: var(--teal) }
+.desk-star[aria-pressed=true] svg { fill: currentColor }
+.desk-star:hover { color: var(--ink) }
+.desk-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #506454 transparent; scroll-padding-block: 4px }
+.desk-scroll:focus-visible { outline: 1px solid var(--teal); outline-offset: 2px }
+.desk-segments { display: inline-flex; border-radius: 50px; padding: 3px; background: #1b221e; min-height: 42px }
+.desk-segments button { flex: 1; border-radius: 50px; padding: 0 10px; white-space: nowrap; color: var(--soft); font-size: 15px }
+.desk-segments button[aria-pressed=true] { background: #35433a; color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px #ffffff0a }
+@media (hover:hover) {
+  .desk-nav a:not([aria-current]):hover,.desk-filter select:hover,.desk-outline:hover { background-color: #ffffff0b }
+  .desk-actions a:hover,.desk-foot a:hover { color: var(--teal) }
+  .desk-cta:hover { background: #d7f9e5 }
+}
+@media (max-width: 1050px) {
+  .desk-actions { gap: 12px; margin-right: 0 }
+  .desk-mode { padding-left: 12px }
+  .desk-actions>a span { display: none }
+  .desk-header .brand span { display: none }
+  .desk-header { grid-template-columns: 1fr min(55vw,485px) 1fr }
+  .desk-nav a { font-size: 14px; gap: 6px }
+}
+@media (max-width: 800px) {
+  .kerb-desk { --edge: clamp(15px,4.62vw,32px); --dock: calc(78px + env(safe-area-inset-bottom)); padding-bottom: var(--dock) }
+  html:has(.kerb-desk) { scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom)) }
+  .desk-header { height: 59px; display: flex; justify-content: space-between; margin: 0; padding-inline: var(--edge); border-bottom: 1px solid var(--rule) }
+  .desk-header .brand { font-size: 17px; letter-spacing: -.83px }
+  .desk-header .brand img { width: 30px; height: 30px }
+  .desk-actions { gap: 0; font-size: 12.5px; letter-spacing: -.018em }
+  .desk-actions>a { justify-content: center; width: 44px }
+  .desk-mode { padding-left: 24px; gap: 14px }
+  .desk-nav {
+    position: fixed; z-index: 45; bottom: 0; inset-inline: 0; background: #111613;
+    border: 0; border-top: 1px solid #323c35; box-shadow: none; border-radius: 0;
+    padding: 8px 0 calc(13px + env(safe-area-inset-bottom)); height: var(--dock);
+  }
+  .desk-nav a { flex-direction: column; justify-content: flex-start; gap: 3px; font-size: 13px; letter-spacing: -.018em }
+  .desk-nav a[aria-current] { color: var(--teal); background: transparent }
+  .desk-nav a span { justify-content: center; width: min(74px,20vw); height: 32px; border-radius: 50px }
+  .desk-nav a[aria-current] span { background: #273c30 }
+  .desk-nav svg { width: 20px; height: 20px }
+  .desk-foot { display: none }
+  .desk-content { padding-block: 23px 16px }
+  .desk-cta,.desk-outline { font-size: 15px }
+  .desk-search { font-size: 14px; height: 44px }
+  .desk-search input { font-size: 16px }
+  .desk-search input::placeholder { font-size: 14px }
+  .desk-segments button { font-size: 14px }
+}
+@media (max-width: 355px) {
+  .desk-nav a { font-size: 12px }
+  .desk-header .brand { gap: 4px }
+  .desk-mode { padding-left: 13px; gap: 8px }
+}

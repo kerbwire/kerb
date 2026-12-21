@@ -1,12 +1,10 @@
-import { concise, OtherRows } from './Markets';
+import { OtherRows } from './Markets';
 import { useState, type ComponentProps } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { OfferLine } from './OfferLine';
 import type { Asset, Quote } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
 import { decimal } from '../live';
-import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import {
-  compactDecimal,
   issuerName,
   quoteRefusalMessage,
   referencePriceLabel,
@@ -67,131 +65,83 @@ export function ComparisonAnalysis({
     for (const r of quote.routes) prices.push(new Decimal(r.execPricePerShare));
   }
   const wide = prices.length > 1 && Decimal.max(...prices).gt(Decimal.min(...prices).mul('1.03'));
+  const cost = metric === 'cost';
+  const buy = (side ?? quote?.side) === 'buy';
+  const routes = quote?.routes ?? [];
+  const offers = other?.data?.offers ?? [];
+  const unavailable = (quote?.refusals ?? []).filter((r,i,all) =>
+    !routes.some(route => route.listingId === r.listingId) && all.findIndex(v => v.listingId === r.listingId) === i);
+  const selected = [...routes.map(r => r.routeId === selectedId), ...unavailable.map(() => false),
+    ...offers.map(o => o.address === other?.active)];
+  const count = selected.length;
+  const pending = loading || other?.loading;
+  const showRef = reference && stocks;
   return (
-    <section className="comparison-analysis panel art-panel layer-frame" aria-busy={loading}>
-      {stocks && (
-        <div className="panel-heading">
-          <div className="asset-title">
-            <AssetLogo ticker={asset.ticker} />
-            <div>
-              <h2>
-                {asset.ticker} <span>{asset.name}</span>
-              </h2>
-              <p>
-                {reference ? (
-                  <time dateTime={reference.generatedAt}>
-                    {referencePriceLabel(reference.source)} · {relativeAge(reference.generatedAt)}
-                  </time>
-                ) : priceLoading ? (
-                  <span className="loading-cue">
-                    <LoaderCircle size={13} aria-hidden="true" />
-                    Loading prices…
-                  </span>
-                ) : (
-                  'Reference price unavailable'
-                )}
-              </p>
-            </div>
-          </div>
-          <strong className="comparison-mark">{reference ? '$' + decimal(reference.mid) : '—'}</strong>
-        </div>
-      )}
-      <div className="comparison-chart-heading">
-        <h3>
-          {metric === 'cost'
-            ? 'Price per ' + unit
-            : (side ?? quote?.side) === 'buy'
-              ? 'What you get'
-              : 'Estimated output'}
-        </h3>
-        <div className="metric-tabs" role="group" aria-label="Comparison measure">
-          <button aria-pressed={metric === 'output'} onClick={() => setMetric('output')}>
-            Net output
+    <section className="desk-analysis" aria-label="Issuer offers" aria-busy={!!pending}>
+      <div className="deal-columns">
+        <span>Issuer<span> and network</span></span>
+        <span>{cost ? 'Network fee' : 'Price / ' + unit}</span>
+        <div className="desk-segments" role="group" aria-label="Comparison measure">
+          <button aria-pressed={!cost} onClick={() => setMetric('output')}>
+            {buy ? (stocks ? 'Shares' : unit === 'troy oz' ? 'Oz' : 'Units') : 'USD'}
           </button>
-          <button aria-pressed={metric === 'cost'} onClick={() => setMetric('cost')}>
-            Costs
-          </button>
+          <button aria-pressed={cost} onClick={() => setMetric('cost')}>Costs</button>
         </div>
       </div>
-      {loading && (
-        <p className="loading-cue" role="status">
-          <LoaderCircle size={14} aria-hidden="true" />
-          {quote ? 'Refreshing quote… Previous quote shown; not available for review.' : 'Loading live routes…'}
-        </p>
-      )}
-      {!loading && error && quote && (
-        <p role="status">Refresh failed. Previous quote shown; refresh before review.</p>
-      )}
-      {stocks &&
-        (!quote ? (
-          loading ? null : error ? (
-            <p>No quote for this amount on Robinhood Chain.</p>
-          ) : (
-            <p>Enter an amount to compare quotes.</p>
-          )
-        ) : !quote.routes.length ? (
-          <p role="status">No routes available for this amount.</p>
-        ) : (
-          <div className="quote-bars">
-            {quote.routes.map((route) => {
-              const perShare =
-                quote.side === 'buy'
-                  ? new Decimal(quote.amount).div(route.expectedShares)
-                  : route.expectedNetUsd
-                    ? new Decimal(route.expectedNetUsd).div(route.expectedShares)
-                    : null;
-              const value =
-                metric === 'cost'
-                  ? (perShare?.toSignificantDigits(14).toFixed() ?? null)
-                  : quote.side === 'buy'
-                    ? route.expectedShares
-                    : route.expectedNetUsd;
-              const unit =
-                metric === 'cost' ? 'USD / share' : quote.side === 'buy' ? `${asset.ticker} shares` : 'USDG';
-              const exact = value === null ? undefined : `${decimal(value)} ${unit}`;
-              const output =
-                value === null
-                  ? 'Unavailable'
-                  : metric === 'output' && quote.side === 'buy'
-                    ? shareEquivalent(value, asset.ticker)
-                    : `${compactDecimal(decimal(value))} ${unit}`;
-              return (
-                <button
-                  key={route.routeId}
-                  className={selectedId === route.routeId ? 'selected' : ''}
-                  onClick={() => onSelect(route.routeId)}
-                  aria-pressed={selectedId === route.routeId}
-                >
-                  <span className="quote-bar-label">
-                    <IssuerLogo issuer={issuerName(route.issuer)} />
-                    <span>
-                      {issuerName(route.issuer)} · {route.symbol}{' '}
-                      {!other && advantage && route === quote.routes[0] && (
-                        <span className="best-price">
-                          {quote.side === 'buy' ? 'Lower cost' : 'Higher return'} · RHC
-                        </span>
-                      )}
-                      <small>Robinhood Chain · USDG</small>
-                      {quote.routes.some((other) => other !== route && other.listingId === route.listingId) && (
-                        <small>{route.routeLabel}</small>
-                      )}
-                    </span>
-                    <strong title={exact}>
-                      {expired
-                        ? 'Expired'
-                        : other && value
-                          ? concise(value) +
-                            ' ' +
-                            (metric === 'cost' ? 'USD / share' : quote.side === 'buy' ? 'shares' : 'USDG')
-                          : output}
-                    </strong>
-                  </span>
-                </button>
-              );
-            })}
+      <div className="deal-offers">
+        {count > 0 ? <div className="offer-stack">
+          <div className="offer-branches" aria-hidden="true">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+              {selected.map((active,i) => {
+                const end = (i + .5) * 100 / count;
+                return <path key={i} data-active={active} vectorEffect="non-scaling-stroke"
+                  d={'M0 50 C44 50 56 ' + end + ' 100 ' + end} />;
+              })}
+            </svg>
+            {selected.map((active,i) => <span key={i} data-active={active} style={{top: (i + .5) * 100 / count + '%'}} />)}
           </div>
-        ))}
-      {other && <OtherRows {...other} cost={metric === 'cost'} />}
+          {!!quote && !!routes.length && <div className="quote-bars">
+            {routes.map(route => {
+              const price = new Decimal(route.expectedShares).gt(0)
+                ? (buy ? new Decimal(quote.amount) : route.expectedNetUsd ? new Decimal(route.expectedNetUsd) : null)
+                    ?.div(route.expectedShares).toSignificantDigits(14).toFixed() ?? null
+                : null;
+              const output = buy ? route.expectedShares : route.expectedNetUsd;
+              const exact = cost ? decimal(price) + ' USD / share' : buy ?
+                shareEquivalent(route.expectedShares, asset.ticker) : decimal(output) + ' USDG';
+              return <button key={route.routeId} className={selectedId === route.routeId ? 'selected' : ''}
+                onClick={() => onSelect(route.routeId)} aria-pressed={selectedId === route.routeId}>
+                <OfferLine issuer={issuerName(route.issuer)} symbol={route.symbol} network="Robinhood Chain" currency="USDG"
+                  unit={unit} price={price} output={output} networkUsd={route.gas.usd} exact={exact}
+                  route={routes.some(r => r !== route && r.listingId === route.listingId) ? route.routeLabel : undefined}
+                  cost={cost} active={selectedId === route.routeId} expired={expired}>
+                  {!other && advantage && route === routes[0] &&
+                    <span className="best-price">{buy ? 'Lower cost' : 'Higher return'} · RHC</span>}
+                </OfferLine>
+              </button>;
+            })}
+          </div>}
+          {!!unavailable.length && <div className="quote-bars">
+            {unavailable.map(r => <button disabled key={r.listingId} title={quoteRefusalMessage(r.code)}>
+              <OfferLine issuer={issuerName(r.issuer)} symbol={r.symbol} network="Robinhood Chain" currency="USDG"
+                unit={unit} price={null} output={null} networkUsd={null} cost={cost} active={false} expired={false}/>
+            </button>)}
+          </div>}
+          {other && offers.length > 0 && <OtherRows {...other} cost={cost}/>}
+        </div> : <div className="deal-loading" role="status">
+          {pending ? 'Loading live routes…' : !stocks && other?.failed ? 'Other markets unavailable. Try refreshing.' :
+            quote || error || other?.data ? 'No routes available for this amount.' : 'Enter an amount to compare quotes.'}
+        </div>}
+      </div>
+      <div className="deal-note">
+        {stocks && <span className="sr-only">{showRef ?
+          referencePriceLabel(reference.source) + ' · $' + decimal(reference.mid) + ' · ' + relativeAge(reference.generatedAt)
+          : priceLoading ? 'Loading prices…' : 'Reference price unavailable'}</span>}
+        {count > 0 && pending && <p role="status" className="sr-only">{quote ? 'Refreshing quote…' : 'Loading live routes…'}</p>}
+        {quote && error && <p role="status">Refresh failed. Previous quote shown. Refresh before review.</p>}
+        {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
+        {stocks && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
+        {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}
       {wide && (
         <p className="spread-warning" role="status">
           Prices differ by more than 3%. Check liquidity and fees before comparing these estimates.
@@ -199,7 +149,7 @@ export function ComparisonAnalysis({
       )}
       {other && (
         <p className="analysis-note">
-          Venue fees included. Network fees separate. {stocks ? 'USDG and USDC each valued at $1.' : ''}
+          Venue fees included. Network fees are separate.
         </p>
       )}
       {!!quote?.routes.length && !other && (
@@ -211,7 +161,7 @@ export function ComparisonAnalysis({
               : 'Includes the Kerb fee and estimated network costs.'}
         </p>
       )}
-      {!!quote?.refusals.length && (
+      {!other && !!quote?.refusals.length && (
         <details className="dashboard-disclosure">
           <summary>Unavailable options</summary>
           {quote.refusals.map((refusal) => (
@@ -221,6 +171,7 @@ export function ComparisonAnalysis({
           ))}
         </details>
       )}
+      </div>
     </section>
   );
 }

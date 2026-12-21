@@ -1,0 +1,47 @@
+import type { ReactNode } from 'react';
+import { ArrowRightLeft, BookOpen, Clock3, Info, LayoutGrid, LockKeyhole, ReceiptText, Star } from 'lucide-react';
+import { Brand } from '../components/shared';
+import type { ApiConfig } from '../../../src/client';
+
+const pages = [
+  ['', 'Overview', LayoutGrid, 'How quotes work', 'price'],
+  ['/compare', 'Compare', ArrowRightLeft, 'Read the rules', 'rules'],
+  ['/watchlist', 'Watchlist', Star, 'How we calculate prices', 'price'],
+  ['/receipts', 'Receipts', ReceiptText, 'About receipts', 'contact'],
+] as const;
+
+export function ConsoleHeader({ page, config, children }: {
+  page: string; config: ApiConfig | null; children: ReactNode;
+}) {
+  return <header className="desk-header">
+    <Brand />
+    <nav aria-label="Console navigation" className="desk-nav">
+      {pages.map(([path, title, Icon]) =>
+        <a key={path} href={'/dashboard' + path} aria-current={page === path ? 'page' : undefined}>
+          <span><Icon aria-hidden="true" size={18} /></span>{title}
+        </a>)}
+    </nav>
+    <div className="desk-actions">
+      <a href="/docs" aria-label="Documentation"><BookOpen size={19} /><span>Docs</span></a>
+      {config?.mode === 'trade' ? children :
+        <span className="desk-mode" title="Market information only. Trading is unavailable.">
+          <LockKeyhole size={15} /> {config ? 'View only' : 'Connecting…'}
+        </span>}
+    </div>
+  </header>;
+}
+
+const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' });
+export function ConsoleFooter({ page, asOf }: { page: string; asOf?: string }) {
+  const [, , , title, hash] = pages.find(([path]) => path === page) ?? pages[0];
+  const time = asOf ? Date.parse(asOf) : NaN;
+  return <div className="desk-foot">
+    {page === '/receipts' ? <span><Info size={16} />Only trades saved on this device appear here</span> :
+      <span>{Number.isFinite(time) && <>
+        <Clock3 size={16} /> Snapshot
+        <time dateTime={asOf}>{date.format(time)} · {clock.format(time)} UTC</time>
+      </>}</span>}
+    <a href={'/docs#' + hash}>{title}</a>
+  </div>;
+}

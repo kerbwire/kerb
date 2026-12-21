@@ -1,0 +1,145 @@
+.desk-overview { --star: 56px; --row: 68px; --cols: minmax(0,1fr) 15.75% 15% 16% 10.6% 13.2% }
+.directory-tools {
+  position: relative; display: flex; align-items: center; height: 112px;
+  padding-inline: var(--edge); margin-inline: calc(-1 * var(--edge)); isolation: isolate;
+  border-bottom: 1px solid #29312b; background: linear-gradient(90deg,#0a0d0b 40%,#111b15);
+}
+.directory-folds {
+  position: absolute; inset: 0 0 0 auto; width: min(44vw,610px); z-index: -1;
+  background: url('/media/cream-fold.png') 130% -4px / 42.5% auto no-repeat,
+    url('/media/mint-pleat.png') 95% 17px / 52% auto no-repeat,
+    url('/media/cream-fold.png') 31% 38px / 37% auto no-repeat,
+    url('/media/cream-fold.png') 8% 64px / 25.5% auto no-repeat;
+  mask-image: linear-gradient(90deg,transparent,#000 36%);
+}
+.directory-tools .desk-search { width: min(32%,401px); margin-right: 16px; font-size: 16px }
+.directory-filters { display: flex; gap: 12px }
+.directory-filters label { width: 140px }
+.directory-filters label:last-child { width: 144px }
+.directory-filter-btn,.directory-tabs,.directory-saved b,.directory-saved-item:nth-child(n+5),.directory-all { display: none }
+.directory-mobile-filters { display: grid; gap: 14px; width: 100% }
+.directory-mobile-filters .desk-filter { color: #f5f6ef }
+.directory-summary {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center;
+  min-height: 73px; border-radius: 9px; margin: 14px 0 5px; background: #151b17;
+}
+.directory-saved,.directory-recent { display: flex; align-items: center; min-width: 0; min-height: 48px; gap: clamp(14px,2.1vw,32px) }
+.directory-saved { --logo: 26px; padding-inline: 21px 12px; border-right: 1px solid #364238 }
+.directory-recent { padding-inline: 30px 16px; gap: clamp(20px,4vw,60px) }
+.directory-saved>a,.directory-recent>a:first-child { display: inline-flex; gap: 7px; align-items: center; white-space: nowrap; min-height: 42px }
+.directory-saved>a:first-child,.directory-recent>a:first-child { font-weight: 600; letter-spacing: -.027em; font-size: 18px; gap: 14px }
+.directory-saved>a:first-child { margin-right: 2vw }
+.directory-saved>a:first-child svg { color: var(--teal) }
+.directory-saved :is(.directory-more, .directory-all),.directory-saved>span,.directory-none { color: var(--soft); font-size: 16px; font-weight: 400 }
+.directory-saved>.directory-all { display: none }
+.directory-saved-item { min-width: 0; font-size: 15px }
+.directory-saved-item span:last-child { overflow: hidden; text-overflow: ellipsis }
+.directory-labels,.directory-row {
+  display: grid; grid-template-columns: var(--cols); align-items: center; min-width: 0; flex: 1;
+}
+.directory-labels { height: 47px; margin-left: var(--star); font-size: 14px; color: var(--dim); letter-spacing: -.017em }
+.directory-labels span span:not(.directory-wide) { padding-left: 6px }
+.directory-labels>span:nth-child(4),.directory-stamp,.directory-value,.directory-compare { text-align: right }
+.directory-rows {
+  border-top: 1px solid var(--rule); overflow-x: hidden;
+  max-height: max(340px,100dvh - 423px);
+  max-height: calc(max(340px,round(down,100dvh - 423px,var(--row))) + 1px);
+}
+.directory-line { display: flex; height: var(--row); border-bottom: 1px solid var(--rule) }
+.directory-line .desk-star { width: 40px; margin-left: -3px; margin-right: calc(var(--star) - 37px); flex: none }
+.directory-asset { --logo: 37px; display: flex; align-items: center; min-width: 0; gap: 13px; padding-right: 15px; font-size: 18px }
+.directory-asset>span:last-child { min-width: 0; display: flex; align-items: baseline; gap: 12px }
+.directory-asset small { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.directory-row .directory-type,.directory-row .directory-stamp { color: var(--soft); font-size: 16px }
+.directory-row .directory-stamp { font-weight: 400 }
+.directory-issuers { --logo: 28px; display: flex; align-items: center }
+.directory-issuers .issuer-logo { box-shadow: 0 0 0 1.5px var(--paper) }
+.directory-issuers .issuer-logo + .issuer-logo { margin-left: -3px }
+.directory-value { font-size: 18px; letter-spacing: -.015em }
+.directory-value small { font-size: 14px }
+.directory-compare { font-size: 15px; padding-right: 9px }
+.desk-price,.directory-stamp,.desk-amount { font-variant-numeric: tabular-nums }
+.price-placeholder { display: inline-block; height: .75em; width: 3.5em; border-radius: 4px; background: #222924 }
+@media (prefers-reduced-motion:no-preference) {
+  .price-placeholder { animation: kerb-load 1.3s ease-in-out infinite alternate }
+  @keyframes kerb-load { to { opacity: .4 } }
+}
+@media (hover:hover) {
+  .directory-line:hover { background: #121a15 }
+  .directory-row:hover .directory-compare,.directory-summary a:hover { color: var(--teal) }
+}
+@media (min-width: 1441px) {
+  .directory-tools { margin-inline: calc(638px - 50vw); padding-inline: calc(50vw - 638px) }
+  .directory-tools .desk-search { flex-shrink: 0 }
+  .directory-folds { right: max(0px,50vw - 925px) }
+}
+@media (min-width: 1850px) {
+  .directory-folds { mask-image: linear-gradient(90deg,transparent,#000 36%,#000 72%,transparent) }
+}
+@media (max-width: 1250px) {
+  .directory-saved { gap: 18px }
+  .directory-saved>a:first-child { margin-right: 0 }
+  .directory-recent { padding-left: 20px; gap: 24px }
+  .directory-tools .desk-search { width: min(34%,350px) }
+  .directory-folds { width: min(44vw,100% - 610px) }
+}
+@media (max-width: 1100px) {
+  .desk-overview { --star: 44px; --cols: minmax(0,1fr) 11% 14% 18% 12% 12% }
+  .directory-saved { gap: 13px }
+  .directory-saved-item>span:last-child { display: none }
+  .directory-summary { grid-template-columns: 45% 55% }
+  .directory-saved>a:first-child,.directory-recent>a:first-child { font-size: 16px; gap: 8px }
+  .directory-saved>span,.directory-none { font-size: 14px }
+  .directory-asset>span:last-child { display: grid; gap: 0 }
+  .directory-asset small { font-size: 14px }
+  .directory-labels,.directory-row .directory-stamp { font-size: 13px }
+  .directory-compare { padding-right: 3px; font-size: 14px }
+  .directory-recent { gap: 16px }
+}
+@media (max-width: 800px) {
+  .desk-content:has(.desk-overview) { padding-bottom: 0; display: flex; flex-direction: column }
+  .desk-overview { flex: 1; display: flex; flex-direction: column; --star: 34px; --row: 61px; --cols: minmax(0,1fr) 26% 28% }
+  .directory-tools { height: 86px; flex: none }
+  .directory-tools .desk-search { width: calc(81% - 70px); min-width: min(61%,275px); margin-right: 9px }
+  .directory-filter-btn {
+    display: grid; place-items: center; width: 44px; height: 44px; background: var(--paper);
+    border-radius: 8px; border: 1px solid var(--rule);
+  }
+  .directory-filter-btn[data-active=true] { color: var(--teal); background: var(--selected) }
+  .directory-folds {
+    width: min(28vw,160px); mask-image: linear-gradient(90deg,transparent,#000 43%);
+    background: url('/media/mint-pleat.png') 51px 15px / 130px auto no-repeat, url('/media/cream-fold.png') 1px 37px / 93px auto no-repeat;
+  }
+  .directory-summary { display: contents }
+  .directory-saved { --logo: min(7.5vw,32px); gap: 2.5vw; border: 0; border-bottom: 1px solid var(--rule); padding: 0; min-height: 61px }
+  .directory-saved>a:first-child { font-size: 15px; margin-right: 4%; gap: 0 }
+  .directory-saved b { display: block; font-weight: 600 }
+  .directory-saved>.directory-saved-item:nth-child(n+5), .directory-saved>.directory-all { display: inline-flex }
+  .directory-saved>.directory-all { margin-left: auto; font-size: 13px; font-weight: 500 }
+  .directory-filters,.directory-saved>a:first-child :is(svg,span),.directory-saved>.directory-more,
+  .directory-compare,.directory-stamp,.directory-type,.directory-wide,.directory-recent>:not(:first-child) { display: none }
+  .directory-tabs { display: flex; min-height: 51px; gap: min(6.5vw,32px); border-bottom: 1px solid var(--rule) }
+  .directory-tabs button { color: var(--dim); font-size: 14px; border-bottom: 2px solid transparent; padding-top: 10px }
+  .directory-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600; border-color: currentColor }
+  .directory-recent { order: 1; margin-top: auto; padding: 0; min-height: 72px; align-items: center }
+  .directory-recent>a:first-child { font-size: 14px; font-weight: 500; width: 100%; gap: 10px }
+  .directory-recent svg { width: 18px }
+  .directory-labels { flex: none; height: 39px; margin: 0 var(--star) 0 0; font-size: 12.5px; padding-top: 10px }
+  .directory-rows { max-height: max(305px,100dvh - var(--dock) - 399px); border-top: 0 }
+  .directory-line { flex-direction: row-reverse }
+  .directory-asset { --logo: 32px; gap: 9px; font-size: 15px; padding-right: 9px }
+  .directory-asset small { font-size: 12.5px }
+  .directory-issuers { --logo: 22px }
+  .directory-value { font-size: 16px }
+  .directory-value small { font-size: 12px }
+  .directory-line .desk-star { width: var(--star); margin: 0; padding-left: 12px }
+  .directory-line .desk-star svg { width: 17px }
+}
+@media (max-width: 360px) {
+  .directory-saved { gap: 6px }
+  .directory-saved>a:first-child { margin-right: 3px }
+  .directory-tools .desk-search input::placeholder { font-size: 12.5px }
+  .directory-value { font-size: 14px }
+  .directory-issuers { --logo: 19px }
+  .directory-asset { --logo: 27px; font-size: 14px; gap: 6px }
+}
