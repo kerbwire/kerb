@@ -4,6 +4,7 @@ import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Quote
 import { navigate } from './App';
 import { Overview, Watchlist } from './dashboard/Overview';
 import { ReferenceDetail } from './dashboard/ReferenceDetail';
+import { needsIssuerBoard, readStartupConfig } from './dashboard/marketRequests';
 import { findReference, referenceAssets, ReferenceContext, useReferenceCatalog } from './dashboard/references';
 import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } from './dashboard/Markets';
 import { parseReview, type Review } from '../../src/markets/review';
@@ -59,11 +60,6 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const page = url.split('?')[0].replace('/dashboard', '') || '';
  const [assets, setAssets] = useState<Asset[] | null>(null), [config, setConfig] = useState<ApiConfig | null>(null);
  const [catalogError, setCatalogError] = useState(''), [configError, setConfigError] = useState('');
- const {board: liveBoard, refreshFailed} = useMarketBoard();
- const board = liveBoard ?? null;
- const boardLoading = liveBoard === undefined;
- const boardError = board && (isStaleBoard(board.asOf) || refreshFailed)
-   ? 'Showing the last available snapshot.' : refreshFailed ? 'Reference prices are temporarily unavailable.' : '';
  const [amount, setAmount] = useState(draft?.amount ?? '1000'), [side, setSide] = useState<'buy' | 'sell'>(draft?.side ?? 'buy');
  const [maxSell, setMaxSell] = useState<MaxSell | null>(null), [balanceRefresh, setBalanceRefresh] = useState(0);
  const [quoteState, setQuoteState] = useState<CompareQuoteState | null>(null), [quoteRefresh, setQuoteRefresh] = useState(0), [refresh, setRefresh] = useState(0);
@@ -106,6 +102,12 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const referenceAsset = !candidate && !invalidReview && !draft && assets ? findReference(references, query) : undefined;
  const invalidQuery = !!assets && !!query && !asset && !referenceAsset;
  const waitingForReferences = !config ? !configError : config.mode === 'data' && !catalog.data && !catalog.feed.failed;
+ const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences);
+ const {board: liveBoard, refreshFailed} = useMarketBoard(showIssuerBoard);
+ const board = liveBoard ?? null;
+ const boardLoading = liveBoard === undefined;
+ const boardError = board && (isStaleBoard(board.asOf) || refreshFailed)
+   ? 'Showing the last available snapshot.' : refreshFailed ? 'Reference prices are temporarily unavailable.' : '';
  const sellTarget = side === 'sell' && maxSell && maxSell.wallet === wallet && maxSell.ticker === ticker ? asset?.listings.find(listing => listing.listingId === maxSell.listingId) : undefined;
  const sellSeed = sellTarget ? maxSell?.seed : null;
  const quoteAmount = maxSell && !sellTarget ? '' : amount;
@@ -132,7 +134,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const reviewAllowed = config?.mode === 'trade' && !!config.routingEnabled && !!eligibility?.canTrade &&
    !!wallet && wallet.chainId === config.chainId && !unresolved && !quoting && !!priced;
  const currentDetails = details?.ticker === ticker ? details : null;
- useEffect(() => { let active = true; client.assets().then(v => { if (active) setAssets(v.tickers) }).catch(() => { if (active) setCatalogError('Reload the market to try again.') }); client.config().then(v => { if (active) { setConfig(v); if(!draft && v.mode==='trade') setAmount(current=>current==='1000'?'1':current) } }).catch(() => { if (active) setConfigError('Unable to connect. Reload the market to try again.') }); return () => { active = false } }, []);
+ useEffect(() => { let active = true; client.assets().then(v => { if (active) setAssets(v.tickers) }).catch(() => { if (active) setCatalogError('Reload the market to try again.') }); readStartupConfig().then(v => { if (active) { setConfig(v); if(!draft && v.mode==='trade') setAmount(current=>current==='1000'?'1':current) } }).catch(() => { if (active) setConfigError('Unable to connect. Reload the market to try again.') }); return () => { active = false } }, []);
  useEffect(() => { const sync = () => { try { setTracked(readTrackedBuilds(localStorage)) } catch (e) { setNotice(`Tracked builds unavailable: ${errorMessage(e)}. Do not send until recovery storage is available.`) } }; sync(); const changed = (event: StorageEvent) => { if (event.key === null || event.key === 'kerb-builds-v1') sync(); if (event.key === null || event.key === 'kerb-watchlist') setWatch(readLocal('kerb-watchlist', [], (v): v is string[] => Array.isArray(v) && v.every(t => typeof t === 'string'))) }; window.addEventListener('storage', changed); return () => window.removeEventListener('storage', changed) }, []);
  useEffect(() => {
   if (page !== '/compare' || !ticker) return;

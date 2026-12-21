@@ -1,5 +1,5 @@
 import { isReference, ReferenceContext } from './references';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, extraMarket, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
 import { boardRow } from '../live';
@@ -14,6 +14,7 @@ export function Overview({ assets, board, boardError, boardLoading, watch, activ
   const [category, setCategory] = useState<string>(groups[0]);
   const [issuer, setIssuer] = useState('All issuers');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const feed = useContext(ReferenceContext);
   const expanded = assets.some(isReference);
   const issuers = ['All issuers', ...(expanded ? ['Issuer quotes', 'Reference only'] : []), ...new Set(assets.flatMap(marketIssuers))];
@@ -32,9 +33,9 @@ export function Overview({ assets, board, boardError, boardLoading, watch, activ
       <div className="directory-folds" aria-hidden="true" />
       <SearchBox value={search} onChange={setSearch} label="Search market" placeholder="Search name or ticker" />
       <div className="directory-filters">{filters}</div>
-      <button className="directory-filter-btn" aria-label="Market filters" aria-haspopup="dialog"
+      <button className="directory-filter-btn" ref={filterTrigger} aria-label="Market filters" aria-haspopup="dialog" aria-expanded={filtersOpen}
         data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} title="Market filters" description="Narrow the list by asset or issuer.">
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} returnFocus={filterTrigger} title="Market filters" description="Narrow the list by asset or issuer.">
         <div className="directory-mobile-filters">{filters}
           <button className="desk-cta" onClick={() => setFiltersOpen(false)}>Show {filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}</button>
         </div>
@@ -44,7 +45,13 @@ export function Overview({ assets, board, boardError, boardLoading, watch, activ
       <div className="directory-saved">
         <a href="/dashboard/watchlist" aria-label="Open watchlist"><Star size={20} fill="currentColor" /><span>Watchlist</span><b>Saved</b></a>
         {saved.length ? <>
-          {saved.slice(0,5).map(t => <a className="directory-saved-item" aria-label={(isReference(assets.find(a => a.ticker === t)) ? 'View reference for ' : 'Compare ') + t} href={compareLink(t)} key={t}><AssetLogo ticker={t}/><span>{t}</span></a>)}
+          {saved.slice(0,5).map(t => {
+            const referenceOnly = isReference(assets.find(a => a.ticker === t));
+            return <a className="directory-saved-item" data-reference={referenceOnly} key={t} href={compareLink(t)}
+              aria-label={(referenceOnly ? 'View reference for ' : 'Compare ') + t}>
+              {!referenceOnly && <AssetLogo ticker={t}/>}<span>{t}</span>
+            </a>;
+          })}
           {saved.length > 3 && <a className="directory-more" href="/dashboard/watchlist">+{saved.length - 3}</a>}
           <a className="directory-all" href="/dashboard/watchlist">View all</a>
         </> : <span>Star an asset to save it here.</span>}
