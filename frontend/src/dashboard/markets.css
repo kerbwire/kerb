@@ -103,7 +103,6 @@
   color: #9caea1;
   font-size: 12px;
 }
-.instrument svg,
 .pin-market,
 .market-refresh {
   color: #b0bdb0;
@@ -128,16 +127,11 @@
   color: #dfdfad;
 }
 .market-refresh {
-  width: 52px;
+  width: auto;
   height: auto;
-}
-.market-refresh:disabled svg {
-  animation: market-turn 1.6s linear infinite;
-}
-@keyframes market-turn {
-  to {
-    transform: rotate(360deg);
-  }
+  padding: 0 15px;
+  font-size: 13px;
+  font-weight: 500;
 }
 .direction {
   gap: 2px;
@@ -230,10 +224,7 @@
   color: #a1aea1;
   font-size: 12px;
 }
-.instrument-list svg {
-  margin-left: auto;
-  flex-shrink: 0;
-}
+
 .market-refresh:hover,
 .instrument-list button:hover,
 .pin-market:hover,
@@ -311,21 +302,14 @@
   padding: 10px 0;
   border-block: 1px solid #ffffff15;
 }
-.access-card summary::-webkit-details-marker {
-  display: none;
-}
-.access-card summary svg:last-child {
-  margin-left: auto;
-}
-.access-card [open] summary svg:last-child {
-  transform: rotate(180deg);
-}
 .access-card p,
 .access-card label {
   margin-top: 11px;
   display: block;
 }
 .access-card select {
+  appearance: none;
+  cursor: pointer;
   display: block;
   padding: 10px 8px;
   border: 1px solid #ffffff22;
@@ -480,11 +464,6 @@
   .compare-workspace .quote-bar-label strong {
     grid-column: 2;
     text-align: left;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .market-refresh:disabled svg {
-    animation: none;
   }
 }
 .compare-workspace .console-header .header-actions .read-mode {

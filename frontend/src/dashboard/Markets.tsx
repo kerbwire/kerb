@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LockKeyhole, RefreshCw, Search, ShieldCheck, Star } from 'lucide-react';
+import { LockKeyhole, Search, ShieldCheck, Star } from 'lucide-react';
 import { createKerbClient, type Asset, type Eligibility, type Markets, type Offer } from '../../../src/client';
 import { cleanSymbol, extraAssets, resolveMarket } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -124,7 +124,6 @@ export function CompareControls(p: ControlsProps) {
               {p.asset.ticker}
               <small>{p.asset.name}</small>
             </span>
-            <ChevronDown size={16} />
           </button>
           <button
             className="pin-market"
@@ -169,7 +168,7 @@ export function CompareControls(p: ControlsProps) {
           disabled={p.loading}
           onClick={p.refresh}
         >
-          <RefreshCw size={16} />
+          Refresh
         </button>
       </div>
       {p.error && (
@@ -211,7 +210,6 @@ export function CompareControls(p: ControlsProps) {
                 <AssetLogo ticker={a.ticker} />
                 <b>{a.ticker}</b>
                 <span>{a.name}</span>
-                <ChevronRight size={15} />
               </button>
             ))}
             {!rows.length && <p>{category === 'Saved' ? 'No matching saved assets.' : 'No matching assets.'}</p>}
@@ -409,7 +407,6 @@ export function Access({
       <details>
         <summary>
           {!external && trade && e?.canTrade ? <ShieldCheck size={15} /> : <LockKeyhole size={14} />} {label}
-          <ChevronDown size={14} />
         </summary>
         <p>
           {external

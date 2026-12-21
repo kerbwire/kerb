@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Fingerprint, Layers, ShieldCheck, Route, Terminal, Receipt } from 'lucide-react';
+import { Check, Fingerprint, Layers, ShieldCheck, Route, Terminal, Receipt } from 'lucide-react';
 import { MotionContext, Reveal } from './motion';
 
 const stages = [
@@ -35,17 +35,17 @@ export function Roadmap() {
     </svg>
     {stages.map((item, i) => {
      const Mark = item.icon; return <button key={item.id} id={`roadmap-stop-${i}`} className={`snake-stop ${selected === i ? 'selected' : ''}`} style={{ left: positions[i][0] + '%', top: positions[i][1] + '%' }} role="tab" aria-selected={selected === i} aria-controls="roadmap-detail" tabIndex={selected === i ? 0 : -1} onClick={() => select(i)} onKeyDown={e => { let next = i; if (['ArrowRight', 'ArrowDown'].includes(e.key)) next = (i + 1) % stages.length; else if (['ArrowLeft', 'ArrowUp'].includes(e.key)) next = (i + stages.length - 1) % stages.length; else if (e.key === 'Home') next = 0; else if (e.key === 'End') next = stages.length - 1; else return; e.preventDefault(); select(next, true) }}>
-      <span className="stop-orbit" /><span className="stop-core"><Mark size={22} /></span><span className="stop-caption"><small>0{i + 1} / PLANNED</small><strong>{item.label}</strong></span>
+      <span className="stop-orbit" /><span className="stop-core"><Mark size={22} /></span><span className="stop-caption"><strong>{item.label}</strong></span>
      </button>
     })}
    </div>
    <div className="roadmap-detail layer-frame" id="roadmap-detail" role="tabpanel" aria-labelledby={`roadmap-stop-${selected}`} tabIndex={0}>
-    <div className="roadmap-detail-top"><span className="eyebrow">MILESTONE 0{selected + 1}</span><span className="planned-pill">Planned</span></div>
+    <div className="roadmap-detail-top"><span className="planned-pill">Planned</span></div>
     <motion.div key={stage.id} initial={{ opacity: 0, y: reduced ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25 }}>
      <span className="roadmap-detail-icon"><Icon size={28} /></span><h3>{stage.title}</h3><p>{stage.description}</p><span className="detail-label">COMPLETION CHECKS</span><ul>{stage.checks.map(check => <li key={check}><Check size={14} />{check}</li>)}</ul>
-     <a className="text-link" href={'/docs#' + stage.link}>Read the approach <ArrowUpRight size={15} /></a>
+     <a className="text-link" href={'/docs#' + stage.link}>Read the approach</a>
     </motion.div>
-    <div className="roadmap-step-controls"><button aria-label="Previous milestone" disabled={selected === 0} onClick={() => select(selected - 1)}><ArrowLeft size={17} /></button><span>{String(selected + 1).padStart(2, '0')} <i>/ 06</i></span><button aria-label="Next milestone" disabled={selected === 5} onClick={() => select(selected + 1)}><ArrowRight size={17} /></button></div>
+    <div className="roadmap-step-controls"><button aria-label="Previous milestone" disabled={selected === 0} onClick={() => select(selected - 1)}>Previous</button><button aria-label="Next milestone" disabled={selected === 5} onClick={() => select(selected + 1)}>Next</button></div>
    </div>
   </div>
   <p className="roadmap-note">You can compare live quotes now. Trading is limited to eligible wallets. Public access depends on security checks and legal approval.</p>

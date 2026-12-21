@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Receipt } from 'lucide-react';
+import { Receipt } from 'lucide-react';
 import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type BuildStatusResponse, type SignedReceipt } from '../../../src/client';
 import { AssetLogo } from '../components/AssetLogo';
 import { Button } from '../components/ui/button';
@@ -85,7 +85,7 @@ function ActivityRow({ item, config, assets, onOpen, latest }: Pick<Props, 'conf
     {trade ? <AssetLogo ticker={trade.ticker} /> : <Receipt size={20} aria-hidden="true" />}
     <span><strong>{trade?.title ?? 'Saved trade'}</strong><small>{trade?.subtitle ?? 'Trade details'}</small></span>
     <span className="activity-value"><strong>{trade?.amount}</strong><small>{settled?.quantity ?? label}</small></span>
-    <ArrowUpRight size={16} aria-hidden="true" />
+
   </button>;
 }
 
