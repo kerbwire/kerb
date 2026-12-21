@@ -11,7 +11,7 @@ const bool = z
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().default(8787),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   DATABASE_URL: z.string().default('postgres://localhost:5432/kerb'),
 
   /** Robinhood Chain RPC. Use a dedicated dRPC endpoint in production. */
@@ -57,14 +57,17 @@ const schema = z.object({
 
   /** Comma-separated ticker allowlist for this deployment. */
   ENABLED_TICKERS: z.string().default('AAPL,NVDA,TSLA,SPY,QQQ,META,GOOGL,MSTR,CRCL,SPCX,GME,AMZN,MSFT,COIN,PLTR'),
-  /** Max notional per trade in USD while in the bounded MVP. */
-  MAX_TRADE_USD: z.coerce.number().default(5000),
+  /** The recorder and monitor use seconds. Bounds keep the host timer and alert window in range. */
+  RECORDER_INTERVAL_S: z.coerce.number().int().min(30).max(86_400).optional(),
+
+  /** Operators may tighten the launch limits. Widening them requires a reviewed source change. */
+  MAX_TRADE_USD: z.coerce.number().min(0.000001).max(5_000).default(5_000),
   /** Default slippage tolerance (bps) applied to minimum received. */
   DEFAULT_SLIPPAGE_BPS: z.coerce.number().int().min(1).max(500).default(50),
   /** Refuse routes whose execution price deviates more than this from the reference price. */
-  POOL_SANITY_BPS: z.coerce.number().int().default(300),
+  POOL_SANITY_BPS: z.coerce.number().int().min(0).max(300).default(300),
   /** Refuse routes with more than this simulated price impact. */
-  MAX_IMPACT_BPS: z.coerce.number().int().default(100),
+  MAX_IMPACT_BPS: z.coerce.number().int().min(0).max(100).default(100),
 });
 
 export type Env = z.infer<typeof schema>;

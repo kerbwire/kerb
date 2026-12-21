@@ -38,7 +38,7 @@ console.log(`kerb api on ${server.url}  mode=${e.DATA_ONLY ? 'DATA-ONLY' : 'trad
 const lifetime = new AbortController();
 const work: Promise<void>[] = [];
 if (process.env.RUN_RECORDER !== 'false') {
-  work.push(runRecorder(lifetime.signal, Math.max(30, Number(process.env.RECORDER_INTERVAL_S ?? 60)) * 1000));
+  work.push(runRecorder(lifetime.signal, (e.RECORDER_INTERVAL_S ?? 60) * 1000));
 }
 if (!e.DATA_ONLY && process.env.RUN_WORKER !== 'false') {
   work.push(runWorker(lifetime.signal));

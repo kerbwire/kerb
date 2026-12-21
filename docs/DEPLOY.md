@@ -159,3 +159,19 @@ PY
 ```
 
 The server manifest covers the application source, scripts, migrations and four build inputs. The browser hashes cover the HTML and referenced entry scripts and styles. The operator reports the hosting provider's image digest. These checks do not independently attest to the base layers or prove that the host is honest.
+
+### Operator limits
+
+The application validates its numeric settings before serving requests. The table describes code limits, not trading approval. The information-only command refuses routing and never charges a Kerb execution fee.
+
+| Setting | Accepted values | Default |
+| --- | --- | --- |
+| Maximum order size in USD | 0.000001 through 5,000 | 5,000 |
+| Maximum deviation from the reference price | 0–300 basis points | 300 |
+| Maximum price impact | 0–100 basis points | 100 |
+| Default slippage | 1–500 basis points | 50 |
+| Kerb fee on a separately enabled trading service | 0–100 basis points | 10 |
+| History interval | 30–86,400 whole seconds | 600 for the information server, 60 for the general API |
+| HTTP port | 1–65,535 | 8787 |
+
+Set the monitor interval explicitly to match the active recorder. Operators can select values in these ranges. A wider bound requires a code change. The [operator limit tests](../test/operator-limits.test.ts) exercise both service modes and both endpoints of each range. These restrictions do not impose a delay or require a second person to approve a deployment.
