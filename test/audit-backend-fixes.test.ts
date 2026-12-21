@@ -942,16 +942,17 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
         setEnvForTests({});
       }
 
+      const sampleEvm = `0x${'1'.repeat(38)}ab`;
       setEnvForTests({
         DATA_ONLY: 'true',
         ROUTING_ENABLED: 'false',
         EDGE_ORIGIN_TOKEN: EDGE_TOKEN,
-        KERB_TOKEN_CA: '0x111122223333444455556666777788889999aabb',
+        KERB_TOKEN_CA: sampleEvm,
       });
       try {
         const evmRes = await app.request('/v1/config', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } });
         expect(evmRes.status).toBe(200);
-        expect((await evmRes.json()).tokenCa).toBe('0x111122223333444455556666777788889999Aabb');
+        expect((await evmRes.json()).tokenCa).toBe(`0x${'1'.repeat(38)}Ab`);
       } finally {
         setEnvForTests({});
       }
