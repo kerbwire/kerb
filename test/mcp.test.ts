@@ -14,7 +14,7 @@ const realEngine = await tryImport('../src/quote/engine');
 const realBoard = await tryImport('../src/quote/board');
 const realDepth = await tryImport('../src/quote/depth');
 const realHistory = await tryImport('../src/history/history');
-const realGetQuote = realEngine.getQuote;
+const realGetQuote: typeof import('../src/quote/engine').getQuote = realEngine.getQuote;
 const realGetBoard = realBoard.getBoard;
 const realGetDepth = realDepth.getDepth;
 const realGetHistory = realHistory.getPremiumHistory;
@@ -47,7 +47,7 @@ const stubQuote = (req: { ticker: string; side: 'buy' | 'sell'; amount: string; 
 
 mock.module('../src/quote/engine', () => ({
   ...realEngine,
-  getQuote: (req: any) => (active ? Promise.resolve().then(() => stubQuote(req)) : realGetQuote(req)),
+  getQuote: (...args: Parameters<typeof realGetQuote>) => (active ? Promise.resolve().then(() => stubQuote(args[0])) : realGetQuote(...args)),
 }));
 mock.module('../src/quote/board', () => ({
   ...realBoard,
