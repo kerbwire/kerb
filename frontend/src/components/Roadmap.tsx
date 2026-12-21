@@ -48,6 +48,6 @@ export function Roadmap() {
     <div className="roadmap-step-controls"><button aria-label="Previous milestone" disabled={selected === 0} onClick={() => select(selected - 1)}>Previous</button><button aria-label="Next milestone" disabled={selected === 5} onClick={() => select(selected + 1)}>Next</button></div>
    </div>
   </div>
-  <p className="roadmap-note">You can compare live quotes now. Trading is limited to eligible wallets. Public access depends on security checks and legal approval.</p>
+  <p className="roadmap-note">Live comparisons are available now. Public trading is disabled pending security checks and legal approval.</p>
  </section>;
 }
