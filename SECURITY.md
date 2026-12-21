@@ -8,7 +8,7 @@ If a production credential has leaked, notify the operator privately and rotate 
 
 ## Kerb authorities
 
-Read [current release powers and anonymous holder counts](docs/CONTROLS.md) for the comparison service. The table below describes roles for a separate trading deployment. It does not assert that a production signer, fee wallet, gate or backup operator is active.
+Read [current release powers and anonymous holder counts](docs/CONTROLS.md) for both the comparison service (`kerbfi.com`) and the live trading service (`trade.kerbfi.com`). On live `trade.kerbfi.com`, `KERB_FEE_BPS=0` (no active fee wallet) and `RECEIPT_SIGNER=worker` uses the unfunded receipt-only EOA [`0x037595694273771780a245b85E746738109735c2`](https://robin.etherscan.io/address/0x037595694273771780a245b85E746738109735c2). The table below describes roles for trading deployments.
 
 | Authority | Holder and allowed operations |
 | --- | --- |

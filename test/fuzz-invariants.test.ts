@@ -62,12 +62,13 @@ function makeRng(seed: number) {
 }
 
 const FUZZ_SEED = Number.parseInt(process.env.FUZZ_SEED ?? '20261221', 10) || 20261221;
+const FUZZ_SCALE = Math.max(1, Math.min(50, Number.parseInt(process.env.FUZZ_SCALE ?? '1', 10) || 1));
 const DECIMALS = [6, 8, 18] as const;
 
 describe('math and accounting fuzz invariants', () => {
   test('5,000+ randomized iterations hold for fees, slippage, share conversion, and premium', () => {
     const rng = makeRng(FUZZ_SEED);
-    const iterations = 5_500;
+    const iterations = 5_500 * FUZZ_SCALE;
     const wadMin = 200_000_000_000_000_001n;
     const wadSpan = 4_999_999_999_999_999_999n - wadMin;
 

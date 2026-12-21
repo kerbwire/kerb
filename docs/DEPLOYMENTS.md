@@ -13,6 +13,14 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 - Comparison profile uses `DATA_ONLY=true` and `ROUTING_ENABLED=false`. [Registry](../src/config/registry.rhc.json) block 143539857 · 2026-12-21T18:51:57.641Z. Runtime coverage can be narrower.
 - Regenerate with `bun --no-env-file scripts/address-index.ts`. Append `--check` for an offline comparison. Live chain checks are separate. See [audit guide](AUDIT.md).
 
+## Live deployments
+
+| Service | Host / Role | Mode & Verification |
+| --- | --- | --- |
+| Comparison & console | [`https://kerbfi.com`](https://kerbfi.com) · [`https://www.kerbfi.com`](https://www.kerbfi.com) | `mode=data`, `routingEnabled=false`, optional customer trading UI bridge (`CUSTOMER_ORIGIN_ENABLED`) |
+| Trading API & worker | [`https://trade.kerbfi.com`](https://trade.kerbfi.com) | `mode=trade`, `routingEnabled=true`, `fee.bps=0`, `rulesVersion=kerb-geo-2026-12-21`, Cloudflare WAF & edge origin auth |
+| Live receipt signer (unfunded EOA) | Cloudflare Worker (`RECEIPT_SIGNER=worker`) | [`0x037595694273771780a245b85E746738109735c2`](https://robin.etherscan.io/address/0x037595694273771780a245b85E746738109735c2) · verify independently against `GET https://trade.kerbfi.com/v1/config` |
+
 ## External infrastructure
 
 | Network | Role | Explorer |

@@ -838,7 +838,93 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
         expect(body.recentTxHashes).toHaveLength(2);
         expect(body.recentTxHashes).toContain(`0x${'a1'.repeat(32)}`);
         expect(body.recentTxHashes).toContain(`0x${'b2'.repeat(32)}`);
+        expect(body.recentReceipts).toEqual(expect.arrayContaining([
+          { id: 'rc_st1', txHash: `0x${'a1'.repeat(32)}` },
+          { id: 'rc_st2', txHash: `0x${'b2'.repeat(32)}` },
+        ]));
+
+        // I-03: /v1/receipts/:id resolves by receipt id, build id, AND case-insensitive tx_hash.
+        const byTx = await app.fetch(new Request(`http://localhost/v1/receipts/0x${'A1'.repeat(32)}`, { headers: { 'x-kerb-origin-token': EDGE_TOKEN } }));
+        expect(byTx.status).toBe(200);
+        expect((await byTx.json()).id).toBe('rc_st1');
       } finally {
+        setEnvForTests({});
+      }
+    });
+  });
+
+  // ---- N-01: monitorAuthorized constant-time SHA-256 + per-IP throttling on monitor probes
+  describe('N-01: monitor authorization constant-time hashing and pre-auth throttling', () => {
+    test('throttles unauthenticated probes on /v1/tickers/TSLA/reference and auth probes on /v1/health without impeding unauthenticated liveness', async () => {
+      const app = createApp();
+      const monToken = 'm'.repeat(64);
+      setEnvForTests({
+        DATA_ONLY: 'false',
+        TESTER_MODE: 'false',
+        SINGLE_PROCESS_TRACKING: 'true',
+        RUN_WORKER: 'true',
+        RUN_RECORDER: 'false',
+        EDGE_ORIGIN_TOKEN: EDGE_TOKEN,
+        KERB_MONITOR_ACTIVITY_TOKEN: monToken,
+      });
+      const now = Date.now();
+      const clock = spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        const probeIp = '198.51.100.77';
+        // 30 wrong-token attempts on /v1/tickers/TSLA/reference return 404, 31st is throttled (429).
+        for (let i = 0; i < 30; i++) {
+          const r = await app.request('/v1/tickers/TSLA/reference', {
+            headers: {
+              'x-kerb-origin-token': EDGE_TOKEN,
+              'cf-connecting-ip': probeIp,
+              authorization: i % 2 === 0 ? 'Bearer short' : `Bearer ${'x'.repeat(64)}`,
+            },
+          });
+          expect(r.status).toBe(404);
+        }
+        const refLimited = await app.request('/v1/tickers/TSLA/reference', {
+          headers: {
+            'x-kerb-origin-token': EDGE_TOKEN,
+            'cf-connecting-ip': probeIp,
+            authorization: `Bearer ${monToken}`,
+          },
+        });
+        expect(refLimited.status).toBe(429);
+
+        // Authenticated /v1/health probes return monitor hint up to 30/min, then suppress monitor hint while keeping /v1/health 200 OK.
+        const healthIp = '198.51.100.88';
+        const nonce = '11111111-1111-4111-8111-111111111111';
+        for (let i = 0; i < 30; i++) {
+          const r = await app.request('/v1/health', {
+            headers: {
+              'x-kerb-origin-token': EDGE_TOKEN,
+              'cf-connecting-ip': healthIp,
+              authorization: `Bearer ${monToken}`,
+              'x-kerb-probe': nonce,
+            },
+          });
+          expect(r.status).toBe(200);
+          expect((await r.json()).monitor?.nonce).toBe(nonce);
+        }
+        const suppressed = await app.request('/v1/health', {
+          headers: {
+            'x-kerb-origin-token': EDGE_TOKEN,
+            'cf-connecting-ip': healthIp,
+            authorization: `Bearer ${monToken}`,
+            'x-kerb-probe': nonce,
+          },
+        });
+        expect(suppressed.status).toBe(200);
+        expect((await suppressed.json()).monitor).toBeUndefined();
+
+        // Unauthenticated liveness checks on /v1/health are never rate-limited.
+        for (let i = 0; i < 40; i++) {
+          const live = await app.request('/v1/health', { headers: { 'cf-connecting-ip': healthIp } });
+          expect(live.status).toBe(200);
+          expect((await live.json()).ok).toBe(true);
+        }
+      } finally {
+        clock.mockRestore();
         setEnvForTests({});
       }
     });

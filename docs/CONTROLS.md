@@ -1,6 +1,6 @@
 # Who controls Kerb?
 
-The [public service](https://kerbfi.com/dashboard) compares prices. It cannot accept an order, charge a Kerb execution fee, sign a receipt or move a visitor’s funds. Anyone can check the current [service mode](https://kerbfi.com/v1/health) and [routing, fees and signer settings](https://kerbfi.com/v1/config). A wallet is unnecessary.
+The [comparison service](https://kerbfi.com/dashboard) compares prices without a wallet; it cannot sign receipts or move a visitor's funds. Non-custodial Robinhood Chain trading runs on the separate [trading service](https://trade.kerbfi.com) (`mode: "trade"`, `routingEnabled: true`, `0` Kerb execution fee, region-gated under `kerb-geo-2026-12-21`), and can be accessed directly from `kerbfi.com` / `www.kerbfi.com` when `CUSTOMER_ORIGIN_ENABLED=true`. Anyone can check live [service mode](https://trade.kerbfi.com/v1/health), [configuration and receipt signer](https://trade.kerbfi.com/v1/config), and [reproducible trade counters](https://trade.kerbfi.com/v1/stats).
 
 ## Release authority
 
@@ -12,8 +12,9 @@ This is an operator disclosure based on the GitHub and Railway membership record
 | Mirror publisher | 1 GitHub App, Kerbwire Press | Mirrors checked public files and their history. Tagged releases and release records require approval from two enrolled owners. The installation has content and administration access on the selected mirror. The publishing jobs request short-lived content-write tokens. The bot is not an additional human reviewer. |
 | Hosting workspace administrator | 1 account | Manages the production project and membership. |
 | Hosting workspace members | 2 accounts | Can deploy and change service configuration under the [Railway workspace permissions](https://docs.railway.com/projects/workspaces). No additional direct project members were listed. |
-| Public order operator, signer and fee recipient | None active | [The comparison entry point](../scripts/information-server.ts) refuses trading mode. The [public interface](../src/api/information-edge.ts) excludes the administrative and transaction endpoints. No Kerb fee wallet or signer is active on the public service. |
-| User signing authority | The user, on a separate trading deployment only | Kerb never receives a wallet’s recovery phrase or private key. A user can leave the price service without withdrawing funds from Kerb. |
+| Public comparison service (`kerbfi.com`) | No signing key or fee wallet | [The comparison entry point](../scripts/information-server.ts) runs `DATA_ONLY=true` with no Kerb fee wallet or signing key. When `CUSTOMER_ORIGIN_ENABLED=true`, browser trade preparation and receipt recovery target `https://trade.kerbfi.com` directly. |
+| Edge DNS, WAF & Worker receipt signer (`trade.kerbfi.com`) | 2 Cloudflare accounts (Domain Admin + Workers Admin) | Manage DNS, Cloudflare WAF, edge origin authentication, and the isolated receipt Worker (`RECEIPT_SIGNER=worker`, unfunded receipt-only EOA [`0x037595694273771780a245b85E746738109735c2`](https://robin.etherscan.io/address/0x037595694273771780a245b85E746738109735c2)). Fee is `0 bps` (no active fee recipient). Anyone with Workers deploy access could rotate or extract the unfunded receipt key, which cannot sign user swaps or move funds. |
+| User signing authority | The user only | Kerb never receives a wallet’s recovery phrase or private key. Every approval, Permit2 signature, and swap is signed in the user’s wallet. |
 
 **Can one person change what I see?** Yes. An authorized operator can replace the hosted application or change a setting. GitHub and hosting are separate. A green software check cannot establish that two people approved a change. Kerb does not claim a multisignature administrator, a mandatory deployment delay or protection against a privileged operator changing the code.
 

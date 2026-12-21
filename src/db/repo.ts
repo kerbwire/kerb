@@ -244,7 +244,7 @@ export async function saveReceipt(r: { id: string; buildId: string; txHash: stri
   });
 }
 export async function getReceipt(id: string) {
-  return (await (await db()).query('SELECT * FROM receipts WHERE id = $1 OR build_id = $1', [id]))[0] ?? null;
+  return (await (await db()).query('SELECT * FROM receipts WHERE id = $1 OR build_id = $1 OR lower(tx_hash) = lower($1)', [id]))[0] ?? null;
 }
 
 export interface TradeStats {
@@ -255,6 +255,7 @@ export interface TradeStats {
   latestBlock: string | null;
   latestReceiptAt: string | null;
   recentTxHashes: string[];
+  recentReceipts: { id: string; txHash: string }[];
 }
 
 export async function getTradeStats(): Promise<TradeStats> {
@@ -275,8 +276,8 @@ export async function getTradeStats(): Promise<TradeStats> {
         max(created_at)::text AS latest_receipt_at
       FROM receipts
       WHERE body->>'status' IN ('settled', 'settled_with_discrepancy')`);
-  const recent = await database.query<{ tx_hash: string }>(
-    `SELECT tx_hash FROM receipts
+  const recent = await database.query<{ id: string; tx_hash: string }>(
+    `SELECT id, tx_hash FROM receipts
      WHERE body->>'status' IN ('settled', 'settled_with_discrepancy')
      ORDER BY created_at DESC LIMIT 10`,
   );
@@ -288,6 +289,7 @@ export async function getTradeStats(): Promise<TradeStats> {
     latestBlock: summary?.latest_block ?? null,
     latestReceiptAt: summary?.latest_receipt_at ?? null,
     recentTxHashes: recent.map((r) => r.tx_hash),
+    recentReceipts: recent.map((r) => ({ id: r.id, txHash: r.tx_hash })),
   };
 }
 

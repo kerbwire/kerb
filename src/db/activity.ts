@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Db, Queryable } from './db';
 
 // Process-local hint for one API with its own worker. No clock, count, identifiers or SQL leave the process.
@@ -25,9 +25,11 @@ export function observedDb(inner: Db): Db {
 
 export function monitorAuthorized(headers: Headers, token: string | undefined): boolean {
   if (!token) return false;
-  const actual = Buffer.from(headers.get('authorization') ?? '');
-  const expected = Buffer.from('Bearer ' + token);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  const raw = headers.get('authorization');
+  if (!raw || !raw.startsWith('Bearer ')) return false;
+  const actual = createHash('sha256').update(raw.slice(7)).digest();
+  const expected = createHash('sha256').update(token).digest();
+  return timingSafeEqual(actual, expected);
 }
 
 export function activityHint(headers: Headers, token: string | undefined) {

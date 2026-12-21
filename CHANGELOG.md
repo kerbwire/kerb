@@ -1,5 +1,13 @@
 # Kerb releases
 
+## Unreleased (deployed on `main`) · 2026-12-21 · Live trading & hardening
+
+- Activated live non-custodial trading on [`https://trade.kerbfi.com`](https://trade.kerbfi.com) (`mode: "trade"`, `routingEnabled: true`, `fee.bps: 0`, `rulesVersion: "kerb-geo-2026-12-21"`) behind Cloudflare WAF/origin authentication with isolated least-privilege Neon roles (`scripts/trade-roles.sql`), idle monitoring (`scripts/monitor.ts`), and the isolated Cloudflare Worker receipt signer (`0x037595694273771780a245b85E746738109735c2`).
+- Added main-dashboard trading integration (`CUSTOMER_ORIGIN_ENABLED`) allowing `https://kerbfi.com` and `https://www.kerbfi.com` to call scoped customer trade and receipt recovery endpoints on `https://trade.kerbfi.com` with strict two-origin CORS and no credentials or redirects.
+- Refreshed the Robinhood Chain registry (`src/config/registry.rhc.json` and `docs/DEPLOYMENTS.md`) at block `143,539,857` (`2026-12-21T18:51:57.641Z`).
+- Added reproducible `GET /v1/stats` trade counters (`recentTxHashes` and `recentReceipts`) and enabled `tx_hash` lookup on `GET /v1/receipts/:id`.
+- Completed security hardening across oracle reference fail-closed checks, Ondo Ethereum pause propagation, submission backoff/expiry, IPv6 `/64` LRU rate limits, MCP hardening, HTTP security headers (`CSP`/`HSTS`/`X-Frame-Options`), SHA-256 constant-time admin and monitor auth, randomized math/DB invariant tests, and dependency CVE audits.
+
 ## v0.2.0 · 2026-12-21 · Comparison release
 
 - Added [reference prices](docs/MARKETS.md#additional-share-prices) to search, market filters and watchlists. These prices show the underlying share. They do not add issuer listings or trading routes. A shared feed request covers the whole directory.

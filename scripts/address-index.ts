@@ -64,6 +64,10 @@ lines.push('# Integration addresses', '',
   '- [TypeScript](../tsconfig.json) ' + pkg.devDependencies.typescript + ' · ' + ts.compilerOptions.target + ' · ' + ts.compilerOptions.module + ' · strict · no emit. No Kerb Solidity compiler or optimizer settings apply.',
   '- Comparison profile uses `DATA_ONLY=true` and `ROUTING_ENABLED=false`. [Registry](../src/config/registry.rhc.json) block ' + registry.block + ' · ' + registry.generatedAt + '. Runtime coverage can be narrower.',
   '- Regenerate with `bun --no-env-file scripts/address-index.ts`. Append `--check` for an offline comparison. Live chain checks are separate. See [audit guide](AUDIT.md).');
+table('Live deployments', ['Service', 'Host / Role', 'Mode & Verification']);
+row('Comparison & console', '[`https://kerbfi.com`](https://kerbfi.com) · [`https://www.kerbfi.com`](https://www.kerbfi.com)', '`mode=data`, `routingEnabled=false`, optional customer trading UI bridge (`CUSTOMER_ORIGIN_ENABLED`)');
+row('Trading API & worker', '[`https://trade.kerbfi.com`](https://trade.kerbfi.com)', '`mode=trade`, `routingEnabled=true`, `fee.bps=0`, `rulesVersion=kerb-geo-2026-12-21`, Cloudflare WAF & edge origin auth');
+row('Live receipt signer (unfunded EOA)', 'Cloudflare Worker (`RECEIPT_SIGNER=worker`)', rhc('0x037595694273771780a245b85E746738109735c2') + ' · verify independently against `GET https://trade.kerbfi.com/v1/config`');
 table('External infrastructure', ['Network', 'Role', 'Explorer']);
 function integration(network: Network, role: string, value: string) {
   row(networks[network][0], role, link(network, value));

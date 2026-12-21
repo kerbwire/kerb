@@ -224,7 +224,10 @@ export function createApp(references = readReferenceCatalog) {
 
   /** GET /v1/health: read service mode and chain health; origin authentication is not required. */
   app.get('/v1/health', async (c) => {
-    const monitor = activityHint(c.req.raw.headers, env().KERB_MONITOR_ACTIVITY_TOKEN);
+    const hasAuth = c.req.raw.headers.has('authorization');
+    const monitor = hasAuth && rateLimit(buckets, `monitor-health:${clientIp(c)}`, 30)
+      ? activityHint(c.req.raw.headers, env().KERB_MONITOR_ACTIVITY_TOKEN)
+      : undefined;
     if (monitor) {
       c.header('cache-control', 'private, no-store');
       c.header('vary', 'Authorization, X-Kerb-Probe');
@@ -238,6 +241,9 @@ export function createApp(references = readReferenceCatalog) {
 
   // The monitor needs one timestamp. Avoid loading either issuer's passport or querying contracts.
   app.get('/v1/tickers/TSLA/reference', async (c) => {
+    if (!rateLimit(buckets, `monitor-ref-ip:${clientIp(c)}`, 30)) {
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Slow down' } }, 429);
+    }
     if (!monitorAuthorized(c.req.raw.headers, env().KERB_MONITOR_ACTIVITY_TOKEN)) {
       return send(c, { error: { code: 'NOT_FOUND', message: 'Unknown endpoint.' } }, 404);
     }
@@ -268,7 +274,7 @@ export function createApp(references = readReferenceCatalog) {
     if (!rateLimit(buckets, `stats:${clientIp(c)}`, 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     const e = env();
     const stats = e.DATA_ONLY
-      ? { settledTrades: 0, distinctWallets: 0, volumeUsdg: '0', firstBlock: null, latestBlock: null, latestReceiptAt: null, recentTxHashes: [] }
+      ? { settledTrades: 0, distinctWallets: 0, volumeUsdg: '0', firstBlock: null, latestBlock: null, latestReceiptAt: null, recentTxHashes: [], recentReceipts: [] }
       : await getTradeStats();
     return send(c, {
       chainId: RHC_CHAIN_ID,
@@ -279,7 +285,7 @@ export function createApp(references = readReferenceCatalog) {
       ...stats,
       verification: {
         explorerBaseUrl: 'https://robin.etherscan.io/tx/',
-        query: 'Filter Robinhood Chain 4663 transactions matching recentTxHashes against Universal Router and verify each signed receipt via /v1/receipts/:id.',
+        query: 'Filter Robinhood Chain 4663 transactions matching recentTxHashes against Universal Router and verify each signed receipt via /v1/receipts/:id (accepting receipt id, build id, or tx hash).',
       },
     });
   });

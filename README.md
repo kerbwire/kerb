@@ -8,7 +8,7 @@
   Compare Robinhood Stock Tokens and Ondo tokens by the cost of one underlying share.<br>
   Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.<br>
   <a href="https://kerbfi.com/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
-  <strong>View only.</strong> Trading and receipt signing are disabled on the public site.
+  <strong>Live services:</strong> <a href="https://kerbfi.com">kerbfi.com</a> serves market comparisons (and connects eligible users to trading when integrated); <a href="https://trade.kerbfi.com">trade.kerbfi.com</a> runs live non-custodial Robinhood Chain trading (<code>0</code> Kerb fee, region-gated, Worker receipt signer <code>0x037595694273771780a245b85E746738109735c2</code>).
 </p>
 
 <p align="center">
@@ -56,7 +56,7 @@ The [source history](https://github.com/kerbwire/kerb/commits/main/) updates aft
 | What if the submission disappears? | [Tracker](src/tracker/tracker.ts) · [Receipt signer](src/receipts/signer.ts) | [Recovery](test/tracker-recovery.test.ts) · [Receipts](test/receipts.test.ts) |
 
 > [!IMPORTANT]
-> Local runs start in data-only mode. Trading requires an approved deployment and wallet confirmation. A passing test suite cannot establish that a live deployment runs this revision or that a market is safe to trade.
+> Local runs default to data-only mode (`DATA_ONLY=true`). Live trading runs on the dedicated [`trade.kerbfi.com`](https://trade.kerbfi.com) deployment (`mode: "trade"`, `routingEnabled: true`, `fee.bps: 0`, receipt signer [`0x037595694273771780a245b85E746738109735c2`](https://robin.etherscan.io/address/0x037595694273771780a245b85E746738109735c2)) with region restrictions (`kerb-geo-2026-12-21`) and explicit wallet confirmation. A passing test suite cannot establish that a market is safe to trade.
 
 ## Run it locally
 
