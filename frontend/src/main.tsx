@@ -17,6 +17,7 @@ import './dashboard/directory.css';
 import './dashboard/watchlist.css';
 import './dashboard/deal.css';
 import './dashboard/receipts.css';
+import './components/social-links.css';
 import App from './App';
 if(import.meta.env.DEV)document.title='LIVE preview';
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

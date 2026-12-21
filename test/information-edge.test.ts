@@ -41,3 +41,13 @@ test('configured proxy controls origin access and supplies the location to exist
     setEnvForTests({});
   }
 });
+
+test('the public edge serves only the declared tab and touch icons with read methods', async () => {
+  for (const path of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png']) {
+    for (const method of ['GET', 'HEAD']) expect((await read(path, '', method)).status).toBe(200);
+    expect((await read(path, '', 'POST')).status).toBe(404);
+  }
+  for (const path of ['/faviconXsvg', '/favicon.svg.map', '/apple-touch-icon.png/extra', '/other.ico']) {
+    expect((await read(path, '')).status).toBe(404);
+  }
+});

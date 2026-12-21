@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Clock3, Info, LayoutGrid, LockKeyhole, ReceiptText, Star } from 'lucide-react';
 import { Brand } from '../components/shared';
+import { SocialLinks } from '../components/SocialLinks';
 import type { ApiConfig } from '../../../src/client';
 
 const pages = [
@@ -44,5 +45,6 @@ export function ConsoleFooter({ page, asOf, mixed }: { page: string; asOf?: stri
       </>}</span>}
     <a href={'/docs#' + hash}>{title}</a>
   </div>
+  <SocialLinks placement="console" />
   <p className="issuer-note">Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.</p></>;
 }
