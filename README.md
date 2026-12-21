@@ -1,22 +1,27 @@
 <p align="center">
-  <img src="docs/art/kerb.png" alt="Kerb Agents — Every issuer. One ticker. You sign." width="100%">
+  <img src="docs/art/kerb-comparison.png" alt="Kerb Agents. Compare issuers. One ticker at a time." width="100%">
 </p>
 
 <h3 align="center">What does one share actually cost?</h3>
 
 <p align="center">
   Kerb compares tokenized stocks across issuers in underlying shares.<br>
-  The public site is comparison-only. Trading is disabled as of 21 December 2026.<br>
-  Wallet signing requires a separate, approved trading deployment.
+  <a href="https://kerb-production-b740.up.railway.app/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
+  <strong>View only.</strong> Trading and receipt signing are disabled on the public site.
 </p>
 
 <p align="center">
+  <a href="https://github.com/kerbwire/kerb-audit/releases/latest"><strong>Latest release</strong></a> &nbsp; · &nbsp;
   <a href="#follow-a-quote"><strong>Trace a quote</strong></a> &nbsp; · &nbsp;
   <a href="#run-it-locally"><strong>Run locally</strong></a> &nbsp; · &nbsp;
   <a href="docs/AUDIT.md"><strong>Audit guide</strong></a> &nbsp; · &nbsp;
   <a href="sdk/README.md"><strong>SDK</strong></a> &nbsp; · &nbsp;
   <a href="https://github.com/kerbwire/kerb-audit/security/advisories/new"><strong>Report privately</strong></a>
 </p>
+
+## Which price am I seeing?
+
+[Browse markets](https://kerb-production-b740.up.railway.app/dashboard) or save a ticker to your local watchlist. Use **Issuer quotes** to compare the cost for a specific amount. **Reference only** shows the underlying share’s bid, midpoint, ask and observation time from Robinhood. These rows have no issuer comparison or order route. Coverage varies with the [source feed](docs/MARKETS.md#additional-share-prices).
 
 ## The $60 token costs more
 
@@ -28,6 +33,12 @@ Two issuers track the same stock. A token from A represents half a share. A toke
 
 Real quotes also depend on order size, available liquidity, fees and gas. When Kerb cannot price gas, it labels the missing cost and ranks routes by execution price alone. Issuer rights, redemption rules and transfer restrictions can differ even when the math matches. [Inspect the issuer data →](src/passport/issuers.ts)
 
+## What can I verify?
+
+[Check the site in your browser](https://kerb-production-b740.up.railway.app/docs#verify) · [Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
+
+The team publishes reviewed source snapshots. The early development record was reconstructed after a loss of work. Snapshot dates describe publication, not when the original work began. The reviews are internal. No independent security audit is claimed.
+
 ## Follow a quote
 
 [Integration addresses and build settings](docs/DEPLOYMENTS.md) · Robinhood Chain examples on the explorer include [Universal Router](https://robin.etherscan.io/address/0x204FAca1764B154221e35c0d20aBb3c525710498) and [Permit2](https://robin.etherscan.io/address/0x000000000022D473030F116dDEE9F6B43aC78BA3).
@@ -36,6 +47,7 @@ The [public audit mirror](https://github.com/kerbwire/kerb-audit) contains selec
 
 | Question | Implementation | Tests |
 | :--- | :--- | :--- |
+| Why is a reference price separate from issuer quotes? | [Directory](src/markets/reference-catalog.ts) | [Identity, freshness and isolation](test/reference-catalog.test.ts) |
 | How does one token become shares? | [Issuer reads](src/issuers/conversions.ts) · [Unit math](src/normalize/units.ts) | [Rounding and conversions](test/units.test.ts) |
 | Which routes qualify for comparison? | [Quote engine](src/quote/engine.ts) · [Route plans](src/venues/plan.ts) | [Price and impact limits](test/quote-safety.test.ts) |
 | What stops a trade when approval expires? | [Eligibility checks](src/eligibility/gate.ts) | [Access and pause controls](test/gate.test.ts) |

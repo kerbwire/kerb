@@ -33,13 +33,13 @@ export function ConsoleHeader({ page, config, children }: {
 
 const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' });
-export function ConsoleFooter({ page, asOf }: { page: string; asOf?: string }) {
+export function ConsoleFooter({ page, asOf, mixed }: { page: string; asOf?: string; mixed?: boolean }) {
   const [, , , title, hash] = pages.find(([path]) => path === page) ?? pages[0];
   const time = asOf ? Date.parse(asOf) : NaN;
   return <div className="desk-foot">
     {page === '/receipts' ? <span><Info size={16} />Only trades saved on this device appear here</span> :
       <span>{Number.isFinite(time) && <>
-        <Clock3 size={16} /> Snapshot
+        <Clock3 size={16} /> {mixed ? 'Issuer snapshot' : 'Snapshot'}
         <time dateTime={asOf}>{date.format(time)} · {clock.format(time)} UTC</time>
       </>}</span>}
     <a href={'/docs#' + hash}>{title}</a>

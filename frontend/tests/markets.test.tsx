@@ -8,6 +8,13 @@ test('scenario control is explanatory and does not enable a transaction', () => 
   expect(html).toContain('Test a scenario');
   expect(html).not.toContain('Review route');
 });
+test('view-only status takes precedence over wallet and region messages', () => {
+  for (const external of [true, false]) {
+    const html = renderToStaticMarkup(<Access trade={false} eligibility={null} external={external} error="Checking access…" />);
+    expect(html).toContain('This dashboard is view only. Trading is disabled.');
+    expect(html).not.toMatch(/wallet review|Checking access/);
+  }
+});
 test('expired cross-network output is never displayed as a current price', () => {
   const html = renderToStaticMarkup(
     <OtherRows

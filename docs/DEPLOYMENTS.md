@@ -1,6 +1,6 @@
 # Integration addresses
 
-[Public release candidate v0.1.0](https://github.com/kerbwire/kerb-audit/tags) · Source inventory only. No deployment, approval, explorer verification or audit is asserted.
+[Comparison release v0.2.0](https://github.com/kerbwire/kerb-audit/releases/tag/v0.2.0) · [Access and control](CONTROLS.md) · [Source verification results](evidence/README.md). Listing an address here does not verify its code or current administrator.
 
 Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. Ethereum and Solana comparisons use KyberSwap and Jupiter. BNB supplies oracle data.
 

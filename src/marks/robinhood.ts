@@ -32,7 +32,8 @@ export interface ShareMark {
   staleSeconds: number;
 }
 
-let assetsCache: { at: number; byAddr: Map<string, RhAsset> } | null = null;
+type AssetSnapshot = { at: number; byAddr: Map<string, RhAsset>; rows: readonly RhAsset[] };
+let assetsCache: AssetSnapshot | null = null;
 let assetsRequest = 0;
 
 async function getJson(path: string): Promise<any> {
@@ -41,9 +42,9 @@ async function getJson(path: string): Promise<any> {
   return r.json();
 }
 
-let assetsPending: Promise<Map<string, RhAsset>> | undefined;
-export async function getAssets(fresh = false): Promise<Map<string, RhAsset>> {
-  if (!fresh && assetsCache && Date.now() - assetsCache.at < 60_000) return assetsCache.byAddr;
+let assetsPending: Promise<AssetSnapshot> | undefined;
+async function assetSnapshot(fresh: boolean): Promise<AssetSnapshot> {
+  if (!fresh && assetsCache && Date.now() - assetsCache.at < 60_000) return assetsCache;
   if (!fresh && assetsPending) return assetsPending;
   const pending = fetchAssets(++assetsRequest);
   assetsPending = pending;
@@ -51,7 +52,7 @@ export async function getAssets(fresh = false): Promise<Map<string, RhAsset>> {
   finally { if (assetsPending === pending) assetsPending = undefined; }
 }
 
-async function fetchAssets(request: number): Promise<Map<string, RhAsset>> {
+async function fetchAssets(request: number): Promise<AssetSnapshot> {
   const j = await getJson('/assets');
   const byAddr = new Map<string, RhAsset>();
   for (const a of j.assets as RhAsset[]) {
@@ -59,8 +60,18 @@ async function fetchAssets(request: number): Promise<Map<string, RhAsset>> {
       if (d.chainId === RHC_CHAIN_ID && isAddress(d.contractAddress, { strict: false })) byAddr.set(d.contractAddress.toLowerCase(), a);
     }
   }
-  if (request === assetsRequest) assetsCache = { at: Date.now(), byAddr };
-  return byAddr;
+  const snapshot = { at: Date.now(), byAddr, rows: j.assets as RhAsset[] };
+  if (request === assetsRequest) assetsCache = snapshot;
+  return snapshot;
+}
+
+export async function getAssets(fresh = false): Promise<Map<string, RhAsset>> {
+  return (await assetSnapshot(fresh)).byAddr;
+}
+
+/** The reference directory must see conflicting rows before indexing by address. */
+export async function getAssetRows(): Promise<readonly RhAsset[]> {
+  return (await assetSnapshot(false)).rows;
 }
 
 export async function getAsset(token: Address, fresh = false): Promise<RhAsset | undefined> {

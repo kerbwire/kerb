@@ -19,13 +19,14 @@ export function isStaleBoard(asOf: string, now = Date.now()) {
   return !Number.isFinite(age) || age >= 2 * REFRESH_MS;
 }
 
-export function useLandingBoard() {
+export function useLandingBoard(enabled = true) {
   const [board, setBoard] = useState<Board | null>();
   const [attempt, setAttempt] = useState(0);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let request: AbortController | undefined;
     let timer: number;
@@ -74,9 +75,12 @@ export function useLandingBoard() {
       document.removeEventListener('visibilitychange', onVisibility);
       request?.abort();
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
 
-  return { board, refreshing, refreshFailed, retry() { setAttempt(i => i + 1) } };
+  return {
+    board: enabled ? board : undefined, refreshing: enabled && refreshing, refreshFailed: enabled && refreshFailed,
+    retry() { setAttempt(i => i + 1) },
+  };
 }
 
 type Props = {

@@ -132,7 +132,7 @@ export function Receipts({ search, ...props }: Omit<Props, 'compact'> & { search
   const button = useRef<HTMLButtonElement>(null);
   return <section className="desk-receipts">
     <form className="ledger-find" onSubmit={e => { e.preventDefault(); if (button.current) search.onFind(button.current); }}>
-      <SearchBox label="Trade reference" placeholder="Find a trade by reference" value={search.query} onChange={search.onQuery} />
+      <SearchBox label="Trade reference" placeholder={props.config?.mode === 'trade' ? 'Find a trade by reference' : 'Find a saved reference'} value={search.query} onChange={search.onQuery} />
       <button ref={button} type="submit" className="desk-cta">Find<span> trade</span></button>
     </form>
     {search.error && <p className="field-error" role="alert">{search.error}</p>}
@@ -183,6 +183,7 @@ export function RecentActivity({ tracked, config, assets, compact, onOpen, lates
       <img src="/media/mission-poster.jpg" width="270" height="270" alt=""/>
       <h2>{approvals ? 'No token approvals on this device' : 'No trades on this device yet'}</h2>
       <p>{approvals ? 'Wallet approvals are separate from trades.' :
+        config?.mode !== 'trade' ? 'Only trade references saved in this browser are available here.' :
         <><span>Your receipts will appear here. Use a trade reference to find one.</span><span>Find a missing trade with its reference.</span></>}</p>
       <a className="desk-cta" href="/dashboard/compare">Compare stocks</a>
     </div> : approvals ? <div className="ledger-approvals">

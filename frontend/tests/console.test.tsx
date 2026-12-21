@@ -154,7 +154,11 @@ test('receipts start empty, keep approvals separate and use local references in 
   const props = { assets, config, onOpen:noop, latest:null, search:{query:'',error:'',onQuery:noop,onFind:noop} };
   const empty = render(<Receipts {...props} tracked={[]}/>);
   expect(empty).toContain('No trades on this device yet');
-  expect(empty).toContain('Find a trade by reference');
+  expect(empty).toContain('Find a saved reference');
+  expect(empty).toContain('Only trade references saved in this browser');
+  expect(empty).not.toContain('Find a missing trade');
+  const trading = render(<Receipts {...props} config={{ ...config, mode:'trade' }} tracked={[]}/>);
+  expect(trading).toContain('Find a trade by reference');
   expect(empty).toContain('Token approvals');
   expect(empty).toContain('/media/mission-poster.jpg');
   const saved = render(<Receipts {...props} tracked={[{id:'b_knownreference', approvalHash:'0xabcdef'}, {id:'b_unknown',pending:'swap'}]}/>);

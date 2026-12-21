@@ -30,7 +30,7 @@ const server = Bun.serve({
 console.log('Kerb information service ready');
 const lifetime = new AbortController();
 const recorder = process.env.RUN_RECORDER === 'false' ? undefined :
-  runRecorder(lifetime.signal, Math.max(30, Number(process.env.RECORDER_INTERVAL_S ?? 600)) * 1000, INFORMATION_HISTORY_DAYS);
+  runRecorder(lifetime.signal, (config.RECORDER_INTERVAL_S ?? 600) * 1000, INFORMATION_HISTORY_DAYS);
 process.once('SIGTERM', async () => {
   lifetime.abort();
   await server.stop();

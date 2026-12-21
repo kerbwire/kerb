@@ -128,7 +128,7 @@ The published [release list](https://github.com/kerbwire/kerb-audit/releases) li
 
 For Railway, supply the full public Git SHA as the Docker build argument `KERB_COMMIT`. Use the comparison command above with a health check on `/v1/health`. The comparison upload sets the default value of that argument in the staged Dockerfile, sets its final `CMD` to the information server and adds a Railway health check with a 180-second timeout. It omits Git metadata and the sample environment file. The application sources stay unchanged. After the first healthy deployment, obtain the image digest from the host and verify the commit and build time. Set `KERB_IMAGE_BINDING` to the public commit, UTC build timestamp and full image digest joined by `@` and redeploy **the same image**. Confirm the digest in the host record did not change. A missing binding or a different build returns a null digest. Never derive the provider digest from a source hash.
 
-For a local check, download `kerb-release.json` from the relevant release, check out the release tag in a clean clone and run the following at its root. Set `RECORD` to the file path. This uses only public data.
+For the optional full browser comparison, build the frontend from the same tag with the locked dependencies. Run Python without optimization so assertions remain enabled. For a local check, download `kerb-release.json` from the relevant release, check out the release tag in a clean clone and run the following at its root. Set `RECORD` to the file path. This uses only public data.
 
 ```sh
 python3 - "$RECORD" <<'PY'
@@ -150,7 +150,19 @@ assert sha(manifest.encode()) == r["serverSha256"]
 health = json.loads(get("/v1/health"))
 assert health["mode"] == "data" and health["receiptSigner"] is None
 assert all(health[k] == r[k] for k in ("commit","builtAt","imageDigest","serverSha256","chainId"))
-assert json.loads(get("/v1/config"))["routingEnabled"] is False
+config = json.loads(get("/v1/config"))
+assert config["routingEnabled"] is False and config["mode"] == "data"
+assert config["receiptSigner"] is None and config["fee"]["bps"] == 0 and config["fee"]["recipient"] is None
+assert all(health[k] == r[k] for k in ("version","staticSha256","staticFileCount"))
+dist = Path("frontend/dist")
+if dist.is_dir():
+    assets = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*") if p.is_file())
+    assert len(assets) == r["staticFileCount"]
+    compiled = "".join(sha((dist/p).read_bytes()) + "  " + p + "\n" for p in assets)
+    assert sha(compiled.encode()) == r["staticSha256"]
+    print("Local browser build matches the full static manifest.")
+else:
+    print("No local browser build. Checking entry files and reported static manifest only.")
 for path, expected in r["browserSha256"].items():
     assert path == "/" or path.startswith("/assets/")
     assert sha(get(path)) == expected
@@ -158,4 +170,20 @@ print("The current comparison service matches the release record.")
 PY
 ```
 
-The server manifest covers the application source, scripts, migrations and four build inputs. The browser hashes cover the HTML and referenced entry scripts and styles. The operator reports the hosting provider's image digest. These checks do not independently attest to the base layers or prove that the host is honest.
+The server manifest covers the application source, scripts, migrations and four build inputs. The entry hashes cover the HTML and directly referenced scripts and styles. Beginning with v0.2.0, a separate manifest includes every file under the compiled frontend, in relative path order, using the same per-file hash format. The release job compares both to the tested local build. The operator reports the hosting provider's image digest. These checks do not independently attest to the base layers or prove that the host is honest.
+
+### Operator limits
+
+The application validates its numeric settings before serving requests. The table describes code limits, not trading approval. The information-only command refuses routing and never charges a Kerb execution fee.
+
+| Setting | Accepted values | Default |
+| --- | --- | --- |
+| Maximum order size in USD | 0.000001 through 5,000 | 5,000 |
+| Maximum deviation from the reference price | 0–300 basis points | 300 |
+| Maximum price impact | 0–100 basis points | 100 |
+| Default slippage | 1–500 basis points | 50 |
+| Kerb fee on a separately enabled trading service | 0–100 basis points | 10 |
+| History interval | 30–86,400 whole seconds | 600 for the information server, 60 for the general API |
+| HTTP port | 1–65,535 | 8787 |
+
+Set the monitor interval explicitly to match the active recorder. Operators can select values in these ranges. A wider bound requires a code change. The [operator limit tests](../test/operator-limits.test.ts) exercise both service modes and both endpoints of each range. These restrictions do not impose a delay or require a second person to approve a deployment.

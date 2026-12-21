@@ -57,3 +57,36 @@ export const marketsSchema = z.object({
 });
 export type Markets = z.infer<typeof marketsSchema>;
 export type Offer = Markets['offers'][number];
+
+// A reference is the underlying security, not a token listing or a tradeable route.
+export const referenceSymbol = z.string().regex(/^[A-Z][A-Z0-9.-]{0,11}$/);
+export const referenceIsin = z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/);
+export const REFERENCE_STALE_MS = 90_000;
+const positive = z.string().regex(/^\d{1,18}(?:\.\d{1,30})?$/).refine(s => Number(s) > 0);
+const referencePrice = z.object({
+  ticker: referenceSymbol,
+  bid: positive,
+  ask: positive,
+  mid: positive,
+  generatedAt: z.iso.datetime(),
+  halted: z.boolean(),
+  stale: z.boolean(),
+}).strict().refine(p => Number(p.bid) <= Number(p.mid) && Number(p.mid) <= Number(p.ask));
+const referenceInstrument = z.object({
+  ticker: referenceSymbol,
+  name: z.string().min(1).max(160),
+  isin: referenceIsin,
+  referenceOnly: z.literal(true),
+  price: referencePrice.nullable(),
+}).strict().refine(row => !row.price || row.price.ticker === row.ticker);
+
+export const referenceCatalogSchema = z.object({
+  source: z.literal('robinhood_rhj'),
+  basis: z.literal('per_share'),
+  currency: z.literal('USD'),
+  tickers: z.array(referenceInstrument).max(5000),
+}).strict().refine(({ tickers }) =>
+  new Set(tickers.map(a => a.ticker)).size === tickers.length &&
+  new Set(tickers.map(a => a.isin)).size === tickers.length);
+export type ReferenceCatalog = z.infer<typeof referenceCatalogSchema>;
+export type ReferencePrice = z.infer<typeof referencePrice>;
