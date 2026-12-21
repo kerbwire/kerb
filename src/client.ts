@@ -27,6 +27,9 @@ const configSchema = z.object({
 const healthSchema = z.object({
   ok: z.boolean(), chainId: number, registryGeneratedAt: text, mode: z.enum(['data', 'trade']),
   receiptSigner: address.nullable(), commit: text.regex(/^[0-9a-f]{40}$/).nullish(),
+  version: text.regex(/^v\d+\.\d+\.\d+$/).nullish(), builtAt: text.datetime().nullish(),
+  imageDigest: text.regex(/^sha256:[0-9a-f]{64}$/).nullish(), serverSha256: text.regex(/^[0-9a-f]{64}$/).nullish(),
+  staticSha256: text.regex(/^[0-9a-f]{64}$/).nullish(), staticFileCount: number.int().positive().nullish(),
 });
 const assetListingSchema = z.object({ listingId: text, issuer: z.enum(['robinhood', 'ondo']), symbol: text, address, decimals: tokenDecimals, conversion: z.enum(['erc8056_ui_multiplier', 'ondo_svalue']), verified: z.boolean() });
 const assetSchema = z.object({ ticker: text, name: text, isin: text, listings: z.array(assetListingSchema) });
