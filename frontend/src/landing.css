@@ -22,3 +22,5 @@
 @media(max-width:700px){.ticker-form{max-width:min(350px,100%)}}
 @media(max-width:380px){.navbar .brand span{display:none}.navbar .brand{gap:6px}.nav-actions .pill{padding:10px}.ticker-form{gap:7px;padding-left:12px}.ticker-form .pill{padding:14px 12px}}
 .wrapper-section{overflow:clip}
+
+.docs-layout~.motion-control{display:none}
