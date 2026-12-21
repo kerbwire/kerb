@@ -10,17 +10,22 @@ type Value = readonly [bigint, boolean];
 type Network = 'bsc' | 'ethereum';
 const MAX_AGE = 25_000;
 
+export function retryDelay(value: string | null | undefined, now: number, fallback = 60_000) {
+  const input = value?.trim() || '';
+  const parsed = /^\d+$/.test(input) ? Number(input) * 1000 : Date.parse(input) - now;
+  return Number.isSafeInteger(parsed) && parsed > 0 && Number.isSafeInteger(now + parsed)
+    ? parsed : fallback;
+}
+
 // Viem nests the transport error under the failed contract call. Never log
 // error messages, raw responses or URLs, which may contain provider keys.
-function failure(error: unknown, now: number) {
+export function publicReadFailure(error: unknown, now: number) {
   for (let i = 0; i < 10 && error instanceof Error; i++, error = error.cause) {
     if (error instanceof TimeoutError) return { reason: 'timeout', delay: 0 };
     if (error instanceof HttpRequestError || error instanceof RpcRequestError) {
       const limited = error.status === 429 ||
         (error instanceof RpcRequestError && [429, -32005, -32007].includes(error.code));
-      const after = error.headers?.get('retry-after')?.trim();
-      const requested = after && /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after ?? '') - now;
-      const delay = Number.isSafeInteger(requested) && requested > 0 ? requested : limited ? 60_000 : 0;
+      const delay = retryDelay(error.headers?.get('retry-after'), now, limited || error.status === 503 ? 60_000 : 0);
       const reason = limited ? 'rate-limited' : error.status ? 'http-' + error.status :
         error instanceof RpcRequestError ? 'rpc' : 'network';
       return { reason, delay };
@@ -72,7 +77,7 @@ export function comparisonReader(network: Network, now = Date.now) {
     responses.forEach((response, i) => {
       if (response.status === 'success') values.set(assets[i].toLowerCase(), response.result);
       else {
-        const { reason, delay } = failure(response.error, now());
+        const { reason, delay } = publicReadFailure(response.error, now());
         if (delay) backoff(delay);
         reasons.add(reason);
       }

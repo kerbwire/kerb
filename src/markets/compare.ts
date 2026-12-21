@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { Address } from 'viem';
 import { erc20Abi, ondoSharesOracleAbi } from '../chain/abis';
-import { ethClient, bscClient } from '../chain/clients';
-import { indicativeBsc } from '../issuers/indicative';
+import { ethClient, bscClient, comparisonOracleClient } from '../chain/clients';
+import { indicativeBsc, publicReadFailure, retryDelay } from '../issuers/indicative';
+import { ethereumWindow, type ReadWindow } from './ethereum-window';
 import { ADDR } from '../config/constants';
 import { env } from '../config/env';
 import { enabledTickers, getTicker } from '../config/registry';
@@ -112,13 +113,30 @@ export function mintFactor(payload: unknown, mint: string, symbol: string, now: 
   return sharesPerToken(s.newMultiplierEffectiveTimestamp <= now / 1000 ? s.newMultiplier : s.multiplier);
 }
 
-async function json(url: string, init: RequestInit = {}): Promise<unknown> {
-  const res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(5000) });
-  if (!res.ok) throw Error('Market source unavailable');
-  return res.json();
+async function json(url: string, init: RequestInit = {}, window?: ReadWindow): Promise<unknown> {
+  const signal = init.signal ?? AbortSignal.timeout(5000);
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, redirect: 'error', signal });
+  } catch (error) {
+    window?.unavailable('venue', signal.aborted ? 'timeout' : 'network');
+    throw error;
+  }
+  if (!res.ok) {
+    window?.unavailable('venue', res.status === 429 ? 'rate-limited' : 'service');
+    if (window && (res.status === 429 || res.status === 503))
+      window.limited(retryDelay(res.headers.get('retry-after'), Date.now()));
+    throw Error('Market source unavailable');
+  }
+  try {
+    return await res.json();
+  } catch (error) {
+    window?.unavailable('venue', signal.aborted ? 'timeout' : 'invalid');
+    throw error;
+  }
 }
 
-async function factor(row: Listing) {
+async function factor(row: Listing, window?: ReadWindow) {
   if (row.network === 'Solana') {
     const payload = await json(process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', {
       method: 'POST',
@@ -134,14 +152,27 @@ async function factor(row: Listing) {
   }
   const address = row.address as Address;
   if (env().DATA_ONLY) {
-    const [[symbol, decimals], primary] = await Promise.all([
-      ethClient().multicall({ allowFailure: false, contracts: [
-        { address, abi: erc20Abi, functionName: 'symbol' },
-        { address, abi: erc20Abi, functionName: 'decimals' },
-      ] }),
-      row.oracle ? indicativeBsc(row.oracle) : null,
-    ]);
-    if (symbol !== row.symbol || decimals !== row.decimals || primary?.value[1]) throw Error('Instrument unavailable');
+    if (!window) throw Error('Missing comparison context');
+    // Never cache pause flags, oracle values or conversion decisions in the metadata window.
+    const primary = row.oracle ? await indicativeBsc(row.oracle) : null;
+    if (primary?.value[1]) throw Error('Instrument unavailable');
+    await window.metadata([address, row.symbol, row.decimals].join('/'), async () => {
+      try {
+        const [symbol, decimals] = await comparisonOracleClient('ethereum').multicall({
+          allowFailure: false, contracts: [
+            { address, abi: erc20Abi, functionName: 'symbol' },
+            { address, abi: erc20Abi, functionName: 'decimals' },
+          ],
+        });
+        if (symbol !== row.symbol || decimals !== row.decimals) throw Error('Instrument unavailable');
+      } catch (error) {
+        const { reason, delay } = publicReadFailure(error, Date.now());
+        window.unavailable('metadata', reason === 'rate-limited' || reason === 'timeout' || reason === 'network'
+          ? reason : reason === 'contract' ? 'invalid' : 'service');
+        if (delay > 0) window.limited(delay);
+        throw error;
+      }
+    });
     return primary ? sharesPerTokenFromWad(primary.value[0]) : sharesPerToken('1');
   }
   const [symbol, decimals, oracle] = await Promise.all([
@@ -201,14 +232,15 @@ export function parseVenue(
   return { out: r.amountOut, gasUsd: r.gasUsd || null };
 }
 
-async function read(row: Listing, side: Markets['side'], size: Decimal): Promise<Offer['result']> {
+async function read(row: Listing, side: Markets['side'], size: Decimal, window?: ReadWindow): Promise<Offer['result']> {
   const buy = side === 'buy';
-  const m = await factor(row);
+  const m = await factor(row, window);
   const currency = USDC[row.network];
   const [input, output] = buy ? [currency, row.address] : [row.address, currency];
   const units = fromTokenAmount(buy ? size : size.div(m), buy ? 6 : row.decimals);
   if (units <= 0n) return null;
   const qty = units.toString();
+  const signal = await window?.beforeVenue();
   const observed = Date.now();
   const sol = row.network === 'Solana';
   const data = sol
@@ -220,9 +252,16 @@ async function read(row: Listing, side: Markets['side'], size: Decimal): Promise
     : await json(
         'https://aggregator-api.kyberswap.com/ethereum/api/v1/routes?' +
           new URLSearchParams({ tokenIn: input, tokenOut: output, amountIn: qty }),
-        { headers: { 'x-client-id': 'kerb' } },
+        { headers: { 'x-client-id': 'kerb' }, signal },
+        window,
       );
-  const result = parseVenue(row.network, data, input, output, qty);
+  let result: ReturnType<typeof parseVenue>;
+  try {
+    result = parseVenue(row.network, data, input, output, qty);
+  } catch (error) {
+    window?.unavailable('venue', 'invalid');
+    throw error;
+  }
   const out = raw(BigInt(result.out));
   const tokenRaw = buy ? out : units;
   const underlying = toShares(tokenRaw, row.decimals, m);
@@ -240,38 +279,23 @@ async function read(row: Listing, side: Markets['side'], size: Decimal): Promise
 
 const CACHE_TTL_MS = 5_000;
 const CACHE_MAX = 256;
-const pending = new Map<string, Promise<Markets>>();
-const cache = new Map<string, { value: Markets; expiresAt: number }>();
 
-/** Test hook: clear in-flight coalescing and response cache. */
-export function resetMarketsCacheForTests() {
-  cache.clear();
-  pending.clear();
-}
-
-function putCache(key: string, value: Markets) {
-  const now = Date.now();
-  if (cache.has(key)) {
-    cache.delete(key);
-  } else if (cache.size >= CACHE_MAX) {
-    for (const [k, entry] of cache) {
-      if (entry.expiresAt <= now) cache.delete(k);
-    }
-    while (cache.size >= CACHE_MAX) {
-      const oldest = cache.keys().next().value;
-      if (oldest === undefined) break;
-      cache.delete(oldest);
-    }
-  }
-  cache.set(key, { value, expiresAt: now + CACHE_TTL_MS });
-}
-
-async function offer(row: Listing, side: Markets['side'], size: Decimal): Promise<Offer> {
+async function offer(
+  row: Listing,
+  side: Markets['side'],
+  size: Decimal,
+  publicEthereum: ReturnType<typeof ethereumWindow>,
+): Promise<Offer> {
   const { decimals: _decimals, oracle: _oracle, ...identity } = row;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
-      read(row, side, size),
+      env().DATA_ONLY && row.network === 'Ethereum'
+        ? publicEthereum(
+            [row.address, row.symbol, row.decimals, row.oracle ?? '', side, size.toFixed()].join('/'),
+            window => read(row, side, size, window),
+          )
+        : read(row, side, size),
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), 8000);
       }),
@@ -284,39 +308,69 @@ async function offer(row: Listing, side: Markets['side'], size: Decimal): Promis
   }
 }
 
-export async function compareMarkets(request: z.input<typeof comparisonInput>): Promise<Markets | null> {
-  const q = comparisonInput.parse(request);
-  const ticker = resolveMarket(
-    q.ticker,
-    enabledTickers().map((t) => t.ticker),
-  );
-  if (!ticker) return null;
-  const rows = listings(ticker);
-  if (!rows.length) return null;
-  const size = new Decimal(q.amount);
-  const canonicalAmount = size.toString();
-  const key = [ticker, q.side, canonicalAmount].join('/');
-  const now = Date.now();
-  const cached = cache.get(key);
-  if (cached) {
-    if (cached.expiresAt > now) {
-      cache.delete(key);
-      cache.set(key, cached);
-      return { ...cached.value, amount: q.amount };
+// HTTP and MCP share one reader. Tests can isolate their clocks and mock providers.
+export function marketReader() {
+  const publicEthereum = ethereumWindow();
+  const pending = new Map<string, Promise<Markets>>();
+  const cache = new Map<string, { value: Offer; expiresAt: number }>();
+
+  async function readOffer(row: Listing, side: Markets['side'], size: Decimal, key: string, dataOnly: boolean) {
+    // An Ethereum throttle must take effect even when the same ticker has a
+    // cached Solana quote. Only the Ethereum window can reuse those estimates.
+    if (dataOnly && row.network === 'Ethereum') return offer(row, side, size, publicEthereum);
+    const id = [key, row.network, row.address].join('/');
+    const cached = cache.get(id);
+    if (cached) {
+      cache.delete(id);
+      if (cached.expiresAt > Date.now()) {
+        cache.set(id, cached);
+        return cached.value;
+      }
     }
-    cache.delete(key);
+    const value = await offer(row, side, size, publicEthereum);
+    const now = Date.now();
+    if (cache.size >= CACHE_MAX) {
+      for (const [k, entry] of cache) {
+        if (entry.expiresAt <= now) cache.delete(k);
+      }
+      const oldest = cache.keys().next().value;
+      if (cache.size >= CACHE_MAX && oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(id, { value, expiresAt: now + CACHE_TTL_MS });
+    return value;
   }
-  const prior = pending.get(key);
-  if (prior) return prior.then((res) => ({ ...res, amount: q.amount }));
-  if (pending.size >= 32) throw Error('Market capacity reached');
-  const unit = extraAssets.find((a) => a.ticker === ticker)?.unit ?? 'share';
-  const job = Promise.all(rows.map((row) => offer(row, q.side, size)))
-    .then((offers): Markets => {
-      const value: Markets = { ...q, amount: canonicalAmount, ticker, unit, currency: 'USDC', offers };
-      putCache(key, value);
-      return value;
-    })
-    .finally(() => pending.delete(key));
-  pending.set(key, job);
-  return job.then((res) => ({ ...res, amount: q.amount }));
+
+  return async function compareMarkets(request: z.input<typeof comparisonInput>): Promise<Markets | null> {
+    const q = comparisonInput.parse(request);
+    const ticker = resolveMarket(
+      q.ticker,
+      enabledTickers().map((t) => t.ticker),
+    );
+    if (!ticker) return null;
+    const rows = listings(ticker);
+    if (!rows.length) return null;
+    const size = new Decimal(q.amount);
+    const canonicalAmount = size.toString();
+    const dataOnly = env().DATA_ONLY;
+    const key = [dataOnly ? 'data' : 'trade', ticker, q.side, canonicalAmount].join('/');
+    const prior = pending.get(key);
+    if (prior) return prior.then((res) => ({ ...res, amount: q.amount }));
+    if (pending.size >= 32) throw Error('Market capacity reached');
+    const unit = extraAssets.find((a) => a.ticker === ticker)?.unit ?? 'share';
+    const job = Promise.all(rows.map((row) => readOffer(row, q.side, size, key, dataOnly)))
+      .then((offers): Markets => ({ ...q, amount: canonicalAmount, ticker, unit, currency: 'USDC', offers }))
+      .finally(() => pending.delete(key));
+    pending.set(key, job);
+    return job.then((res) => ({ ...res, amount: q.amount }));
+  };
+}
+
+let sharedReader = marketReader();
+
+export function compareMarkets(request: z.input<typeof comparisonInput>) {
+  return sharedReader(request);
+}
+
+export function resetMarketsCacheForTests() {
+  sharedReader = marketReader();
 }
