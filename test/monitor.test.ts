@@ -177,3 +177,13 @@ test('test-delivery sends only a distinct test event and rejects redirects', asy
     expect(received).toHaveLength(1);
   } finally { server.stop(true); }
 });
+
+test('an extended chart interval uses its configured history threshold', async () => {
+  let age: string | undefined;
+  const monitor = new Monitor(async (sql, params) => {
+    if (sql.includes('FROM premium_obs')) { age = params?.[0]; return [{ fresh: true }]; }
+    return [{ stuck: false }];
+  }, async () => ({ ok: true, commit }), async () => true, commit, true, 660);
+  expect(await monitor.poll(true, weekend)).toBe(true);
+  expect(age).toBe('660');
+});

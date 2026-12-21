@@ -72,7 +72,7 @@ export class Monitor {
   private failures = { health: 0, database: 0 };
   private delivered = new Map<EventName, boolean>();
   private cursor: string | undefined;
-  constructor(private query: Query, private get: (path: string) => Promise<unknown>, private send: Send, private commit: string, private expectHistory: boolean) {}
+  constructor(private query: Query, private get: (path: string) => Promise<unknown>, private send: Send, private commit: string, private expectHistory: boolean, private historyMaxAgeSeconds = 180) {}
 
   async poll(once = false, now = new Date()): Promise<boolean> {
     let health = false, database = false;
@@ -90,7 +90,7 @@ export class Monitor {
       const rows = await this.query(`SELECT EXISTS (SELECT 1 FROM submissions WHERE status = 'pending' AND created_at < now() - interval '10 minutes') AS stuck`);
       pending = z.object({ stuck: z.boolean() }).parse(rows[0]).stuck;
       if (this.expectHistory) {
-        const snapshots = await this.query(`SELECT COALESCE(MAX(ts) BETWEEN now() - interval '3 minutes' AND now(), false) AS fresh FROM premium_obs WHERE ticker = 'TSLA'`);
+        const snapshots = await this.query(`SELECT COALESCE(MAX(ts) BETWEEN now() - $1::int * interval '1 second' AND now(), false) AS fresh FROM premium_obs WHERE ticker = 'TSLA'`, [String(this.historyMaxAgeSeconds)]);
         history = !z.object({ fresh: z.boolean() }).parse(snapshots[0]).fresh;
       }
       if (!once && this.cursor !== undefined) {
@@ -188,7 +188,9 @@ async function main() {
       throw error;
     } finally { clearTimeout(timer); }
   };
-  const monitor = new Monitor(query, (path) => jsonGet(origin + path), send, commit, history !== 'false');
+  const interval = Number(process.env.RECORDER_INTERVAL_S ?? 120);
+  if (!Number.isSafeInteger(interval) || interval < 30 || interval > 86400) throw new Error('invalid recorder interval');
+  const monitor = new Monitor(query, (path) => jsonGet(origin + path), send, commit, history !== 'false', Math.max(180, interval + 60));
   try {
     if (args[0] === '--once') {
       if (!await monitor.poll(true)) process.exitCode = 1;

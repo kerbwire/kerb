@@ -41,9 +41,17 @@ async function getJson(path: string): Promise<any> {
   return r.json();
 }
 
+let assetsPending: Promise<Map<string, RhAsset>> | undefined;
 export async function getAssets(fresh = false): Promise<Map<string, RhAsset>> {
   if (!fresh && assetsCache && Date.now() - assetsCache.at < 60_000) return assetsCache.byAddr;
-  const request = ++assetsRequest;
+  if (!fresh && assetsPending) return assetsPending;
+  const pending = fetchAssets(++assetsRequest);
+  assetsPending = pending;
+  try { return await pending; }
+  finally { if (assetsPending === pending) assetsPending = undefined; }
+}
+
+async function fetchAssets(request: number): Promise<Map<string, RhAsset>> {
   const j = await getJson('/assets');
   const byAddr = new Map<string, RhAsset>();
   for (const a of j.assets as RhAsset[]) {
