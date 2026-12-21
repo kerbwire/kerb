@@ -1,0 +1,170 @@
+@font-face {
+  font-family: 'Funnel Display';
+  src: url('/fonts/funnel-display.woff2') format('woff2');
+  font-weight: 300 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/plus-jakarta-sans.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.landing-page {
+  --jade: #c5ecd6;
+  --detail: #b6beb9;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+.landing-page .brand { font-family: Inter, sans-serif }
+.landing-page :is(h1,h2), .docs-content h1, .console h1 {
+  font-family: 'Funnel Display', sans-serif;
+  font-weight: 490;
+  letter-spacing: -.031em;
+}
+.landing-page .issuer-logo { border-radius: 50%; padding: 4px }
+.landing-page .issuer-logo:has(img[src$="robinhood.png"]) { background: #ccfa09 }
+.issuer-field .issuer-logo { padding: 6px }
+.ticker-picker { position: relative }
+.ticker-picker select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer }
+.ticker-picker:focus-within { outline: 2px solid #c2e7d0; outline-offset: 1px }
+.comparison-actions { flex-wrap: wrap }
+.comparison-actions button:hover, .comparison-actions a:hover, .back-top:hover { text-decoration: underline }
+.comparison-note time { text-align: right }
+.ticker-options option { color: #161b18; background: white }
+.footer-top .back-top { font-size: 13px; color: #c5ecd6; padding: 10px 0 }
+.landing-page .cta-content .button-row .pill {
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 30px;
+  padding: 16px 22px;
+}
+@media(min-width: 741px) and (max-width: 910px) {
+  .landing-page .object-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px }
+  .landing-page .object-card .layer-icon { left: 50%; margin-left: -107px; scale: .86 }
+  .landing-page .object-grid .object-card h3 { font-size: 17px }
+}
+@media(max-width: 740px) {
+  .footer-top .back-top { margin-left: auto }
+  .landing-page .object-grid { grid-template-columns: minmax(0, 1fr); gap: 42px; margin: 45px 0 40px }
+  .landing-page .object-card { display:grid; text-align:left; align-items:center; grid-template-columns: minmax(82px, 30%) 1fr; gap: 0 20px }
+  .landing-page .object-card .layer-icon { grid-row: 1 / 4; margin: 0; width: 190px; height: 185px; transform: scale(.49); transform-origin: 0 50% }
+  .landing-page .object-grid .object-card h3 { font-size: 17px }
+  .landing-page .object-grid .object-card p { margin: 8px 0; font-size: 14px }
+  .landing-page .cta-content .button-row .pill { font-size: 13px; padding: 14px 16px }
+}
+@media(max-width: 420px) {
+  .landing-page .cta-content h2 { font-size: 10.5vw }
+  .landing-page .cta-content .button-row { gap: 9px }
+  .landing-page .cta-content .button-row .pill { padding: 14px 12px; font-size: clamp(11px, 3.2vw, 13px) }
+}
+.landing-page .navbar{padding:23px 5.8%;font-size:14px;font-weight:500;letter-spacing:-.018em}
+.landing-page .desktop-nav{gap:30px;color:#cbcfca}
+.landing-page .desktop-nav a:first-child{color:#fff}
+.landing-page .navbar .pill{font-size:13px;font-weight:600;padding:12px 18px;border-color:#ffffff48}
+.landing-page .navbar .circle{width:42px;height:42px}
+.landing-page .hero{min-height:845px;background:black}
+.landing-page .hero-copy{padding:clamp(110px,13.3svh,170px) 18px 0;width:100%}
+.landing-page .hero-copy h1{font-size:clamp(56px,6.45vw,min(9.92svh,112px));line-height:1.002;color:#f9faf5}
+.landing-page h1 em{color:var(--jade)}
+.landing-page .hero-copy p{font-size:16px;line-height:1.58;letter-spacing:-.015em;color:#c4c9c5;margin:23px auto 28px}
+.landing-page .hero-copy .ticker-form{background:#101311f0;box-shadow:inset 0 1px 0 #ffffff11;width:510px;gap:13px;border:1px solid #3f4942;padding:7px 7px 7px 23px;color:#cad2ca}
+.landing-page .hero-copy .ticker-form:before{display:none}
+.landing-page .ticker-form input{font-size:15px;color:white;letter-spacing:-.015em}
+.landing-page .ticker-form input::placeholder{color:#b4bdb6}
+.landing-page .ticker-form .pill{min-height:49px;padding:0 22px;min-width:124px;justify-content:center;font-size:15px;letter-spacing:-.026em;font-weight:650}
+.landing-page .primary{color:#10261a;background:var(--jade);border-color:var(--jade)}
+.landing-page .primary:hover{background:#e2fae9;border-color:#e2fae9}
+.landing-page .hero-art .scene{width:min(84%,784px,87svh);bottom:-19px}
+.landing-page .hero-foreground img{width:min(43%,610px)}
+.landing-page .hero-bottom{left:5.8%;right:5.8%;font-size:10px;letter-spacing:.1em;color:#e0e5e0;font-weight:600}
+.issuer-line,.issuer-line>span,.issuer-field{display:inline-flex;align-items:center}
+.issuer-line{gap:21px;margin:0 auto 27px;font-size:13px;line-height:1.35;font-weight:600;color:#d5dcd6;letter-spacing:-.016em}
+.issuer-line>span{gap:8px}
+.issuer-line .issuer-logo{width:22px;height:22px}
+.issuer-comparison{max-width:1220px;width:85%;margin:0 auto;padding:clamp(70px,8.4vw,130px) 0 84px;scroll-margin-top:0}
+.comparison-lead,.comparison-note,.comparison-actions,.ticker-options,.ticker-options button,.ticker-picker,.comparison-actions a,.comparison-actions button{display:flex;align-items:center}
+.comparison-lead,.comparison-note,.comparison-actions{justify-content:space-between;gap:24px}
+.comparison-lead{align-items:flex-end}
+.issuer-comparison h2{font-size:clamp(45px,4.8vw,72px);color:#f9f9f4}
+.issuer-comparison h2 em{color:var(--jade)}
+.comparison-title p,.comparison-help{font-size:16px;line-height:1.6;letter-spacing:-.015em;color:var(--detail);max-width:480px;margin:20px 0 0}
+.ticker-options{gap:6px;flex-shrink:0;padding-bottom:2px}
+.ticker-options button,.ticker-picker{font-size:14px;font-weight:600;gap:8px;height:44px;justify-content:center;padding:0 13px;border-radius:28px;border:1px solid transparent;color:#d5d9d6}
+.ticker-options button[aria-pressed=true]{background:#1b3025;color:#d4f2dd;border-color:#294637}
+.ticker-options button:hover,.ticker-picker:hover{background:#1e221f}
+.ticker-options .asset-logo{width:22px;height:22px;border-radius:50%;padding:0}
+.comparison-note{margin-top:57px;padding-bottom:20px;color:#bdc5bf;border-bottom:1px solid #343b35;font-size:14px}
+.comparison-note time{font-size:13px;color:#acb4ad}
+.issuer-comparison table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}
+.issuer-comparison th{font-weight:500;color:#adb5ae;font-size:14px;padding:22px 0 19px}
+.issuer-comparison tr{border-bottom:1px solid #262c28}
+.issuer-comparison td{color:#f0f3ef;font-weight:500;font-size:clamp(18px,1.55vw,22px);letter-spacing:-.024em;height:93px}
+.issuer-comparison :is(th,td):first-child{text-align:left;width:28%}
+.issuer-comparison :is(th,td):nth-child(2){text-align:left;width:19%}
+.issuer-comparison td:last-child{color:var(--jade)}
+.issuer-field{gap:13px;vertical-align:middle}.issuer-field small{display:none}
+.issuer-field .issuer-logo{width:34px;height:34px}
+.comparison-actions{margin-top:18px;font-size:15px;letter-spacing:-.015em;font-weight:550}
+.comparison-actions a,.comparison-actions button{gap:8px;min-height:44px}
+.comparison-actions a{color:var(--jade)}.comparison-actions button{color:#d1d8d2}
+.landing-page .wrapper-section{padding-top:110px}
+.landing-page .object-card h3,.landing-page .feature-grid h3{font-size:19px;font-weight:600;letter-spacing:-.026em}
+.landing-page .object-card p,.landing-page .feature-grid p,.landing-page .section-heading-row p,.landing-page .mission-sub,.landing-page .faq-item p,.landing-page .cta-content p{font-size:15px;line-height:1.65;color:#b7bfb9}
+.landing-page .object-card p{max-width:320px}
+.landing-page .object-link,.landing-page .text-link{font-size:14px;color:var(--jade)}
+.landing-page .section-footnote{font-size:13px!important}
+.landing-page .feature-grid{gap:26px}
+.landing-page .reveal-text{font-family:'Funnel Display', sans-serif;letter-spacing:-.028em}
+@media(max-width:1000px){
+.comparison-lead{flex-direction:column;align-items:flex-start}.comparison-note{margin-top:28px}
+.landing-page .hero-copy{padding-top:138px}
+.landing-page .hero-art .scene{width:min(790px,95vw)}
+.landing-page .hero-foreground img{width:48%}
+}
+@media(max-width:740px){
+.landing-page .navbar{padding:18px 5%;gap:10px}
+.landing-page .navbar .pill{font-size:12px;padding:11px 14px}
+.landing-page .navbar .circle{height:38px;width:38px}
+.landing-page .hero{min-height:725px}
+.landing-page .hero-copy{padding-top:clamp(112px,15svh,155px);padding-inline:16px}
+.landing-page .hero-copy h1{font-size:clamp(28px,9.55vw,63px);letter-spacing:-.029em;line-height:1.055}
+.landing-page .hero-copy p{font-size:14px;line-height:1.54;max-width:345px;margin:21px auto 25px;text-wrap:balance}
+.landing-page .hero-copy .ticker-form{width:min(100%,480px);gap:9px;padding:5px 5px 5px 16px}
+.landing-page .ticker-form .pill{font-size:14px;min-width:98px;min-height:45px;padding:0 16px;gap:9px}
+.landing-page .ticker-form input{font-size:14px}
+.landing-page .hero-art .scene{width:clamp(550px,77svh,750px);bottom:10px}
+.landing-page .hero-foreground img{width:67%}
+.landing-page .hero-bottom{bottom:22px;font-size:9px}
+.issuer-line{gap:17px;margin-bottom:28px;font-size:12px}.issuer-line>span{gap:6px}.issuer-line .issuer-logo{width:19px;height:19px}
+.issuer-comparison{width:89%;padding:55px 0 42px}
+.issuer-comparison h2{font-size:clamp(32px,9.8vw,55px)}
+.comparison-title p,.comparison-help{font-size:14px;margin-top:13px}
+.ticker-options{gap:0;width:100%;justify-content:space-between}.ticker-options button,.ticker-picker{font-size:12px;padding:0 9px;gap:5px;height:40px}
+.ticker-options .asset-logo{width:18px;height:18px}.comparison-lead{gap:20px}
+.comparison-note{font-size:12px;gap:8px;flex-wrap:wrap;margin-top:23px;padding-bottom:14px}
+.comparison-note time{font-size:11px}
+.issuer-comparison th{font-size:12px;padding:17px 0}.issuer-comparison td{font-size:15px;height:74px}
+.issuer-field small{display:block;font-size:12px;color:#b6bfb9;margin-top:3px}.issuer-field{gap:7px}
+.issuer-field .issuer-logo{width:24px;height:24px}
+.issuer-comparison :is(th,td):nth-child(2){display:none}
+.issuer-comparison :is(th,td):first-child{width:37%}
+.comparison-actions{font-size:13px;gap:6px}.comparison-actions a,.comparison-actions button{gap:4px}
+.landing-page .wrapper-section{padding-top:70px}
+}
+@media(min-width:741px) and (max-height:845px){
+.landing-page .hero{min-height:788px}
+.landing-page .hero-copy{padding-top:104px}
+.landing-page .hero-art .scene{width:min(77%,720px)}
+.landing-page .hero-copy h1{font-size:clamp(55px,6.65vw,76px)}
+.landing-page .hero-copy p{margin-block:19px 23px}
+}
+@media(max-width:370px){
+.landing-page .hero-copy .ticker-form{gap:7px;padding-left:12px}
+.landing-page .ticker-form .pill{font-size:12px;min-width:82px;padding-inline:11px}
+.landing-page .ticker-form input{font-size:12px}
+.issuer-line{gap:12px;font-size:11px}
+.ticker-options button,.ticker-picker{padding:0 6px}.ticker-options .asset-logo{width:15px;height:15px}
+.issuer-comparison td{font-size:13px}.issuer-comparison th{font-size:10.5px}.issuer-field .issuer-logo{width:19px;height:19px}
+.comparison-actions{font-size:12px}
+}
