@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { verifyMessage } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { bodyHashOf } from '../src/receipts/signer';
 import { randomBytes } from 'node:crypto';
 import { connect, migrate, setDbForTests } from '../src/db/db';
 import type { Db } from '../src/db/db';
@@ -85,7 +89,11 @@ try {
     check(await updateSubmission(winner.id, { status: 'confirmed', expectedAttempts: winner.attempts, settlementEvidence: winner.settlement_evidence! }), 'same evidence retry');
     check((await getSubmission(winner.id))?.attempts === winner.attempts, 'same evidence retry does not increase attempts');
     check(!(await updateSubmission(winner.id, { status: 'pending', expectedAttempts: 0 })), 'stale update rejected');
-    const receipt = { id: 'r1', buildId: 'b1', txHash: winner.tx_hash, body: { block }, bodyHash: 'hash', signer: 'signer', signature: 'signature', submissionId: winner.id, attempts: winner.attempts, status: 'confirmed' };
+    const signer = privateKeyToAccount(generatePrivateKey());
+    const body = { kind: 'kerb-local-restore-test', block, txHash: winner.tx_hash };
+    const bodyHash = bodyHashOf(body);
+    const signature = await signer.signMessage({ message: { raw: bodyHash } });
+    const receipt = { id: 'r1', buildId: 'b1', txHash: winner.tx_hash, body, bodyHash, signer: signer.address, signature, submissionId: winner.id, attempts: winner.attempts, status: 'confirmed' };
     await saveReceipt({ ...receipt, attempts: 0 });
     check(await getReceipt('b1') === null, 'stale receipt rejected');
     await saveReceipt({ ...receipt, submissionId: loser.id });
@@ -164,6 +172,35 @@ try {
       await rejects(() => createSubmission('quota_a', 'quota_overflow', quotaPayloadA), 'submission capacity');
     } finally {
       setDbForTests(d);
+    }
+    if (process.argv[3] === '--restore') {
+      // Only the disposable fixture DB above is dumped. Keep the archive in memory.
+      const target = name + '_restore';
+      const local = {
+        PATH: process.env.PATH,
+        PGHOST: url.hostname.replace(/^\[|\]$/g, ''), PGPORT: url.port || '5432',
+        PGUSER: decodeURIComponent(url.username) || process.env.PGUSER || process.env.USER,
+        PGPASSWORD: decodeURIComponent(url.password) || process.env.PGPASSWORD,
+      };
+      const archive = execFileSync('pg_dump', ['-w', '-Fc', '-d', name], { env: local, maxBuffer: 16 * 1024 * 1024 });
+      await admin.query(`CREATE DATABASE "${target}"`);
+      try {
+        execFileSync('pg_restore', ['-w', '--exit-on-error', '--no-owner', '--no-privileges', '-d', target], { env: local, input: archive });
+        const restoredUrl = new URL(url);
+        restoredUrl.pathname = '/' + target;
+        const restored = await connect(restoredUrl.toString());
+        try {
+          const version = await restored.query('SELECT name FROM schema_migrations ORDER BY name');
+          assert.deepEqual(version.map(row => row.name), names); checks++;
+          const [copy] = await restored.query('SELECT * FROM receipts WHERE id = $1', [receipt.id]);
+          check(copy?.signer === signer.address && copy.tx_hash === winner.tx_hash, 'restored receipt identity');
+          check(bodyHashOf(copy.body) === bodyHash && copy.body_hash === bodyHash, 'restored receipt body');
+          check(await verifyMessage({ address: signer.address, message: { raw: bodyHash }, signature: copy.signature }), 'restored receipt signature');
+          const [settled] = await restored.query('SELECT status, settlement_evidence FROM submissions WHERE id = $1', [winner.id]);
+          check(settled?.status === 'confirmed' && settled.settlement_evidence === winner.settlement_evidence, 'restored settlement');
+          console.log('PASS local dump, restore and signed receipt verification');
+        } finally { await restored.close(); }
+      } finally { await admin.query(`DROP DATABASE "${target}"`); }
     }
     console.log(`PASS ${checks} assertions; migrations: ${names.join(', ')}`);
   } finally {
