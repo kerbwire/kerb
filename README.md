@@ -31,7 +31,7 @@ Real quotes also depend on order size, available liquidity, fees and gas. When K
 
 ## What can I verify?
 
-[Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
+[Check the site in your browser](https://kerb-production-b740.up.railway.app/docs#verify) · [Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
 
 The team publishes reviewed source snapshots. The early development record was reconstructed after a loss of work. Snapshot dates describe publication, not when the original work began. The reviews are internal. No independent security audit is claimed.
 

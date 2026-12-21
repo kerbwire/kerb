@@ -44,6 +44,9 @@ test('help and policy pages distinguish saved data from approved trading deploym
     expect(html).toContain('The public dashboard is view only.');
   }
   const guide = renderToStaticMarkup(<DocsPage path="/docs" />);
+  expect(guide).toContain('id="verify"');
+  expect(guide).toContain('Choose release record');
+  expect(guide).toContain('Your file stays in this browser.');
   expect(guide).toContain('The public dashboard can only show references saved in this browser.');
 });
 
