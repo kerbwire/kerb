@@ -1324,5 +1324,13 @@
     "notices": [
       "licenses/packages/_vitejs_plugin-react_4.7.0/LICENSE"
     ]
+  },
+  {
+    "package": "ws",
+    "version": "8.23.3",
+    "license": "MIT",
+    "notices": [
+      "licenses/packages/ws_8.23.3/LICENSE"
+    ]
   }
 ]
