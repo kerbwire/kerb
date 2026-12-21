@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
+import { activityHint, monitorAuthorized } from '../db/activity';
 import { serveStatic } from 'hono/bun';
 import { getAddress, HttpRequestError, InternalRpcError, isAddress, isHash, LimitExceededRpcError, ResourceUnavailableRpcError, TimeoutError, type Address, type Hex } from 'viem';
 import { z } from 'zod';
@@ -219,11 +220,28 @@ export function createApp(references = readReferenceCatalog) {
   });
 
   /** GET /v1/health: read service mode and chain health; origin authentication is not required. */
-  app.get('/v1/health', async (c) => send(c, {
-    ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
-    mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit, ...buildEvidence,
-    receiptSigner: null,
-  }));
+  app.get('/v1/health', async (c) => {
+    const monitor = activityHint(c.req.raw.headers, env().KERB_MONITOR_ACTIVITY_TOKEN);
+    if (monitor) {
+      c.header('cache-control', 'private, no-store');
+      c.header('vary', 'Authorization, X-Kerb-Probe');
+    }
+    return send(c, {
+      ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
+      mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit, ...buildEvidence,
+      receiptSigner: null, monitor,
+    });
+  });
+
+  // The monitor needs one timestamp. Avoid loading either issuer's passport or querying contracts.
+  app.get('/v1/tickers/TSLA/reference', async (c) => {
+    if (!monitorAuthorized(c.req.raw.headers, env().KERB_MONITOR_ACTIVITY_TOKEN)) {
+      return send(c, { error: { code: 'NOT_FOUND', message: 'Unknown endpoint.' } }, 404);
+    }
+    if (!rateLimit(buckets, 'monitor-reference', 6)) return send(c, { error: { code: 'RATE_LIMITED', message: 'Slow down' } }, 429);
+    const ref = await getShareMark('TSLA');
+    return send(c, { ticker: 'TSLA', reference: ref ? { staleSeconds: ref.staleSeconds } : null });
+  });
 
   /** GET /v1/config: read chain, fee, routing, limit and profile configuration. */
   app.get('/v1/config', async (c) => {

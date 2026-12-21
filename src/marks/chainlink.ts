@@ -46,12 +46,28 @@ export async function readTokenMark(feed: Address): Promise<TokenMark | null> {
   return { source: 'chainlink_rhc', basis: 'per_token', price: pricePerToken(r.price), updatedAt: r.updatedAt, staleSeconds: r.staleSeconds, schedule: 'us_equities_24/5' };
 }
 
-let ethCache: { at: number; v: number | null } | null = null;
-/** ETH/USD for showing gas in dollars. Heartbeat 24 h; stale beyond 26 h is treated as unavailable. */
+type FeedClient = ReturnType<typeof rhcClient>;
+const gasMarks = new WeakMap<FeedClient, { at: number; until: number; value: number | null }>();
+const gasReads = new WeakMap<FeedClient, Promise<number | null>>();
+const GAS_MAX_AGE_S = 26 * 3600;
+
+/** Share one read per provider. A one-minute cache must never extend the feed's lifetime. */
 export async function ethUsd(): Promise<number | null> {
-  if (ethCache && Date.now() - ethCache.at < 60_000) return ethCache.v;
-  const r = await readFeed(ETH_USD_FEED);
-  const v = r && r.staleSeconds < 26 * 3600 ? Number(r.price) : null;
-  ethCache = { at: Date.now(), v };
-  return v;
+  const client = rhcClient();
+  const cached = gasMarks.get(client);
+  const now = Date.now();
+  if (cached && now >= cached.at && now < cached.until) return cached.value;
+  const pending = gasReads.get(client);
+  if (pending) return pending;
+
+  const request = readFeed(ETH_USD_FEED).then(r => {
+    const at = Date.now();
+    const expires = r ? Date.parse(r.updatedAt) + GAS_MAX_AGE_S * 1000 : 0;
+    const value = r && r.staleSeconds < GAS_MAX_AGE_S && at < expires ? Number(r.price) : null;
+    const until = value === null ? at + 60_000 : Math.min(at + 60_000, expires);
+    gasMarks.set(client, { at, until, value });
+    return value;
+  }).finally(() => { gasReads.delete(client); });
+  gasReads.set(client, request);
+  return request;
 }

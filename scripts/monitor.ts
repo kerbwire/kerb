@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { z } from 'zod';
 import { sessionAt } from '../src/history/session';
@@ -50,8 +51,8 @@ export function regularSession(now: Date): boolean {
   return !(hour >= 13 && (key(date) === key(afterThanksgiving) || julyEarly || (month === 12 && day === 24)));
 }
 
-async function jsonGet(url: string): Promise<unknown> {
-  const response = await fetch(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+async function jsonGet(url: string, headers?: Record<string, string>): Promise<unknown> {
+  const response = await fetch(url, { headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
   if (!response.ok || !response.body) throw new Error('request failed');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -72,23 +73,54 @@ export class Monitor {
   private failures = { health: 0, database: 0 };
   private delivered = new Map<EventName, boolean>();
   private cursor: string | undefined;
-  constructor(private query: Query, private get: (path: string) => Promise<unknown>, private send: Send, private commit: string, private expectHistory: boolean, private historyMaxAgeSeconds = 180) {}
+  private quiet: { generation: string; since: number } | undefined;
+  constructor(
+    private query: Query, private get: (path: string, headers?: Record<string, string>) => Promise<unknown>,
+    private send: Send, private commit: string, private expectHistory: boolean, private historyMaxAgeSeconds = 180,
+    private activityToken?: string,
+  ) {
+    if (activityToken !== undefined && (expectHistory || !/^[A-Za-z0-9_-]{32,256}$/.test(activityToken))) {
+      throw new Error('Invalid idle monitor configuration');
+    }
+  }
 
   async poll(once = false, now = new Date()): Promise<boolean> {
     let health = false, database = false;
     let pending = false, history = false, reference = false;
     let auditRows: { id: string; action: string }[] = [];
+    const auth = this.activityToken ? { authorization: 'Bearer ' + this.activityToken } : undefined;
+    let generation: string | undefined;
+    let active = true;
     try {
-      const result = z.object({ ok: z.literal(true), commit: z.string() }).parse(await this.get('/v1/health'));
+      const nonce = randomUUID();
+      const raw = await this.get('/v1/health', auth && { ...auth, 'x-kerb-probe': nonce });
+      const result = z.object({ ok: z.literal(true), commit: z.string() }).parse(raw);
+      if (auth) {
+        const { monitor } = z.object({
+          mode: z.literal('trade'), monitor: z.object({ generation: z.string().uuid(), busy: z.boolean(), nonce: z.literal(nonce) }),
+        }).parse(raw);
+        if (!monitor.busy) generation = monitor.generation;
+      }
       health = result.commit === this.commit;
-    } catch { /* reported as health failure */ }
-    try {
+    } catch { /* missing or replayed activity hint also forces a direct DB check */ }
+    const time = now.getTime();
+    const idle = !once && health && this.quiet && this.quiet.generation === generation &&
+      time >= this.quiet.since && time - this.quiet.since < 16 * 60_000;
+    if (!idle) this.quiet = undefined;
+    if (!idle) try {
       if (!once && this.cursor === undefined) {
         const rows = await this.query('SELECT COALESCE(MAX(id), 0)::text AS id FROM audit_log');
         this.cursor = z.object({ id: z.string().regex(/^\d+$/) }).parse(rows[0]).id;
       }
-      const rows = await this.query(`SELECT EXISTS (SELECT 1 FROM submissions WHERE status = 'pending' AND created_at < now() - interval '10 minutes') AS stuck`);
-      pending = z.object({ stuck: z.boolean() }).parse(rows[0]).stuck;
+      if (auth) {
+        const rows = await this.query('SELECT active, stuck FROM public.kerb_monitor_queue');
+        const [queue] = z.array(z.object({ active: z.boolean(), stuck: z.boolean() })).length(1).parse(rows);
+        active = queue.active;
+        pending = queue.stuck;
+      } else {
+        const rows = await this.query(`SELECT EXISTS (SELECT 1 FROM submissions WHERE status = 'pending' AND created_at < now() - interval '10 minutes') AS stuck`);
+        pending = z.object({ stuck: z.boolean() }).parse(rows[0]).stuck;
+      }
       if (this.expectHistory) {
         const snapshots = await this.query(`SELECT COALESCE(MAX(ts) BETWEEN now() - $1::int * interval '1 second' AND now(), false) AS fresh FROM premium_obs WHERE ticker = 'TSLA'`, [String(this.historyMaxAgeSeconds)]);
         history = !z.object({ fresh: z.boolean() }).parse(snapshots[0]).fresh;
@@ -102,11 +134,11 @@ export class Monitor {
     const inSession = regularSession(now);
     if (inSession) {
       try {
-        const data = z.object({ ticker: z.literal('TSLA'), reference: z.object({ staleSeconds: z.number().finite().nonnegative() }) }).parse(await this.get('/v1/tickers/TSLA/passports'));
+        const data = z.object({ ticker: z.literal('TSLA'), reference: z.object({ staleSeconds: z.number().finite().nonnegative() }) }).parse(await this.get(auth ? '/v1/tickers/TSLA/reference' : '/v1/tickers/TSLA/passports', auth));
         reference = data.reference.staleSeconds > 900;
       } catch { reference = true; }
     }
-    const bad: Record<EventName, boolean> = { health: !health, database: !database, pending, history, reference };
+    const bad: Record<EventName, boolean> = { health: !health, database: !idle && !database, pending, history, reference };
     if (once) {
       const failed = Object.values(bad).some(Boolean);
       const sent = await this.send({ type: 'check', status: failed ? 'failed' : 'healthy', checks: (Object.keys(bad) as EventName[]).filter((name) => bad[name]).join(',') || 'none' });
@@ -114,10 +146,11 @@ export class Monitor {
       return !failed && sent;
     }
     this.failures.health = health ? 0 : this.failures.health + 1;
-    this.failures.database = database ? 0 : this.failures.database + 1;
+    if (!idle) this.failures.database = database ? 0 : this.failures.database + 1;
     let deliveryOk = true;
     for (const name of ['health', 'database', 'pending', 'history', 'reference'] as const) {
       if (name === 'reference' && !inSession) continue;
+      if (idle && name === 'database') continue;
       if (!database && (name === 'pending' || name === 'history')) continue;
       const desired = name === 'health' || name === 'database' ? this.failures[name] >= 3 : bad[name];
       // A single good check resolves a delivered alert; fewer than three failures never do.
@@ -134,7 +167,15 @@ export class Monitor {
         this.cursor = row.id;
       }
     }
-    if (!deliveryOk) console.error('monitor delivery or audit check failed');
+    // Only a successful direct probe can start an idle interval. Idle polls never extend it
+    // or resolve a DB alert. A busy API, a restart, any DB activity or a clock rollback wakes it.
+    if (database && health && generation && !active && !pending && deliveryOk && auditRows.length < 100) {
+      this.quiet = { generation, since: time };
+    }
+    if (!deliveryOk) {
+      this.quiet = undefined;
+      console.error('monitor delivery or audit check failed');
+    }
     return !Object.values(bad).some(Boolean) && deliveryOk;
   }
 }
@@ -173,7 +214,7 @@ async function main() {
   if (history !== undefined && history !== 'true' && history !== 'false') throw new Error('invalid history setting');
   let sql: postgres.Sql | undefined;
   const query: Query = async (text, params = []) => {
-    sql ??= postgres(dbUrl, { max: 1, connect_timeout: 5, onnotice: false, connection: { statement_timeout: 5000, default_transaction_read_only: true } });
+    sql ??= postgres(dbUrl, { max: 1, connect_timeout: 5, idle_timeout: 20, onnotice: false, connection: { statement_timeout: 5000, default_transaction_read_only: true } });
     const current = sql;
     const { promise, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(new Error('database timeout')), 10_000);
@@ -190,7 +231,8 @@ async function main() {
   };
   const interval = Number(process.env.RECORDER_INTERVAL_S ?? 120);
   if (!Number.isSafeInteger(interval) || interval < 30 || interval > 86400) throw new Error('invalid recorder interval');
-  const monitor = new Monitor(query, (path) => jsonGet(origin + path), send, commit, history !== 'false', Math.max(180, interval + 60));
+  const monitor = new Monitor(query, (path, headers) => jsonGet(origin + path, headers),
+    send, commit, history !== 'false', Math.max(180, interval + 60), process.env.KERB_MONITOR_ACTIVITY_TOKEN);
   try {
     if (args[0] === '--once') {
       if (!await monitor.poll(true)) process.exitCode = 1;

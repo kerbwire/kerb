@@ -51,6 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           bun --no-env-file run typecheck
+          bun --no-env-file build worker/receipt.ts --target=browser --format=esm --minify --outdir=worker/dist
+          test "$(wc -c < worker/dist/receipt.js)" -le 1000000
           bun --no-env-file scripts/address-index.ts --check
           bun --no-env-file scripts/check-notices.mjs
           bun --no-env-file test --isolate ./test

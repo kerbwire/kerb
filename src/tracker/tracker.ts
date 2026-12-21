@@ -248,7 +248,10 @@ export interface Reconciliation {
   quotedOut: string | null;
 }
 
-export function reconcile(b: BuildRecord, logs: { address: string; topics: Hex[]; data: Hex }[]): Reconciliation {
+export type ReconciliationTerms = Pick<BuildRecord, 'user' | 'side' | 'tokenIn' | 'tokenOut' |
+  'totalIn' | 'minOut' | 'feeBps' | 'feeRaw' | 'feeRecipient'>;
+
+export function reconcile(b: ReconciliationTerms, logs: { address: string; topics: Hex[]; data: Hex }[]): Reconciliation {
   const user = b.user.toLowerCase();
   let amountIn = 0n, amountOut = 0n, fee = 0n;
   for (const l of logs) {

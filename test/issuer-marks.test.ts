@@ -142,3 +142,38 @@ test('Chainlink retains off-hours token marks but expires stale ETH gas prices',
     clock.mockRestore();
   }
 });
+
+test('Gas marks isolate provider failures and reject cached prices after a clock rollback or feed expiry', async () => {
+  const previous = rhcClient();
+  const base = 1_720_000_000_000;
+  let now = base;
+  const clock = spyOn(Date, 'now').mockImplementation(() => now);
+  let reads = 0;
+  const client = (price: bigint) => ({
+    async readContract({ functionName }: { functionName: string }) {
+      if (functionName === 'decimals') return 6;
+      reads++;
+      if (price === 0n) throw new Error('unavailable');
+      return [1n, price, 0n, BigInt(base / 1000 - 26 * 3600 + 5), 1n];
+    },
+  }) as unknown as PublicClient;
+  try {
+    setRhcClientForTests(client(0n));
+    expect(await ethUsd()).toBeNull();
+    setRhcClientForTests(client(300_000_000n));
+    expect(await ethUsd()).toBe(300);
+    now -= 1_000;
+    expect(await ethUsd()).toBe(300);
+    expect(reads).toBe(3);
+    now = base + 5_000;
+    expect(await ethUsd()).toBeNull();
+    expect(reads).toBe(4);
+    setRhcClientForTests(client(750_000_000n));
+    now = base;
+    expect(await Promise.all(Array.from({ length: 12 }, () => ethUsd()))).toEqual(Array(12).fill(750));
+    expect(reads).toBe(5);
+  } finally {
+    setRhcClientForTests(previous);
+    clock.mockRestore();
+  }
+});

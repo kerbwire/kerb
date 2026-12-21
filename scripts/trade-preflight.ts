@@ -10,7 +10,7 @@ const chains = { RHC_RPC_URL: RHC_CHAIN_ID, BSC_RPC_URL: 56, ETH_RPC_URL: 1 };
 
 const networks: Record<string,string> = { RHC_RPC_URL: 'robinhood', BSC_RPC_URL: 'bsc', ETH_RPC_URL: 'ethereum' };
 
-function endpoint(value: string | undefined, key: string) {
+export function endpoint(value: string | undefined, key: string) {
   if (!value) return false;
   try {
     const u = new URL(value);
@@ -33,8 +33,10 @@ export function tradeSettings(s: Settings): string[] {
   })) if (s[key] !== value) issues.push(key + ' must be ' + value);
   const signerKeys = s.RECEIPT_SIGNER === 'circle'
     ? ['CIRCLE_RECEIPT_ADDRESS', 'CIRCLE_RECEIPT_WALLET_ID', 'CIRCLE_RECEIPT_API_KEY', 'CIRCLE_RECEIPT_ENTITY_SECRET']
-    : ['RECEIPT_KMS_KEY_ID', 'AWS_REGION'];
-  if (s.RECEIPT_SIGNER !== 'kms' && s.RECEIPT_SIGNER !== 'circle') issues.push('Choose a managed RECEIPT_SIGNER');
+    : s.RECEIPT_SIGNER === 'worker'
+      ? ['WORKER_RECEIPT_AUTH', 'WORKER_RECEIPT_ORIGIN', 'WORKER_RECEIPT_ADDRESS']
+      : ['RECEIPT_KMS_KEY_ID', 'AWS_REGION'];
+  if (!['kms', 'circle', 'worker'].includes(s.RECEIPT_SIGNER ?? '')) issues.push('Choose a remote RECEIPT_SIGNER');
   for (const key of ['DATABASE_URL', 'ADMIN_TOKEN', 'EDGE_ORIGIN_TOKEN', 'KERB_FEE_BPS', ...signerKeys]) {
     if (!s[key]?.trim()) issues.push('Missing ' + key);
   }

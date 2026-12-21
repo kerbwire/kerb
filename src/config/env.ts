@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { parseTesterWallets } from '../eligibility/testers';
 import { RHC_PUBLIC_RPC_URL } from './constants';
+import { authPattern, workerOrigin } from '../receipts/worker-auth';
 
 const addr = z.string().refine(isAddress, 'must be an EVM address').transform((a) => getAddress(a) as Address);
 const bool = z
@@ -13,6 +14,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   DATABASE_URL: z.string().default('postgres://localhost:5432/kerb'),
+  KERB_SCHEMA_MODE: z.enum(['migrate', 'verify']).default('migrate'),
 
   /** Robinhood Chain RPC. Use a dedicated dRPC endpoint in production. */
   RHC_RPC_URL: z.string().url().default(RHC_PUBLIC_RPC_URL),
@@ -27,7 +29,7 @@ const schema = z.object({
   KERB_FEE_RECIPIENT: addr.optional(),
 
   /** Receipt signing key. Dev: a hex private key in env. Production: a managed signer only. */
-  RECEIPT_SIGNER: z.enum(['env', 'kms', 'circle']).default('env'),
+  RECEIPT_SIGNER: z.enum(['env', 'kms', 'circle', 'worker']).default('env'),
   RECEIPT_SIGNER_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
   RECEIPT_KMS_KEY_ID: z.string().optional(),
   AWS_REGION: z.string().optional(),
@@ -35,6 +37,9 @@ const schema = z.object({
   CIRCLE_RECEIPT_ENTITY_SECRET: z.string().optional(),
   CIRCLE_RECEIPT_WALLET_ID: z.string().optional(),
   CIRCLE_RECEIPT_ADDRESS: addr.optional(),
+  WORKER_RECEIPT_ADDRESS: addr.optional(),
+  WORKER_RECEIPT_ORIGIN: z.string().optional(),
+  WORKER_RECEIPT_AUTH: z.string().optional(),
 
   /**
    * Data-only product: comparison, board and data endpoints only. Every trading endpoint is removed (404) and the
@@ -58,6 +63,9 @@ const schema = z.object({
   ADMIN_TOKEN: z.string().min(24).optional(),
   /** Shared secret set only by the trusted edge on requests to the origin. */
   EDGE_ORIGIN_TOKEN: z.string().min(32).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
+
+  /** Optional access to an opaque database activity hint. Never reuse an operator credential. */
+  KERB_MONITOR_ACTIVITY_TOKEN: z.string().min(32).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
 
   /** Comma-separated ticker allowlist for this deployment. */
   ENABLED_TICKERS: z.string().default('AAPL,NVDA,TSLA,SPY,QQQ,META,GOOGL,MSTR,CRCL,SPCX,GME,AMZN,MSFT,COIN,PLTR'),
@@ -86,12 +94,34 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   // Treat blank lines in .env (KEY=) as unset.
   const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v !== ''));
   const parsed = schema.parse(cleaned);
+  if (parsed.KERB_MONITOR_ACTIVITY_TOKEN) {
+    if (parsed.DATA_ONLY || parsed.TESTER_MODE || source.SINGLE_PROCESS_TRACKING !== 'true' ||
+        source.RUN_WORKER !== 'true' || source.RUN_RECORDER !== 'false') {
+      throw new Error('Idle monitoring requires one trading API with its worker and no recorder');
+    }
+    if ([parsed.ADMIN_TOKEN, parsed.EDGE_ORIGIN_TOKEN, parsed.CIRCLE_RECEIPT_ENTITY_SECRET].includes(parsed.KERB_MONITOR_ACTIVITY_TOKEN)) {
+      throw new Error('Use a separate monitor credential');
+    }
+  }
   if (parsed.DATA_ONLY && parsed.ROUTING_ENABLED) throw new Error('DATA_ONLY and ROUTING_ENABLED cannot both be true');
   if (!parsed.DATA_ONLY && parsed.KERB_FEE_BPS > 0 && !parsed.KERB_FEE_RECIPIENT) {
     throw new Error('KERB_FEE_RECIPIENT is required when KERB_FEE_BPS > 0');
   }
   if (parsed.TESTER_MODE && parsed.DATA_ONLY) throw new Error('TESTER_MODE needs trading on (DATA_ONLY=false)');
   parseTesterWallets(parsed.TESTER_WALLETS); // throws on a malformed or excluded entry
+  if (source.KERB_RECEIPT_SIGNING_KEY) throw new Error('Remove the Worker signing key from this process');
+  if (parsed.RECEIPT_SIGNER === 'worker') {
+    if (parsed.DATA_ONLY || parsed.TESTER_MODE || parsed.RECEIPT_SIGNER_PRIVATE_KEY || parsed.RECEIPT_KMS_KEY_ID ||
+        parsed.CIRCLE_RECEIPT_API_KEY || parsed.CIRCLE_RECEIPT_ENTITY_SECRET || parsed.CIRCLE_RECEIPT_WALLET_ID || parsed.CIRCLE_RECEIPT_ADDRESS ||
+        !parsed.WORKER_RECEIPT_ADDRESS || /^0x0{40}$/i.test(parsed.WORKER_RECEIPT_ADDRESS) ||
+        parsed.WORKER_RECEIPT_ADDRESS === parsed.KERB_FEE_RECIPIENT || !workerOrigin.test(parsed.WORKER_RECEIPT_ORIGIN ?? '') ||
+        !authPattern.test(parsed.WORKER_RECEIPT_AUTH ?? '') ||
+        [parsed.ADMIN_TOKEN, parsed.EDGE_ORIGIN_TOKEN, parsed.KERB_MONITOR_ACTIVITY_TOKEN].includes(parsed.WORKER_RECEIPT_AUTH)) {
+      throw new Error('Invalid dedicated receipt Worker configuration');
+    }
+  } else if (parsed.WORKER_RECEIPT_AUTH || parsed.WORKER_RECEIPT_ORIGIN || parsed.WORKER_RECEIPT_ADDRESS) {
+    throw new Error('Remove unused receipt Worker settings');
+  }
   if (parsed.RECEIPT_SIGNER === 'circle') {
     if (parsed.DATA_ONLY || parsed.TESTER_MODE || parsed.RECEIPT_SIGNER_PRIVATE_KEY || parsed.RECEIPT_KMS_KEY_ID) {
       throw new Error('Use an isolated trading profile for Circle receipts');
@@ -111,7 +141,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '' || databaseUrl.pathname === '/') {
       throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production');
     }
-    if (!parsed.DATA_ONLY && !parsed.TESTER_MODE && parsed.RECEIPT_SIGNER === 'env') throw new Error('Use RECEIPT_SIGNER=kms or circle in production');
+    if (!parsed.DATA_ONLY && !parsed.TESTER_MODE && parsed.RECEIPT_SIGNER === 'env') throw new Error('Use RECEIPT_SIGNER=kms, circle or worker in production');
     if (!parsed.DATA_ONLY && parsed.RECEIPT_SIGNER === 'kms' && (!parsed.RECEIPT_KMS_KEY_ID || !parsed.AWS_REGION)) {
       throw new Error('RECEIPT_KMS_KEY_ID and AWS_REGION are required for KMS receipt signing');
     }

@@ -31,3 +31,8 @@ reports/
 *.pfx
 .pnpm-store/
 *.local
+
+# Isolated receipt Worker build and local secrets
+worker/dist/
+.dev.vars*
+.wrangler/

@@ -1,6 +1,6 @@
 import { createApp } from './app';
 import { env } from '../config/env';
-import { db, migrate } from '../db/db';
+import { db, migrate, verifySchema } from '../db/db';
 import { runWorker } from '../tracker/tracker';
 import { getRegistry } from '../config/registry';
 import { runRecorder } from '../history/recorder';
@@ -9,9 +9,10 @@ import { buildCommit } from './release-commit';
 const e = env();
 if (e.NODE_ENV === 'production' && !buildCommit) throw new Error('Production requires a stamped release image');
 try {
-  await migrate(await db());
+  if (e.KERB_SCHEMA_MODE === 'verify') await verifySchema(await db());
+  else await migrate(await db());
 } catch {
-  console.error('[db] startup migration failed; check database connectivity, permissions and migration state');
+  console.error('[db] startup schema check failed; check database connectivity, permissions and migration state');
   process.exit(1);
 }
 

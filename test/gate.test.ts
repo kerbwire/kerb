@@ -54,12 +54,18 @@ describe('execution gate', () => {
   });
 
   test('excluded and unknown regions refuse before anything else', async () => {
-    for (const c of ['US', 'AE', 'GB', 'CA', 'CH', 'RU', 'IR', 'KP']) {
+    for (const c of ['US', 'AS', 'GU', 'MP', 'PR', 'UM', 'VI', 'AE', 'GB', 'CA', 'CH', 'RU', 'IR', 'KP']) {
       expect(await code(checkExecutionGate({ country: c, wallet: acct.address, attestation: await signed(c) }))).toBe('ELIGIBILITY_GEO_EXCLUDED');
     }
     for (const c of ['XX', 'T1', '', null]) {
       expect(await code(checkExecutionGate({ country: c as any, wallet: acct.address, attestation: await signed('DE') }))).toBe('ELIGIBILITY_GEO_UNKNOWN');
     }
+  });
+
+  test('a previous rule set cannot authorize a new build', async () => {
+    const proof = await signed('DE');
+    proof.message.rulesVersion = 'kerb-geo-2026-12-20';
+    expect(await code(checkExecutionGate({ country: 'DE', wallet: acct.address, attestation: proof }))).toBe('ATTESTATION_STALE_RULES');
   });
 
   test('declaration required, must match the wallet and the network region', async () => {

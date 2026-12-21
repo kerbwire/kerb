@@ -19,3 +19,12 @@ coverage
 reports
 *.pem
 *.key
+
+# Cloudflare is a separate service.
+# Keep the source imported by the build tests. It is absent from the final API image.
+worker/*
+!worker/receipt.ts
+.dev.vars*
+.wrangler/
+**/.dev.vars*
+**/.wrangler/

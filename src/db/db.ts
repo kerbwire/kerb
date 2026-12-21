@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env } from '../config/env';
+import { observedDb } from './activity';
 
 export interface Queryable {
   query<T = any>(text: string, params?: unknown[]): Promise<T[]>;
@@ -21,7 +22,7 @@ let connecting: Promise<Db> | undefined;
 export async function db(): Promise<Db> {
   if (instance) return instance;
   connecting ??= connect(env().DATABASE_URL)
-    .then((connected) => instance ??= connected)
+    .then((connected) => instance ??= env().KERB_MONITOR_ACTIVITY_TOKEN ? observedDb(connected) : connected)
     .finally(() => { connecting = undefined; });
   return connecting;
 }
@@ -57,6 +58,17 @@ export async function connect(url: string): Promise<Db> {
     },
     async close() { await sql.end({ timeout: 5 }); },
   };
+}
+
+/** Check the owner's applied migration list without granting DDL to a serving process. */
+export async function verifySchema(d: Queryable) {
+  const dir = fileURLToPath(new URL('../../migrations', import.meta.url));
+  const expected = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  const rows = await d.query<{ name: string }>('SELECT name FROM public.schema_migrations');
+  const actual = rows.map(r => r.name).sort();
+  if (!expected.length || expected.length !== actual.length || expected.some((name, i) => name !== actual[i])) {
+    throw new Error('Database migration list does not match the release');
+  }
 }
 
 export async function migrate(d: Db) {
