@@ -1,16 +1,17 @@
 <p align="center">
-  <img src="docs/art/kerb.png" alt="Kerb Agents — Every issuer. One ticker. You sign." width="100%">
+  <img src="docs/art/kerb-comparison.png" alt="Kerb Agents. Compare issuers. One ticker at a time." width="100%">
 </p>
 
 <h3 align="center">What does one share actually cost?</h3>
 
 <p align="center">
   Kerb compares tokenized stocks across issuers in underlying shares.<br>
-  The public site is comparison-only. Trading is disabled as of 21 December 2026.<br>
-  Wallet signing requires a separate, approved trading deployment.
+  <a href="https://kerb-production-b740.up.railway.app/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
+  <strong>View only.</strong> Trading and receipt signing are disabled on the public site.
 </p>
 
 <p align="center">
+  <a href="https://github.com/kerbwire/kerb-audit/releases/latest"><strong>Latest release</strong></a> &nbsp; · &nbsp;
   <a href="#follow-a-quote"><strong>Trace a quote</strong></a> &nbsp; · &nbsp;
   <a href="#run-it-locally"><strong>Run locally</strong></a> &nbsp; · &nbsp;
   <a href="docs/AUDIT.md"><strong>Audit guide</strong></a> &nbsp; · &nbsp;
