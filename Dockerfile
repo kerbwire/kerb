@@ -26,7 +26,8 @@ RUN bun --no-env-file install --frozen-lockfile --production --ignore-scripts
 ARG KERB_COMMIT
 RUN case "$KERB_COMMIT" in *[!0-9a-f]*|'') exit 1;; esac \
     && [ "${#KERB_COMMIT}" -eq 40 ] \
-    && printf '%s\n' "$KERB_COMMIT" > .release-commit
+    && printf '%s\n' "$KERB_COMMIT" > .release-commit \
+    && date -u +%Y-%m-%dT%H:%M:%SZ > .release-built-at
 LABEL org.opencontainers.image.revision=$KERB_COMMIT
 
 # Keep runtime files root-owned but readable by bun, even when the archive was unpacked with umask 077.
