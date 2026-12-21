@@ -23,6 +23,8 @@ The counts exclude automated credentials and the providers’ own staff. Hosting
 
 After checks pass on the main branch, Kerbwire Press syncs the public source and README. The mirror omits internal operations, credentials and private-only changes. It uses a team identity and preserves recorded dates for published changes. [Early history](../HISTORY.md) was reconstructed. The prior snapshot commits and release tags remain reachable.
 
+The checks run privately before publication. The public [CI recipe](ci.yml) shows the build and test commands for review. It is an example file. The mirror cannot edit public workflows with its source publication token.
+
 The source mirror can lead the running service. Publishing code does not deploy a build, enable trading or approve a version. A tagged release requires a request and approval from different enrolled owner accounts on the same revision, plus verification of the public tree and running build.
 
 ## Limits on changes
