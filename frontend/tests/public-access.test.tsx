@@ -24,6 +24,8 @@ test('the public hero states access before search, and the closing copy stays ac
   expect(html.includes('Trading is disabled on the public dashboard.')).toBe(true);
   expect(html.includes('Public trading is disabled')).toBe(true);
   expect(html.includes('track your trades')).toBe(false);
+  expect(html).toContain('Why might a quote be unavailable?');
+  expect(html).not.toContain('Check the message next to the trade.');
   expect(html.includes('Open dashboard')).toBe(true);
 });
 
@@ -34,6 +36,15 @@ test('the guide explains public limits before describing separate trading deploy
   expect(html.includes('Connect your wallet to check trading access.')).toBe(false);
   expect(html.includes('kerb_prepare_review')).toBe(true);
   expect(html.includes('Agents cannot sign or send.')).toBe(true);
+});
+
+test('help and policy pages distinguish saved data from approved trading deployments', () => {
+  for (const path of ['/terms', '/privacy', '/docs']) {
+    const html = renderToStaticMarkup(<DocsPage path={path} />);
+    expect(html).toContain('The public dashboard is view only.');
+  }
+  const guide = renderToStaticMarkup(<DocsPage path="/docs" />);
+  expect(guide).toContain('The public dashboard can only show references saved in this browser.');
 });
 
 test('public metadata and footer describe quote comparison without promising execution', () => {

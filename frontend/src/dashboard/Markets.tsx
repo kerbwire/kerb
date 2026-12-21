@@ -351,9 +351,11 @@ export function Access({
           {!external && trade && e?.canTrade ? <ShieldCheck size={15} /> : <LockKeyhole size={14} />} {label}
         </summary>
         <p>
-          {external
-            ? 'Only Robinhood Chain supports wallet review. Other networks are for comparison.'
-            : error ||
+          {!trade
+            ? 'This dashboard is view only. Trading is disabled.'
+            : external
+              ? 'Only Robinhood Chain supports wallet review. Other networks are for comparison.'
+              : error ||
               (!e
                 ? 'Checking access…'
                 : e.regionExcluded
@@ -364,11 +366,9 @@ export function Access({
                       ? 'An operator has paused trading.'
                       : !e.legalSignOffCoversRegion
                         ? 'This region has no active trading approval.'
-                        : !trade
-                          ? 'This workspace is in information mode.'
-                          : e.canTrade
-                            ? 'Your declaration and route will be checked again before signing.'
-                            : 'Wallet or trading checks are incomplete.')}
+                        : e.canTrade
+                          ? 'Your declaration and route will be checked again before signing.'
+                          : 'Wallet or trading checks are incomplete.')}
         </p>
         {!external && e?.regionKnown && <p>Network region · {e.country}</p>}
         <label>
