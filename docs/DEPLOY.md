@@ -107,3 +107,11 @@ The recorder freshness check uses PostgreSQL's clock, not the monitor host's clo
 ## Registry maintenance
 
 The registry retains the project catalog, not a promise of market liquidity. `DATA_ONLY=true bun --no-env-file scripts/verify-chain.ts --output /tmp/kerb-registry.json` generates a review candidate; inspect the changes before replacing the committed file. Routes whose applicable $5 price-impact probe cannot be verified are refused at quote and build re-quote time. A smaller trade that cannot use the probe still needs an executable quote and exact minimum protection.
+
+## Information-only Railway profile
+
+The optional `scripts/information-server.ts` entry point serves the comparison site and read-only MCP on one public port. Its embedded gateway uses [Railway’s client IP header](https://docs.railway.com/networking/public-networking) and a local [PDDL country database](https://github.com/sapics/ip-location-db/releases/tag/latest). It rebuilds forwarded headers, denies data calls when country resolution fails, and filters restricted countries. This location estimate is only suitable for the information service.
+
+For a clean, exported source tree, add the reviewed `user-country.mmdb` release as `country.mmdb` in the image root at `/app`. The entry point checks its SHA-256 against the pin in source. Update that pin with a reviewed database before building subsequent releases. Keep location data outside Git and web assets. Build with the public snapshot revision as `KERB_COMMIT`. Set the container command to `bun --no-env-file scripts/information-server.ts`. Check `/v1/health` before cutover and confirm the release revision, assets, config, market JSON, history and tool list afterwards.
+
+Use the production settings in section 1 with data mode explicitly enabled and routing explicitly disabled. An in-process token authenticates calls from the gateway. The API has no separate listening port. The entry point requires the existing history schema and runs no migrations. It keeps the history recorder, excludes private records and operator routes, and refuses to boot in trading mode. Use a separate approved environment for transaction acceptance.

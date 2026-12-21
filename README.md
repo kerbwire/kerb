@@ -6,7 +6,7 @@
 
 <p align="center">
   Kerb compares tokenized stocks across issuers in underlying shares.<br>
-  On Robinhood Chain, you can review the route and sign in your own wallet.
+  The public site is comparison-only. Approved trading installations support wallet signing on Robinhood Chain.
 </p>
 
 <p align="center">
