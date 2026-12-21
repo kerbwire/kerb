@@ -4,6 +4,8 @@ The [public mirror](https://github.com/kerbwire/kerb-audit) publishes snapshots 
 
 Start from a public commit and record its ID. Use `git diff <earlier-commit> HEAD` between releases. A snapshot identifies the source you reviewed. Matching that source to a production service requires independent evidence about the build, deployed image and runtime configuration.
 
+[Release and dependency evidence](evidence/README.md) · [Who controls releases](CONTROLS.md) · [Changes by version](../CHANGELOG.md)
+
 ## Reproduce the checks
 
 Follow the [setup and tests](../README.md#run-it-locally) in a clean, isolated environment. The tests use local fixtures, embedded storage and temporary keys. Keep production credentials and real wallets out of the test environment. Capture the tool versions and command output with the commit ID.

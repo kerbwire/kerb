@@ -29,6 +29,12 @@ Two issuers track the same stock. A token from A represents half a share. A toke
 
 Real quotes also depend on order size, available liquidity, fees and gas. When Kerb cannot price gas, it labels the missing cost and ranks routes by execution price alone. Issuer rights, redemption rules and transfer restrictions can differ even when the math matches. [Inspect the issuer data →](src/passport/issuers.ts)
 
+## What can I verify?
+
+[Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
+
+The team publishes reviewed source snapshots. The early development record was reconstructed after a loss of work. Snapshot dates describe publication, not when the original work began. The reviews are internal. No independent security audit is claimed.
+
 ## Follow a quote
 
 [Integration addresses and build settings](docs/DEPLOYMENTS.md) · Robinhood Chain examples on the explorer include [Universal Router](https://robin.etherscan.io/address/0x204FAca1764B154221e35c0d20aBb3c525710498) and [Permit2](https://robin.etherscan.io/address/0x000000000022D473030F116dDEE9F6B43aC78BA3).

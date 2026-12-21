@@ -1,0 +1,34 @@
+# Who controls Kerb?
+
+The [public service](https://kerb-production-b740.up.railway.app/dashboard) compares prices. It cannot accept an order, charge a Kerb execution fee, sign a receipt or move a visitor’s funds. Anyone can check the current [service mode](https://kerb-production-b740.up.railway.app/v1/health) and [routing, fees and signer settings](https://kerb-production-b740.up.railway.app/v1/config). A wallet is unnecessary.
+
+## Release authority
+
+This is an operator disclosure based on the GitHub and Railway membership records checked on 21 December 2026 UTC. The counts describe accounts. They must not be added together to estimate the number of people. The same person can hold roles across services. We do not publish individual developer identities.
+
+| Role | Observed holders | Authority and limits |
+| --- | --- | --- |
+| GitHub organization owners | 2 accounts | The same two accounts administer the source repository and the public mirror. They can change code, workflows and permissions. |
+| Mirror publisher | 1 GitHub App, Kerbwire Press | Publishes source snapshots, tags and release records. The installation has content and administration access on the selected mirror. The publishing jobs request short-lived content-write tokens. The bot is not an additional human reviewer. |
+| Hosting workspace administrator | 1 account | Manages the production project and membership. |
+| Hosting workspace members | 2 accounts | Can deploy and change service configuration under the [Railway workspace permissions](https://docs.railway.com/projects/workspaces). No additional direct project members were listed. |
+| Public order operator, signer and fee recipient | None active | [The comparison entry point](../scripts/information-server.ts) refuses trading mode. The [public interface](../src/api/information-edge.ts) excludes the administrative and transaction endpoints. No Kerb fee wallet or signer is active on the public service. |
+| User signing authority | The user, on a separate trading deployment only | Kerb never receives a wallet’s recovery phrase or private key. A user can leave the price service without withdrawing funds from Kerb. |
+
+**Can one person change what I see?** Yes. An authorized operator can replace the hosted application or change a setting. GitHub and hosting are separate. A green software check cannot establish that two people approved a change. Kerb does not claim a multisignature administrator, a mandatory deployment delay or protection against a privileged operator changing the code.
+
+The counts exclude automated credentials and the providers’ own staff. Hosting group details could not be independently verified. The domain operator manages DNS and edge policy separately. Its complete membership was not part of this check. These observations describe the checked service and the stated date.
+
+## Limits on changes
+
+[Configuration validation](../src/config/env.ts) rejects settings outside the [documented numeric bounds](DEPLOY.md#operator-limits). A maintainer can change these limits by editing the application. The public read-only profile does not start the trading worker. Pausing a separate trading deployment prevents new builds. It cannot cancel a transaction already signed by a user or revoke a token allowance.
+
+Kerb has no project-owned smart contract or token in this source. [External integrations](DEPLOYMENTS.md) have their own operators. Issuers and venues may pause transfers, change implementations or restrict redemption. A source match for one contract does not verify its current administrator or any future implementation.
+
+## Check a release independently
+
+1. Download the source and `kerb-release.json` from the same [versioned release](https://github.com/kerbwire/kerb-audit/releases).
+2. Check the tag, source tree and public service using the [verification instructions](DEPLOY.md#verify-a-tagged-comparison-release). The service may have advanced since the release.
+3. Compare the role disclosure with the active configuration. Treat a mismatch as a reason to stop and [report it privately](../SECURITY.md).
+
+The host reports its image digest to the operator. The service reports its own build information. These checks help detect drift. They do not independently certify the host, the release process or any external contract.
