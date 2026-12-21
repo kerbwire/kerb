@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Info, Plus, Search } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
 import { WatchPlot } from './PriceHistory';
 import { compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
+import { ReferenceDetail } from './ReferenceDetail';
+import { isReference } from './references';
 
 function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) {
   const { data, since, range, retry } = chart;
@@ -24,7 +26,7 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   </>;
 }
 
-export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch }: DirectoryProps) {
+export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch, loadingReferences }: DirectoryProps & { loadingReferences?: boolean }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selection, setSelection] = useState('');
@@ -39,16 +41,24 @@ export function Watchlist({ assets, board, boardError, boardLoading, watch, togg
       block: 'start',
     });
   }
-  const saved = watch.flatMap(t => assets.filter(asset => asset.ticker === t));
+  const watchSet = useMemo(() => new Set(watch), [watch]);
+  const saved = useMemo(() => {
+    if (!watchSet.size) return [];
+    const byTicker = new Map(assets.map(item => [item.ticker, item]));
+    return Array.from(watchSet, ticker => byTicker.get(ticker)).filter(item => item !== undefined);
+  }, [assets, watchSet]);
   // Show a real, explorable market before the first save. Never seed local storage.
   const discovering = saved.length === 0;
-  const candidates = discovering ? assets : saved;
+  const waiting = discovering && watch.length > 0 && loadingReferences;
+  const candidates = discovering && !waiting ? assets : saved;
   const shown = candidates.filter(a => matchesAsset(a, search));
   const asset = shown.find(a => a.ticker === selection)
     ?? (discovering ? shown.find(a => a.ticker === 'NVDA') : undefined)
     ?? shown[0] ?? candidates[0];
-  const hasHistory = asset && !extraMarket(asset);
+  const referenceOnly = asset && isReference(asset);
+  const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
+  if (waiting) return <p className="watch-intro" role="status">Loading saved assets…</p>;
   const count = discovering ? 'Suggested' : saved.length + ' saved';
   return <section className="desk-watch">
     <div className="watch-library">
@@ -65,26 +75,31 @@ export function Watchlist({ assets, board, boardError, boardLoading, watch, togg
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? 'Saved assets unavailable.' : 'Your watchlist is empty.'}</strong> Star an asset to save it here.
       </div>}
-      {boardError && <p role="status">{boardError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
+      {boardError && shown.some(item => !isReference(item) && !extraMarket(item)) &&
+        <p role="status">{boardError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
       <div className="watch-label"><span>{count}</span>Reference price</div>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? 'Suggested assets' : 'Saved assets'}>
         {shown.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
-            <span className="watch-symbol"><strong>{item.ticker}</strong><small title={item.name}>{item.name}</small></span>
+            <span className="watch-symbol"><strong>{item.ticker}</strong>{item.ticker !== item.name.toUpperCase() && <small title={item.name}>{item.name}</small>}</span>
             <span className="watch-value"><ReferenceMark asset={item} board={board} boardLoading={boardLoading}/></span>
           </button>
-          <SaveAsset ticker={item.ticker} saved={watch.includes(item.ticker)} toggle={toggleWatch}/>
+          <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggleWatch}/>
         </div>)}
       </div> : <div className="desk-empty"><h2>No matching assets.</h2><p>Try a different search.</p>
         <button className="desk-outline" onClick={() => setSearch('')}>Clear search</button></div>}
     </div>
     {asset && <section className="watch-prices" id="watch-prices" ref={prices} tabIndex={-1} aria-label={asset.ticker + ' prices'}>
-      <div className="watch-focus"><AssetLogo ticker={asset.ticker}/><h2>{asset.ticker}</h2><span>{asset.name}</span>
-        <span className="watch-mobile"><ReferenceMark asset={asset} board={board} boardLoading={boardLoading}/></span></div>
-      {hasHistory ? <WatchHistory key={asset.ticker} chart={chart} probe={board?.probeUsd}/> :
-        <p className="watch-no-chart">Price history is available for stocks and ETFs. Open Compare for current {asset.ticker} offers.</p>}
-      <a href={compareLink(asset.ticker)} className="desk-cta">Compare <span className="watch-desktop">issuers</span><span className="watch-mobile">{asset.ticker}</span></a>
+      {referenceOnly
+        ? <ReferenceDetail asset={asset} saved={watchSet.has(asset.ticker)} toggleWatch={toggleWatch} inWatchlist/>
+        : <>
+          <div className="watch-focus"><AssetLogo ticker={asset.ticker}/><h2>{asset.ticker}</h2><span>{asset.name}</span>
+            <span className="watch-mobile"><ReferenceMark asset={asset} board={board} boardLoading={boardLoading}/></span></div>
+          {hasHistory ? <WatchHistory key={asset.ticker} chart={chart} probe={board?.probeUsd}/> :
+            <p className="watch-no-chart">Open Compare for current {asset.ticker} offers.</p>}
+          <a href={compareLink(asset.ticker)} className="desk-cta">Compare <span className="watch-desktop">issuers</span><span className="watch-mobile">{asset.ticker}</span></a>
+        </>}
     </section>}
   </section>;
 }

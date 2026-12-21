@@ -10,6 +10,14 @@ Open [/dashboard/compare?ticker=NVDA](http://127.0.0.1:8787/dashboard/compare?ti
 - [Ondo's published addresses](https://docs.ondo.finance/addresses) provide the stock contract pairs in src/markets/pins.json, pinned on 20 December 2026. Compare the underlying ISIN and symbol to the existing registry. COIN is omitted on Ethereum due to an inconsistent ISIN. Verify Ethereum token symbol and decimals and read the BNB synthetic shares oracle for the same instrument. Prices use KyberSwap's Ethereum route summary. No bridging or execution is enabled.
 - XAU compares PAXG and XAUt per troy ounce. syrupUSDC is a Maple vault share and USDY is an Ondo yield token. They are separate instruments. Credit prices represent secondary market quotes, not a redemption value or yield forecast. An unavailable source returns a null result, never a simulated price.
 
+## Additional share prices
+
+In information mode, GET `/v1/reference-catalog` and the SDK’s `referenceCatalog()` return a separate, read-only directory. The dashboard combines this directory with the existing issuer markets. Use the issuer filter to select **Issuer quotes** or **Reference only**. Open a price-only row to see the underlying bid, midpoint, ask and time in UTC. You can save it to Watchlist. The number of rows can change as instruments become available.
+
+The server matches active entries in [Robinhood’s directory](https://api.robinhood.com/rhj/assets) with [bulk prices](https://api.robinhood.com/rhj/prices) by ticker and Robinhood Chain deployment. It excludes reserved symbols, identifiers and deployments. Per the [price feed documentation](https://docs.robinhood.com/chain/stock-token-apis/), the USD bid and ask describe the underlying share. We average them for the midpoint without applying a token multiplier. The server shares requests across visitors for 20 seconds. The dashboard refreshes every 30 seconds while visible.
+
+Each entry has `referenceOnly: true` and a price or `null`. Invalid or missing prices leave the name searchable. Observations at least 90 seconds old and trading halts are flagged. If the directory cannot be loaded, existing issuer markets remain available. The endpoint accepts no parameters and is disabled in trade mode. It does not add listings to `/v1/assets` or enable comparisons, review links, approvals, builds or trades for these symbols.
+
 ## Release checks
 
 Keep DATA_ONLY=true and ROUTING_ENABLED=false for a comparison deployment. Before any release, review data redistribution terms, provider quotas, market availability and the placement of financial promotions. Use dedicated endpoints for production. Keep the origin private and overwrite all location and origin authentication headers at the trusted edge. Configure the real jurisdiction approvals in accordance with [the release guide](DEPLOY.md). No jurisdiction is preapproved by this change.
