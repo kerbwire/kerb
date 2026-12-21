@@ -36,12 +36,13 @@ const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit
 export function ConsoleFooter({ page, asOf, mixed }: { page: string; asOf?: string; mixed?: boolean }) {
   const [, , , title, hash] = pages.find(([path]) => path === page) ?? pages[0];
   const time = asOf ? Date.parse(asOf) : NaN;
-  return <div className="desk-foot">
+  return <><div className="desk-foot">
     {page === '/receipts' ? <span><Info size={16} />Only trades saved on this device appear here</span> :
       <span>{Number.isFinite(time) && <>
         <Clock3 size={16} /> {mixed ? 'Issuer snapshot' : 'Snapshot'}
         <time dateTime={asOf}>{date.format(time)} · {clock.format(time)} UTC</time>
       </>}</span>}
     <a href={'/docs#' + hash}>{title}</a>
-  </div>;
+  </div>
+  <p className="issuer-note">Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.</p></>;
 }

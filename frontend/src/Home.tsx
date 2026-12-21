@@ -42,12 +42,13 @@ export function Home() {
    <div className="hero-copy"><Reveal>
     <IssuerLine />
     <h1>Compare issuers.<br />One <em>ticker</em> at a time.</h1>
-    <p>Compare stocks, gold and credit across chains.<br className="desktop-break" /> The public dashboard is view only.</p>
+    <p>Compare Stock Tokens, gold and credit across chains.<br className="desktop-break" /> The public dashboard is view only.</p>
     <form className="ticker-form liquid-glass" onSubmit={e => { e.preventDefault(); search() }}>
      <Search size={17} />
      <input aria-label="Explore a ticker" placeholder="Search ticker" maxLength={20} value={ticker} onChange={e => setTicker(e.target.value)} />
      <Button type="submit">Compare</Button>
     </form>
+    <small className="issuer-note">Kerb is independent of Robinhood Markets, Inc.<br />No affiliation or endorsement is implied.</small>
    </Reveal></div>
    <div className="hero-bottom"><span>3 networks · API &amp; MCP</span><a href="#example">See an example</a></div>
   </section>

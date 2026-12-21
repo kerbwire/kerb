@@ -5,6 +5,7 @@
  * Every tool is information only: no tool builds, signs or sends anything, and nothing returned is an offer or advice.
  * A fresh McpServer + transport is created per request (the SDK requires a new transport per request when stateless).
  */
+import pkg from '../../package.json';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -24,7 +25,7 @@ import { countryFromHeaders, originAuthenticated, trustedClientIp } from '../eli
 import { SANCTIONED } from '../eligibility/rules';
 
 const SERVER_NAME = 'kerb';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = pkg.version;
 const TOOL_CALLS_PER_MIN = 60;
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -32,7 +33,7 @@ const NOT_ADVICE = 'Information only: not an offer, a solicitation or investment
 
 /** Instructions presented to MCP consumers describing the information-only service. */
 export const MCP_INSTRUCTIONS = [
-  'Kerb compares tokenized stocks on Robinhood Chain across issuers (Robinhood Stock Tokens and Ondo tokens) in underlying-share terms.',
+  'Kerb compares Robinhood Stock Tokens and Ondo tokens on Robinhood Chain by cost per underlying share. Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.',
   'Use kerb_compare_markets for cross-network comparisons including XAU, USDY and syrupUSDC. Only kerb_prepare_review creates a human review link for an explicitly chosen Robinhood Chain issuer. Never send a transaction.',
   'Stock prices are USD per underlying share, already converted with each issuer token\'s live shares-per-token, so issuers are directly comparable.',
   'Typical flow: kerb_list_assets or kerb_board for an overview, then kerb_best_price for a size-specific comparison, kerb_depth for liquidity, kerb_premium_history / kerb_premium_stats for how premiums behaved over time, kerb_passport for what each token actually is, and kerb_corporate_actions for dividends and splits.',
