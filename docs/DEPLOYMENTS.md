@@ -10,7 +10,7 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 
 - [Image](../Dockerfile) uses Bun 1.4.5, Node 24.22.3 and pnpm 11.25.0. Use frozen lockfiles and set `KERB_COMMIT` to the full source revision.
 - [TypeScript](../tsconfig.json) 7.0.2 · ES2022 · ESNext · strict · no emit. No Kerb Solidity compiler or optimizer settings apply.
-- Comparison profile uses `DATA_ONLY=true` and `ROUTING_ENABLED=false`. [Registry](../src/config/registry.rhc.json) block 122503671 · 2026-11-24T20:26:13.937Z. Runtime coverage can be narrower.
+- Comparison profile uses `DATA_ONLY=true` and `ROUTING_ENABLED=false`. [Registry](../src/config/registry.rhc.json) block 143539857 · 2026-12-21T18:51:57.641Z. Runtime coverage can be narrower.
 - Regenerate with `bun --no-env-file scripts/address-index.ts`. Append `--check` for an offline comparison. Live chain checks are separate. See [audit guide](AUDIT.md).
 
 ## External infrastructure
@@ -76,6 +76,7 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 | --- | --- | --- | --- | --- |
 | USDG / AAPL | v3 | 500 | — | [`0xAae0d815EE56e4092a5E5C2911E676Fea50B2d6D`](https://robin.etherscan.io/address/0xAae0d815EE56e4092a5E5C2911E676Fea50B2d6D) |
 | USDG / AAPL | v3 | 3000 | — | [`0x783C9bbB765047CFdD2b84b92b2Ca9F11D34b7Ed`](https://robin.etherscan.io/address/0x783C9bbB765047CFdD2b84b92b2Ca9F11D34b7Ed) |
+| USDG / AAPL | v3 | 10000 | — | [`0x3714aa8105DE1f384481B425788Af413748C1837`](https://robin.etherscan.io/address/0x3714aa8105DE1f384481B425788Af413748C1837) |
 | USDG / AAPL | v4 | 3000 | 60 | `0xc748f4671a867db48b552f6b7650bf3255e05f80f00e3f7aad1b17ccb7898fdb` |
 | AAPL / AAPLon | v4 StablePair | 8388608 | 1 | `0x67ba244f324e4f9f9b29e7e7cda4ceb4f071a7787779e16d994d65879933511e` |
 | USDG / NVDA | v3 | 500 | — | [`0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3`](https://robin.etherscan.io/address/0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3) |
@@ -95,7 +96,9 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 | SPY / SPYon | v4 StablePair | 8388608 | 1 | `0xdb42a69b7c64037d22f5bf0fb2f406bcb1349aac536d9a5cfc034c6d7ffee56e` |
 | USDG / QQQ | v3 | 500 | — | [`0xD60A5d14dB690B7Afad71F76B108071D7175597d`](https://robin.etherscan.io/address/0xD60A5d14dB690B7Afad71F76B108071D7175597d) |
 | USDG / QQQ | v3 | 3000 | — | [`0xEbD78dcfc8a6b3A696f1E191aD1ff321f9579f79`](https://robin.etherscan.io/address/0xEbD78dcfc8a6b3A696f1E191aD1ff321f9579f79) |
+| USDG / QQQ | v3 | 10000 | — | [`0x171D5761E63799B49C4F11ebE33dE2Addf13e51b`](https://robin.etherscan.io/address/0x171D5761E63799B49C4F11ebE33dE2Addf13e51b) |
 | QQQ / QQQon | v4 StablePair | 8388608 | 1 | `0x062add5db5f564c8c6645f0136d0d71aa1e8ce671689a5eb96095321f25213ca` |
+| USDG / META | v3 | 500 | — | [`0xBFEB2e8aDC8AD18878cB4c625e24030B9671E44D`](https://robin.etherscan.io/address/0xBFEB2e8aDC8AD18878cB4c625e24030B9671E44D) |
 | USDG / META | v3 | 3000 | — | [`0x107a7Cb40d8665360ba10E59471Af06150A50922`](https://robin.etherscan.io/address/0x107a7Cb40d8665360ba10E59471Af06150A50922) |
 | USDG / META | v4 | 3000 | 60 | `0x5875d407a42965b0e768c8925cea290e06fa50603ef34fc99eb92a1050e6ae36` |
 | META / METAon | v4 StablePair | 8388608 | 1 | `0xf3f6a9d8b0f3caadb5bcc5b81ea798900fc9337e197246c2a033100aa35822be` |
@@ -115,6 +118,7 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 | USDG / GME | v3 | 500 | — | [`0xE2b46c905E12Ab8E2f864e4821a4325884C1B126`](https://robin.etherscan.io/address/0xE2b46c905E12Ab8E2f864e4821a4325884C1B126) |
 | USDG / GME | v3 | 3000 | — | [`0x0A0675689C2Ad2a3aDe86539BCbD27B6c0764e9d`](https://robin.etherscan.io/address/0x0A0675689C2Ad2a3aDe86539BCbD27B6c0764e9d) |
 | USDG / GME | v3 | 10000 | — | [`0xE9713f453aDB9245B19559790c96F470a18F2fDF`](https://robin.etherscan.io/address/0xE9713f453aDB9245B19559790c96F470a18F2fDF) |
+| USDG / GME | v4 | 10000 | 200 | `0x3d436b4fdc532c61a0bf15d6cae80a66eb8f28ee9daec34dbec4b5bc9964063b` |
 | GME / GMEon | v4 StablePair | 8388608 | 1 | `0x65912fd5f40c3a4cabdc8690379e1233682cc1e1643feade90190366ca644af6` |
 | USDG / AMZN | v3 | 3000 | — | [`0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef`](https://robin.etherscan.io/address/0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef) |
 | USDG / AMZN | v4 | 3000 | 60 | `0xd32646872e6712af8cf778e34b6bbef1d2ae0bddd83764e1b07333518ad59333` |
@@ -122,6 +126,7 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 | USDG / MSFT | v4 | 3000 | 60 | `0x9194a557b6a6bb2236b49ea7e2bbccec5d3eeb705aef00903be4b3de1d949579` |
 | USDG / COIN | v3 | 500 | — | [`0x3a6eC0aa6C702323414d449B5F60f4B742A82dED`](https://robin.etherscan.io/address/0x3a6eC0aa6C702323414d449B5F60f4B742A82dED) |
 | USDG / COIN | v4 | 10000 | 200 | `0x007a13fa152f6dc383cad20a8eaab4e1e2538b606936eae2a424f8aa47d6db31` |
+| USDG / PLTR | v3 | 500 | — | [`0x703Cf594874608f226E5528fA8A4194E7b61Bd40`](https://robin.etherscan.io/address/0x703Cf594874608f226E5528fA8A4194E7b61Bd40) |
 | USDG / PLTR | v3 | 3000 | — | [`0x851680416A4f4E1c463d45171d61ACDdBc8554c0`](https://robin.etherscan.io/address/0x851680416A4f4E1c463d45171d61ACDdBc8554c0) |
 | USDG / PLTR | v4 | 10000 | 200 | `0xee430ee1003e1985e1828a01b9a20dad67ad4302994fe2abb4a173de4ac54623` |
 

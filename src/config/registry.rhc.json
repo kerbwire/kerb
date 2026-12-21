@@ -1,7 +1,7 @@
 {
   "chainId": 4663,
-  "generatedAt": "2026-11-24T20:26:13.937Z",
-  "block": "122503671",
+  "generatedAt": "2026-12-21T18:51:57.641Z",
+  "block": "143539857",
   "tickers": [
     {
       "ticker": "AAPL",
@@ -49,6 +49,11 @@
           "venue": "uniswap-v3",
           "fee": 3000,
           "address": "0x783C9bbB765047CFdD2b84b92b2Ca9F11D34b7Ed"
+        },
+        {
+          "venue": "uniswap-v3",
+          "fee": 10000,
+          "address": "0x3714aa8105DE1f384481B425788Af413748C1837"
         },
         {
           "venue": "uniswap-v4",
@@ -310,6 +315,11 @@
           "venue": "uniswap-v3",
           "fee": 3000,
           "address": "0xEbD78dcfc8a6b3A696f1E191aD1ff321f9579f79"
+        },
+        {
+          "venue": "uniswap-v3",
+          "fee": 10000,
+          "address": "0x171D5761E63799B49C4F11ebE33dE2Addf13e51b"
         }
       ]
     },
@@ -350,6 +360,11 @@
         }
       ],
       "usdgPools": [
+        {
+          "venue": "uniswap-v3",
+          "fee": 500,
+          "address": "0xBFEB2e8aDC8AD18878cB4c625e24030B9671E44D"
+        },
         {
           "venue": "uniswap-v3",
           "fee": 3000,
@@ -638,6 +653,17 @@
           "venue": "uniswap-v3",
           "fee": 10000,
           "address": "0xE9713f453aDB9245B19559790c96F470a18F2fDF"
+        },
+        {
+          "venue": "uniswap-v4",
+          "key": {
+            "currency0": "0x1b0E319c6A659F002271B69dB8A7df2F911c153E",
+            "currency1": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+            "fee": 10000,
+            "tickSpacing": 200,
+            "hooks": "0x0000000000000000000000000000000000000000"
+          },
+          "id": "0x3d436b4fdc532c61a0bf15d6cae80a66eb8f28ee9daec34dbec4b5bc9964063b"
         }
       ]
     },
@@ -759,6 +785,11 @@
         }
       ],
       "usdgPools": [
+        {
+          "venue": "uniswap-v3",
+          "fee": 500,
+          "address": "0x703Cf594874608f226E5528fA8A4194E7b61Bd40"
+        },
         {
           "venue": "uniswap-v3",
           "fee": 3000,
