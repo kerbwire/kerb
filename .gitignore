@@ -3,6 +3,7 @@ node_modules
 .env.*
 !.env.example
 .release-commit
+.release-built-at
 frontend/dist
 frontend/*.tsbuildinfo
 scratch

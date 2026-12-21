@@ -1,6 +1,6 @@
 # Kerb release and recovery
 
-The public launch is **data-only**: `DATA_ONLY=true`, `ROUTING_ENABLED=false`, `TESTER_MODE=false`. It does not require a receipt signer or fee wallet. Opening trading is a separate decision; the operator records the scope and SHA-256 of the team's written approvals at launch (§4). A successful build, quote or simulation does not authorize a trade.
+The public release uses **data-only** mode with `DATA_ONLY=true`, `ROUTING_ENABLED=false`, `TESTER_MODE=false`. It does not require a receipt signer or fee wallet. Opening trading is a separate decision; the operator records the scope and SHA-256 of the team's written approvals at launch (§4). A successful build, quote or simulation does not authorize a trade.
 
 ## 1. Prepare each environment
 
@@ -13,7 +13,7 @@ The public launch is **data-only**: `DATA_ONLY=true`, `ROUTING_ENABLED=false`, `
 
 Assign the holders in the [authority matrix](../SECURITY.md#kerb-authorities) before granting any operator or deployment access.
 
-## 2. Build and identify one candidate (no CI required)
+## 2. Build and identify a candidate
 
 From a checkout of the release commit (Bun 1.4.5, Node 24, pnpm 11.25.0):
 
@@ -121,3 +121,41 @@ The optional `scripts/information-server.ts` entry point serves the comparison s
 Cloudflare manages regional access. For authenticated proxy operation, configure the same confidential `EDGE_ORIGIN_TOKEN` at the proxy and service as described in section 1. Only authenticated requests can supply country metadata. Health checks require no token. Without that setting, the data-only site accepts direct public requests and ignores visitor-supplied location headers. It does no local IP geolocation. Verify origin protection before relying on proxy rules.
 
 Use the production settings in section 1 with data mode explicitly enabled and routing explicitly disabled. The entry point requires the existing history schema and runs no migrations. It keeps the history recorder, excludes private records and operator routes, and refuses to boot in trading mode. Use a separate approved environment for transaction acceptance.
+
+### Verify a tagged comparison release
+
+The published [release list](https://github.com/kerbwire/kerb-audit/releases) links each version to the comparison build checked at publication. The service may move to a later version. Check the revision before comparing files. The dashboard uses estimates, and public trading remains off. The free dRPC tier can throttle a network independently. Kerb leaves any affected estimate unavailable until a new conversion succeeds.
+
+For Railway, supply the full public Git SHA as the Docker build argument `KERB_COMMIT`. Use the comparison command above with a health check on `/v1/health`. After the first healthy deployment, obtain the image digest from the host and verify the commit and build time. Set `KERB_IMAGE_BINDING` to the public commit, UTC build timestamp and full image digest joined by `@` and redeploy **the same image**. Confirm the digest in the host record did not change. A missing binding or a different build returns a null digest. Never derive the provider digest from a source hash.
+
+For a local check, download `kerb-release.json` from the relevant release, check out the release tag in a clean clone and run the following at its root. Set `RECORD` to the file path. This uses only public data.
+
+```sh
+python3 - "$RECORD" <<'PY'
+from pathlib import Path
+import hashlib, json, subprocess, sys, urllib.request
+r = json.load(open(sys.argv[1]))
+site = "https://kerb-production-b740.up.railway.app"
+assert r["site"] == site and r["profile"] == "comparison-only"
+assert subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() == r["commit"]
+assert subprocess.check_output(["git","rev-parse","HEAD^{tree}"],text=True).strip() == r["tree"]
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+def get(path):
+    return urllib.request.urlopen(site + path, timeout=30).read()
+files = ["bun.lock","bunfig.toml","package.json","tsconfig.json"]
+files += [p.as_posix() for d in ("src","scripts","migrations") for p in Path(d).rglob("*") if p.is_file()]
+manifest = "".join(sha(Path(p).read_bytes()) + "  " + p + "\n" for p in sorted(files))
+assert sha(manifest.encode()) == r["serverSha256"]
+health = json.loads(get("/v1/health"))
+assert health["mode"] == "data" and health["receiptSigner"] is None
+assert all(health[k] == r[k] for k in ("commit","builtAt","imageDigest","serverSha256","chainId"))
+assert json.loads(get("/v1/config"))["routingEnabled"] is False
+for path, expected in r["browserSha256"].items():
+    assert path == "/" or path.startswith("/assets/")
+    assert sha(get(path)) == expected
+print("The current comparison service matches the release record.")
+PY
+```
+
+The server manifest covers the application source, scripts, migrations and four build inputs. The browser hashes cover the HTML and referenced entry scripts and styles. The operator reports the hosting provider's image digest. These checks do not independently attest to the base layers or prove that the host is honest.
