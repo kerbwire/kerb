@@ -110,9 +110,9 @@ export function ComparisonAnalysis({
               const exact = cost ? decimal(price) + ' USD / share' : buy ?
                 shareEquivalent(route.expectedShares, asset.ticker) : decimal(output) + ' USDG';
               return <button key={route.routeId} className={selectedId === route.routeId ? 'selected' : ''}
-                onClick={() => onSelect(route.routeId)} aria-pressed={selectedId === route.routeId}>
+                disabled={expired || !!error} onClick={() => onSelect(route.routeId)} aria-pressed={selectedId === route.routeId}>
                 <OfferLine issuer={issuerName(route.issuer)} symbol={route.symbol} network="Robinhood Chain" currency="USDG"
-                  unit={unit} price={price} output={output} networkUsd={route.gas.usd} exact={exact}
+                  unit={unit} price={error ? null : price} output={error ? null : output} networkUsd={route.gas.usd} exact={exact}
                   route={routes.some(r => r !== route && r.listingId === route.listingId) ? route.routeLabel : undefined}
                   cost={cost} active={selectedId === route.routeId} expired={expired}>
                   {!other && advantage && route === routes[0] &&
@@ -138,7 +138,7 @@ export function ComparisonAnalysis({
           referencePriceLabel(reference.source) + ' · $' + decimal(reference.mid) + ' · ' + relativeAge(reference.generatedAt)
           : priceLoading ? 'Loading prices…' : 'Reference price unavailable'}</span>}
         {count > 0 && pending && <p role="status" className="sr-only">{quote ? 'Refreshing quote…' : 'Loading live routes…'}</p>}
-        {quote && error && <p role="status">Refresh failed. Previous quote shown. Refresh before review.</p>}
+        {quote && error && !loading && <p role="status">Refresh failed. Try refreshing the quote.</p>}
         {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
         {stocks && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
         {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}

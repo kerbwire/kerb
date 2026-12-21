@@ -8,7 +8,7 @@ import { setEnvForTests, effectiveFeeBps, loadEnv } from '../src/config/env';
 
 const app = createApp();
 const req = (path: string, init: RequestInit = {}, country = 'DE') =>
-  app.request(path, { ...init, headers: { 'content-type': 'application/json', 'cf-ipcountry': country, ...(init.headers ?? {}) } });
+  app.request(path, { ...init, headers: { 'content-type': 'application/json', 'cf-ipcountry': country, ...init.headers } });
 const catalog = z.object({ tickers: z.array(z.object({ ticker: z.string(), listings: z.array(z.object({ issuer: z.string() })) })) });
 
 beforeAll(async () => {

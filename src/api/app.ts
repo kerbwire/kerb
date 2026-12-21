@@ -22,7 +22,7 @@ import { excludedForBuild, RULES_VERSION, SANCTIONED, knownRegion } from '../eli
 import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
 import { publicSubmissionDetail, reportSubmission, SubmitError } from '../tracker/tracker';
 import { rejectKeyMaterial } from './keyguard';
-import { buildCommit } from './release-commit';
+import { buildCommit, buildEvidence } from './release-commit';
 
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
 const send = (c: Context, data: unknown, status = 200) =>
@@ -159,7 +159,7 @@ export function createApp() {
         text += decoder.decode(chunk.value, { stream: true });
       }
       text += decoder.decode();
-      c.req.raw = new Request(c.req.raw, { body: text });
+      c.req.raw = new Request(c.req.raw, { method: 'POST', body: text });
     }
     await next();
   });
@@ -186,7 +186,7 @@ export function createApp() {
   /** GET /v1/health: read service mode and chain health; origin authentication is not required. */
   app.get('/v1/health', async (c) => send(c, {
     ok: true, chainId: RHC_CHAIN_ID, registryGeneratedAt: getRegistry().generatedAt,
-    mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit,
+    mode: env().DATA_ONLY ? 'data' : 'trade', commit: buildCommit, ...buildEvidence,
     receiptSigner: null,
   }));
 

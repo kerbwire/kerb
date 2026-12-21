@@ -9,6 +9,7 @@ import { extraAssets, resolveMarket } from '../../src/markets/model';
 import { SelectedOffer } from './dashboard/SelectedOffer';
 import { ComparisonAnalysis } from './dashboard/ComparisonAnalysis';
 import { TradeDialog } from './dashboard/TradeDialog';
+import { PendingRecovery } from './dashboard/PendingRecovery';
 import { ReceiptDetails } from './dashboard/ReceiptDetails';
 import { Receipts, RecentActivity, requestedTrade, tradeStatus } from './dashboard/RecentActivity';
 import { SellBalances } from './dashboard/SellBalances';
@@ -20,7 +21,7 @@ import { AssetLogo, IssuerLogo } from './components/AssetLogo';
 import { isStaleBoard, useLandingBoard as useMarketBoard } from './components/LandingComparison';
 import { ConsoleHeader, ConsoleFooter } from './dashboard/ConsoleFrame';
 import { Button } from './components/ui/button';
-import { readLocal, saveLocal, readTrackedBuilds, updateTrackedBuildLocked, resolveTrackedSend } from './storage';
+import { readLocal, saveLocal, readTrackedBuilds, updateTrackedBuildLocked, isTransactionHash } from './storage';
 import { age, boardRow, decimal, errorMessage, exportRecord, findAsset, rawUnits, type TrackedBuild } from './live';
 import { MarketContext, PassportFacts } from './dashboard/MarketContext';
 import { usePriceWindow } from './dashboard/HistoryRanges';
@@ -30,7 +31,7 @@ import { matchingRoute } from './dashboard/quoteRefresh';
 const client = createKerbClient();
 type Details = { ticker: string, passports: PassportsResponse | null, depth: Depth | null, actions: CorporateActionsResult | null };
 type MaxSell = { wallet: WalletSession; ticker: string; listingId: string; seed: { amount: string; quote: Quote; limited: boolean; refresh: number } | null };
-export type CompareQuoteState = { key: string, refresh: number, value: Quote | null, selectedId: string, loading: boolean, error: QuoteFailure | null, chooseAgain: boolean };
+export type CompareQuoteState = { key: string, refresh: number, value: Quote | null, selectedId: string, loading: boolean, error: QuoteFailure | null, chooseAgain: boolean, unavailableIssuer?: string };
 export function quoteForContext(state: CompareQuoteState | null, key: string): Quote | null {
  return state?.key === key ? state.value : null;
 }
@@ -38,11 +39,16 @@ export function completeCompareQuote(state: CompareQuoteState, key: string, refr
  if (state.key !== key || state.refresh !== refresh) return state;
  if (draft && !state.value) {
   const requested = value.routes.find(r => r.issuer === draft.issuer && r.token.toLowerCase() === draft.token.toLowerCase());
-  return { ...state, value, selectedId: requested?.routeId ?? '', loading: false, error: null, chooseAgain: !requested };
+  return { ...state, value, selectedId: requested?.routeId ?? '', loading: false, error: null, chooseAgain: !requested, unavailableIssuer: requested ? undefined : draft.issuer };
  }
  const selected = state.value?.routes.find(route => route.routeId === state.selectedId);
  const match = selected ? matchingRoute(value.routes, selected) : null;
- return { ...state, value, selectedId: state.value ? (match?.routeId || '') : (value.routes[0]?.routeId || ''), loading: false, error: null, chooseAgain: selected ? !match : state.chooseAgain };
+ return { ...state, value, selectedId: state.value ? (match?.routeId || '') : (value.routes[0]?.routeId || ''), loading: false, error: null, chooseAgain: selected ? !match : state.chooseAgain,
+  unavailableIssuer: selected ? (match ? undefined : selected.issuer) : state.unavailableIssuer };
+}
+export function reselectionMessage(quote: Quote | null, issuer?: string) {
+ if (issuer && quote?.routes.some(route => route.issuer === issuer)) return `${issuerName(issuer)} has new prices. Select an offer to continue.`;
+ return `${issuer ? issuerName(issuer) : 'That route'} is unavailable. Refresh or choose another offer.`;
 }
 export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { url: string, wallet: WalletSession | null, onWallet: (wallet: WalletSession | null, expected: WalletSession | null) => void, lifecycle: WalletLifecycle, walletView: WalletView }) {
  const review = parseReview(url);
@@ -71,6 +77,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  useEffect(() => { setQuoteOpen(false) }, [page, query, side]);
  const [tracked, setTracked] = useState<TrackedBuild[]>(() => { try { return readTrackedBuilds(localStorage) } catch { return [] } });
  const [recordId, setRecordId] = useState(''), [hashInput, setHashInput] = useState(''), [activeId, setActiveId] = useState(''), [record, setRecord] = useState<BuildStatusResponse | null>(null), [receipt, setReceipt] = useState<SignedReceipt | null>(null), [recordError, setRecordError] = useState(''), [recoveryMessage, setRecoveryMessage] = useState(''), [verification, setVerification] = useState<boolean | string | null>(null), [recordLoading, setRecordLoading] = useState(false);
+ const activeRef = useRef(activeId);
+ activeRef.current = activeId;
  const receiptTriggerRef = useRef<HTMLButtonElement | null>(null);
  const openTrade = (id: string, trigger: HTMLButtonElement) => {
   receiptTriggerRef.current = trigger;
@@ -98,10 +106,10 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const badSize = Number(quoteAmount)>(config?.maxTradeUsd??5000) || (quoteAmount.split('.')[1]?.length??0)>(side==='buy'?6:18);
  const invalidAmount = badSize || quoteAmount.length>32 || !/^\d+(\.\d+)?$/.test(quoteAmount) || !/[1-9]/.test(quoteAmount);
  const quoting = !extra && page === '/compare' && !!ticker && !invalidAmount && (!quoteState || quoteState.key !== quoteKey || quoteState.refresh !== quoteRefresh || quoteState.loading);
- const quoteError = quoteState?.key === quoteKey && quoteState.refresh === quoteRefresh ? quoteState.error : null;
+ const quoteError = quoteState?.key === quoteKey ? quoteState.error : null;
  const selectedId = quoteState?.key === quoteKey ? quoteState.selectedId : '';
  const requestRef = useRef({ key: quoteKey, refresh: quoteRefresh, page, wallet }); requestRef.current = { key: quoteKey, refresh: quoteRefresh, page, wallet };
- const selectRoute = (id: string) => setQuoteState(state => state && state.key === quoteKey ? { ...state, selectedId: id, chooseAgain: false } : state);
+ const selectRoute = (id: string) => setQuoteState(state => state && state.key === quoteKey ? { ...state, selectedId: id, chooseAgain: false, unavailableIssuer: undefined } : state);
  const reference = quote?.reference ?? boardRow(board, ticker)?.reference ?? null;
  const external = useOtherMarkets(ticker,side,quoteAmount,quoteRefresh,page==='/compare' && !!ticker && !invalidAmount && !sellTarget);
  const picked = choice?.key===ticker && !sellTarget ? choice.address : '';
@@ -109,12 +117,18 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const comparing = !!extra || !!picked;
  const selected = comparing || invalidAmount ? null : quote?.routes.find(r => r.routeId === selectedId) || null;
  const expired = !!quote && (!Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= now);
+ const unavailableIssuer = !comparing && quoteState?.key === quoteKey ? quoteState.unavailableIssuer : undefined;
+ const quoteBlocked = !quote || expired || !!quoteError || invalidAmount;
+ const priced = quoteBlocked ? null : selected;
+ const unresolved = tracked.some(item => item.pending);
+ const reviewAllowed = config?.mode === 'trade' && !!config.routingEnabled && !!eligibility?.canTrade &&
+   !!wallet && wallet.chainId === config.chainId && !unresolved && !quoting && !!priced;
  const currentDetails = details?.ticker === ticker ? details : null;
  useEffect(() => { let active = true; client.assets().then(v => { if (active) setAssets(v.tickers) }).catch(() => { if (active) setCatalogError('Reload the market to try again.') }); client.config().then(v => { if (active) { setConfig(v); if(!draft && v.mode==='trade') setAmount(current=>current==='1000'?'1':current) } }).catch(() => { if (active) setConfigError('Unable to connect. Reload the market to try again.') }); return () => { active = false } }, []);
  useEffect(() => { const sync = () => { try { setTracked(readTrackedBuilds(localStorage)) } catch (e) { setNotice(`Tracked builds unavailable: ${errorMessage(e)}. Do not send until recovery storage is available.`) } }; sync(); const changed = (event: StorageEvent) => { if (event.key === null || event.key === 'kerb-builds-v1') sync(); if (event.key === null || event.key === 'kerb-watchlist') setWatch(readLocal('kerb-watchlist', [], (v): v is string[] => Array.isArray(v) && v.every(t => typeof t === 'string'))) }; window.addEventListener('storage', changed); return () => window.removeEventListener('storage', changed) }, []);
  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, []);
  useEffect(() => { if (query && !page && asset) navigate('/dashboard/compare?ticker=' + encodeURIComponent(asset.ticker)) }, [query, page, asset]);
- useEffect(() => { setBuildOpen(false) }, [page, ticker, side, amount]);
+ useEffect(() => { setBuildOpen(false) }, [page, quoteKey, quoteRefresh, selectedId, wallet, comparing]);
  useEffect(() => { if (maxSell && !sellTarget) { setMaxSell(null); setAmount('') } }, [maxSell, sellTarget]);
  useEffect(() => {
   if (page !== '/compare' || !ticker || extra) return;
@@ -126,7 +140,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
    setQuoteState({ key: quoteKey, refresh: quoteRefresh, value, selectedId: value.routes[0]?.routeId ?? '', loading: false, error: null, chooseAgain: false });
    return;
   }
-  setQuoteState(state => ({ key: quoteKey, refresh: quoteRefresh, value: state?.key === quoteKey ? state.value : null, selectedId: state?.key === quoteKey ? state.selectedId : '', loading: true, error: null, chooseAgain: state?.key === quoteKey ? state.chooseAgain : false }));
+  setQuoteState(state => ({ key: quoteKey, refresh: quoteRefresh, unavailableIssuer: state?.key === quoteKey ? state.unavailableIssuer : undefined, value: state?.key === quoteKey ? state.value : null, selectedId: state?.key === quoteKey ? state.selectedId : '', loading: true, error: state?.key === quoteKey ? state.error : null, chooseAgain: state?.key === quoteKey ? state.chooseAgain : false }));
   const current = () => active && requestRef.current.key === quoteKey && requestRef.current.refresh === quoteRefresh && requestRef.current.page === '/compare';
   const timer = setTimeout(() => { client.quote({ ticker, side, amount: quoteAmount, ...(quote ? { slippageBps: quote.slippageBps } : {}) }, controller.signal).then(value => { if (current()) setQuoteState(state => state ? completeCompareQuote(state, quoteKey, quoteRefresh, forTarget(value), !sellTarget && draft?.side === side ? draft : null) : state) }).catch(e => { if (current() && !controller.signal.aborted) setQuoteState(state => state && state.key === quoteKey && state.refresh === quoteRefresh ? { ...state, loading: false, error: quoteFailure(e, side) } : state) }) }, 350);
   return () => { active = false; clearTimeout(timer); controller.abort() };
@@ -171,13 +185,15 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const toggleWatch = (t: string) => { const next = watch.includes(t) ? watch.filter(x => x !== t) : [...watch, t]; setWatch(next); if (!saveLocal('kerb-watchlist', next)) setNotice('Storage is unavailable. Your watchlist will last for this visit only.') };
  const track = async (id: string, txHash?: string, kind: 'approval' | 'swap' = 'swap') => { setTracked(await updateTrackedBuildLocked(localStorage, navigator.locks, id, txHash ? (kind === 'approval' ? { approvalHash: txHash } : { txHash }) : {})) };
  const recover = async (item: TrackedBuild) => {
-  if (!item.txHash || !/^0x[0-9a-fA-F]{64}$/.test(item.txHash)) { setRecoveryMessage('No valid transaction hash is saved for this trade.'); return }
+  if (!item.txHash || !isTransactionHash(item.txHash)) { setRecoveryMessage('No valid transaction hash is saved for this trade.'); return }
   setRecoveryMessage('');
+  const owner = item.id;
   try {
    const result = await client.report(item.id, item.txHash as `0x${string}`);
+   if (activeRef.current !== owner) return;
    setRecoveryMessage(result.txHash.toLowerCase() === item.txHash.toLowerCase() ? 'Transaction reported. Check its status.' : 'The reported hash did not match. Check your wallet before taking any action.');
-  } catch { setRecoveryMessage('Could not report the transaction. Check your wallet and do not send it again.') }
-  finally { setRefresh(n => n + 1) }
+  } catch { if (activeRef.current === owner) setRecoveryMessage('Could not report the transaction. Check your wallet and do not send it again.') }
+  finally { if (activeRef.current === owner) setRefresh(n => n + 1) }
  };
  const openId = (trigger: HTMLButtonElement) => {
   const id = recordId.trim();
@@ -191,8 +207,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
   }
   openTrade(id, trigger);
  };
- const recoverEntered = async () => { const hash = hashInput.trim(); if (!activeId || !/^0x[0-9a-fA-F]{64}$/.test(hash)) { setRecordError('Enter the original 32-byte transaction hash.'); return } try { if (readTrackedBuilds(localStorage).find(r => r.id === activeId)?.pending) { setRecordError('Resolve the uncertain wallet request above before reporting a transaction.'); return } await track(activeId, hash); await recover({ id: activeId, txHash: hash }) } catch (e) { setRecordError(errorMessage(e)) } };
- const resolvePending = async (item: TrackedBuild, withHash: boolean) => { const hash = hashInput.trim(); if (withHash && !/^0x[0-9a-fA-F]{64}$/.test(hash)) { setRecordError('Enter the original 32-byte wallet transaction hash.'); return } if (!withHash && !window.confirm('Only clear this warning after checking your wallet and confirming that no transaction was sent. If the outcome is unknown, cancel and keep this warning. Clear it?')) return; try { setTracked(await resolveTrackedSend(localStorage, navigator.locks, item.id, withHash ? hash : undefined)); setRecordError(''); setHashInput(''); setRecoveryMessage(withHash ? `Original ${item.pending} hash saved. ${item.pending === 'approval' ? 'Check it in your wallet; it is not a swap.' : 'Report it from the saved build.'}` : 'Warning cleared after your confirmation that no transaction was sent.') } catch (e) { setRecordError(errorMessage(e)) } };
+ const recoverEntered = async () => { const hash = hashInput.trim(); if (!activeId || !isTransactionHash(hash)) { setRecordError('Enter the original 32-byte transaction hash.'); return } try { if (readTrackedBuilds(localStorage).find(r => r.id === activeId)?.pending) { setRecordError('Resolve the uncertain wallet request above before reporting a transaction.'); return } await track(activeId, hash); await recover({ id: activeId, txHash: hash }) } catch (e) { setRecordError(errorMessage(e)) } };
  const refreshQuotes=()=>{setQuoteRefresh(n=>n+1);setRefresh(n=>n+1)};
  const buyDefault=config?.mode==='trade'?'1':'1000';
  const dataExpiry = Math.min(...(external.data?.offers.flatMap(o=>o.result?[Date.parse(o.result.expiresAt)]:[])||[]),quote ? Date.parse(quote.expiresAt):Infinity);
@@ -204,11 +219,11 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',tick)};
  },[dataExpiry,config,page,quoting,external.loading,quoteError,invalidAmount,quoteKey]);
  const amountError = badSize ? 'Use up to '+(config?.maxTradeUsd??5000)+' with at most '+(side==='buy'?6:18)+' decimal places.' : quoteAmount && invalidAmount ? 'Enter a positive decimal amount.' : quoteError?.field ? quoteError.message : '';
- const exactOutput = selected ? (side === 'buy' ? rawUnits(selected.expectedOutRaw, selected.decimals) : decimal(selected.expectedNetUsd)) : '—';
+ const exactOutput = priced && selected ? (side === 'buy' ? rawUnits(selected.expectedOutRaw, selected.decimals) : decimal(selected.expectedNetUsd)) : '—';
  const currentRecord = record?.build.buildId === activeId ? record : null;
  const currentReceipt = receipt?.body.buildId === activeId ? receipt : null;
  const activeTracked = tracked.find(r => r.id === activeId);
- const status = currentRecord ? tradeStatus(currentRecord, verification === true ? currentReceipt : null) : '';
+ const status = activeTracked?.pending ? 'Wallet status unknown' : currentRecord ? tradeStatus(currentRecord, verification === true ? currentReceipt : null, activeTracked?.txHash) : '';
  const requested = currentRecord && !currentReceipt && !recordLoading ? requestedTrade(currentRecord.build, config, assets) : null;
  const activity = <RecentActivity tracked={tracked} assets={assets} config={config} compact={page === ''} onOpen={openTrade} latest={record} />;
  return <div className="kerb-desk">
@@ -223,7 +238,10 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
      {page === '/compare' && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></p>}
      {page === '/compare' && tracked.some(r => r.pending) && <p className="notice" role="alert">A wallet request is unresolved. <a href="/dashboard/receipts">Check it in Receipts</a> before sending again.</p>}
      {page === '/receipts' && !activeId && recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
-     {page === '/receipts' && tracked.filter(r => r.pending).map(r => <section className="panel layer-frame rules-list" key={`pending-${r.id}`}><h3>{r.pending === 'approval' ? 'Token approval' : 'Trade'} status unknown</h3><p>Check your wallet before sending again. If the transaction was sent, save its original hash below.</p><label className="field-label" htmlFor={`pending-${r.id}`}>Original transaction hash</label><div className="recovery-action-row"><input id={`pending-${r.id}`} value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={() => void resolvePending(r, true)}>Save original hash</Button></div><Button variant="outline" size="sm" onClick={() => void resolvePending(r, false)}>I checked: nothing was sent</Button><p>Reference: {r.id}</p></section>)}
+     {page === '/receipts' && tracked.filter(r => r.pending).map(r => <PendingRecovery
+       key={r.id + ':' + r.pending} item={r} onResolved={(items, message) => {
+         setTracked(items); setRecordError(''); setRecoveryMessage(message);
+       }}/>)}
     </div>
     {page === '/receipts' ? <Receipts tracked={tracked} assets={assets} config={config} onOpen={openTrade} latest={record}
       search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={universe} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> : invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers</a></Button></div> : asset ? <>
@@ -238,10 +256,10 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        onSelect={id=>{setChoice(null);selectRoute(id)}} loading={quoting} error={quoteError?.message || ''} priceLoading={boardLoading} expired={expired}
        other={{...external,active:outside?.address??picked,pick:address=>setChoice({key:ticker,address}),now}} side={side} unit={unit} />
      </div>
-     {quoteError && !quoteError.field && !quoteOpen && <p role="alert" className="field-error">{quoteError.message}</p>}
-     {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p role="status">That route is no longer available. Choose another route.</p>}
-     <SelectedOffer route={selected} offer={outside} unit={unit} side={side}
-       expired={comparing ? !!outside?.result && Date.parse(outside.result.expiresAt) <= now : expired || !!quoteError}
+     {quoteError && !quoteError.field && !quoteOpen && !quote && <p role="alert" className="field-error">{quoteError.message}</p>}
+     {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p className="notice" role="status">{reselectionMessage(quoteBlocked ? null : quote, unavailableIssuer)}</p>}
+     <SelectedOffer route={selected} unavailableIssuer={unavailableIssuer} offer={outside} unit={unit} side={side}
+       expired={comparing ? !!outside?.result && !(Date.parse(outside.result.expiresAt) > now) : quoteBlocked}
        open={quoteOpen} onToggle={() => setQuoteOpen(open => !open)}/>
       <aside id="desk-quote" className="route-panel desk-quote" hidden={!quoteOpen}><div className="panel-heading"><h2>{outside?.issuer??(selected?issuerName(selected.issuer):'Quote details')}</h2></div>
        <Access key={ticker} eligibility={eligibility} external={comparing} error={eligibilityError} trade={config?.mode==='trade'}/>
@@ -256,16 +274,16 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
 
        <div className="receive-box">
         <span>Estimated output <small>Robinhood Chain</small></span>
-        <strong className="estimated-output" title={exactOutput}>{compactDecimal(exactOutput, 8)} {selected && <small>{side === 'buy' ? selected.symbol : 'USDG'}</small>}</strong>
-        {selected && side === 'buy' && <p>Equivalent to {shareEquivalent(selected.expectedShares, ticker)}</p>}
+        <strong className="estimated-output" title={exactOutput}>{compactDecimal(exactOutput, 8)} {priced && <small>{side === 'buy' ? priced.symbol : 'USDG'}</small>}</strong>
+        {priced && side === 'buy' && <p>Equivalent to {shareEquivalent(priced.expectedShares, ticker)}</p>}
        </div>
-       {quote && (quoting || quoteError || expired) && <p className="quote-status" role="status">{quoting ? 'Refreshing quote…' : quoteError ? 'Refresh failed. The previous quote cannot be used.' : 'Quote expired. Refresh it to continue.'}</p>}
-       {selected?.flags.map(flag => <p className="route-disclaimer" role="status" key={flag}>{quoteFlagMessage(flag)}</p>)}
-       {quoteError && !quoteError.field && <p className="field-error" role="alert">{quoteError.message}</p>}
+       {quote && (quoting || (expired && !quoteError)) && <p className="quote-status" role="status">{quoting ? 'Refreshing quote…' : 'Quote expired. Refresh it to continue.'}</p>}
+       {priced?.flags.map(flag => <p className="route-disclaimer" role="status" key={flag}>{quoteFlagMessage(flag)}</p>)}
+       {quoteError && !quoteError.field && !quote && <p className="field-error" role="alert">{quoteError.message}</p>}
        {(expired || quoteError?.retry || (quote && quoteError) || eligibilityError) && <Button variant="outline" disabled={buildOpen} onClick={() => { setQuoteRefresh(n => n + 1); setRefresh(n => n + 1) }}>{eligibilityError ? 'Refresh quote and eligibility' : 'Refresh quote'}</Button>}
-       {config?.mode === 'trade' && <>{(!eligibility?.canTrade || !wallet || !config.routingEnabled || eligibilityError) && <div className="eligibility-result refused" role="status"><Info size={14} aria-hidden="true" /><p>{eligibilityMessage(eligibility, eligibilityError, config.routingEnabled, !!wallet)}</p></div>}<Button className="build-button" disabled={invalidAmount || !selected || !quote || quoting || !!quoteError || expired || !config.routingEnabled || !eligibility?.canTrade} onClick={() => { if (!quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button></>}
+       {config?.mode === 'trade' && <>{(!eligibility?.canTrade || !wallet || !config.routingEnabled || eligibilityError) && <div className="eligibility-result refused" role="status"><Info size={14} aria-hidden="true" /><p>{eligibilityMessage(eligibility, eligibilityError, config.routingEnabled, !!wallet)}</p></div>}<Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button></>}
        {quote && <><div className="dashboard-disclosure market-disclosure">
-        {selected && <dl className="quote-details"><div><dt>Quote time</dt><dd>{new Date(quote.createdAt).toLocaleTimeString()}</dd></div><div><dt>Exact estimated output</dt><dd>{exactOutput} {side === 'buy' ? selected.symbol : 'USDG'}</dd></div><div><dt>Minimum received</dt><dd>{side === 'buy' ? `${rawUnits(selected.minOutRaw, selected.decimals)} ${selected.symbol}` : `${decimal(selected.minNetUsd)} USDG`}</dd></div><div><dt>Kerb fee</dt><dd>{decimal(selected.kerbFee.usd)} USDG</dd></div><div><dt>Estimated network fee</dt><dd>{decimal(selected.gas.eth)} ETH{selected.gas.usd !== null && ` · ${decimal(selected.gas.usd)} USD`}</dd></div><div><dt>Route</dt><dd>{selected.routeLabel}</dd></div><div><dt>Price tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div><div><dt>Shares per token</dt><dd>{decimal(selected.sharesPerToken)}</dd></div><div><dt>Quote expires</dt><dd><time dateTime={quote.expiresAt}>{new Date(quote.expiresAt).toLocaleTimeString()}</time></dd></div></dl>}
+        {priced && selected && <dl className="quote-details"><div><dt>Quote time</dt><dd>{new Date(quote.createdAt).toLocaleTimeString()}</dd></div><div><dt>Exact estimated output</dt><dd>{exactOutput} {side === 'buy' ? selected.symbol : 'USDG'}</dd></div><div><dt>Minimum received</dt><dd>{side === 'buy' ? `${rawUnits(selected.minOutRaw, selected.decimals)} ${selected.symbol}` : `${decimal(selected.minNetUsd)} USDG`}</dd></div><div><dt>Kerb fee</dt><dd>{decimal(selected.kerbFee.usd)} USDG</dd></div><div><dt>Estimated network fee</dt><dd>{decimal(selected.gas.eth)} ETH{selected.gas.usd !== null && ` · ${decimal(selected.gas.usd)} USD`}</dd></div><div><dt>Route</dt><dd>{selected.routeLabel}</dd></div><div><dt>Price tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div><div><dt>Shares per token</dt><dd>{decimal(selected.sharesPerToken)}</dd></div><div><dt>Quote expires</dt><dd><time dateTime={quote.expiresAt}>{new Date(quote.expiresAt).toLocaleTimeString()}</time></dd></div></dl>}
         {quote.disclosures.map(d => <p key={d}>{d}</p>)}
        </div></>}</>}       {!!quote?.refusals.length && <details className="dashboard-disclosure">
          <summary>Unavailable options</summary>
@@ -319,13 +337,13 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
     {currentReceipt && <Button onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>Download receipt</Button>}
     {config?.mode === 'trade' && status !== 'Trade settled' && <Button variant="outline" disabled={recordLoading} onClick={() => setRefresh(n => n + 1)}>Refresh status</Button>}
    </div>
-   {config?.mode === 'trade' && !currentReceipt && !recordLoading && <details className="dashboard-disclosure">
+   {config?.mode === 'trade' && !currentReceipt && !recordLoading && !activeTracked?.pending && currentRecord && <details className="dashboard-disclosure">
     <summary>Recover an interrupted trade</summary>
     {activeTracked?.txHash && <Button variant="outline" size="sm" onClick={() => recover(activeTracked)}>Report saved hash</Button>}
     <p>Use the original transaction hash from your wallet. Do not send again.</p>
-    <label className="field-label" htmlFor="recovery-hash">Original transaction hash</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>Save and report</Button></div>
+    {!activeTracked?.txHash && <><label className="field-label" htmlFor="recovery-hash">Original transaction hash</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>Save and report</Button></div></>}
    </details>}
   </Dialog>}
-  {config && quote && selected && <TradeDialog key={`${quote.quoteId}:${selected.routeId}`} open={buildOpen} onOpenChange={open => { setBuildOpen(open); if (!open && side === 'sell') setBalanceRefresh(n => n + 1) }} config={config} assets={assets} quote={quote} route={selected} wallet={wallet} onWallet={onWallet} onConnect={() => { setBuildOpen(false); setWalletOpen(true) }} onTracked={track} />}
+  {page === '/compare' && config?.mode === 'trade' && wallet && quote && selected && <TradeDialog key={`${quote.quoteId}:${selected.routeId}`} open={buildOpen} onOpenChange={open => { setBuildOpen(open); if (!open && side === 'sell') setBalanceRefresh(n => n + 1) }} config={config} assets={assets} quote={quote} route={selected} wallet={wallet} onWallet={onWallet} onConnect={() => { setBuildOpen(false); setWalletOpen(true) }} onTracked={track} />}
  </div>;
 }

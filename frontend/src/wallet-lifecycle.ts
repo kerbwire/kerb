@@ -17,7 +17,7 @@ function announced(value: unknown): DiscoveredWallet | null {
     const info = detail?.info, provider = detail?.provider;
     if (!info || !provider || typeof provider.request !== 'function' || typeof provider.on !== 'function' || typeof provider.removeListener !== 'function') return null;
     if (typeof info.uuid !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(info.uuid) || !validRdns(info.rdns)) return null;
-    if (typeof info.name !== 'string' || !info.name.trim() || info.name.length > 80 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(info.name)) return null;
+    if (typeof info.name !== 'string' || !info.name.trim() || info.name.length > 80 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(info.name)) return null;
     const icon = typeof info.icon === 'string' && info.icon.length <= 100000 && /^data:image\/(?:png|webp|svg\+xml)(?:;base64)?,/i.test(info.icon) ? info.icon : '';
     return { uuid: info.uuid.toLowerCase(), rdns: info.rdns.toLowerCase(), name: info.name.trim(), icon, provider };
   } catch { return null; }
@@ -42,7 +42,11 @@ export class WalletLifecycle {
   private watch(provider: EIP1193Provider, onAccountsChanged?: (accounts: unknown) => void) {
     const generation = this.generation;
     const changed = () => { if (generation === this.generation) this.disconnect('Wallet account or network changed. Reconnect before continuing.'); };
-    const accountsChanged = (accounts: unknown) => { if (generation === this.generation) onAccountsChanged ? onAccountsChanged(accounts) : changed(); };
+    const accountsChanged = (accounts: unknown) => {
+      if (generation !== this.generation) return;
+      if (onAccountsChanged) onAccountsChanged(accounts);
+      else changed();
+    };
     provider.on('accountsChanged', accountsChanged); provider.on('chainChanged', changed); provider.on('disconnect', changed);
     this.detach = () => { provider.removeListener('accountsChanged', accountsChanged); provider.removeListener('chainChanged', changed); provider.removeListener('disconnect', changed); };
   }

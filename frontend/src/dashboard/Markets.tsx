@@ -220,12 +220,12 @@ export function OtherRows({
     <div className="quote-bars other-rows">
       {data.offers.map((o) => {
         const r = o.result;
-        const stale = r && Date.parse(r.expiresAt) <= now;
+        const stale = r && !(Date.parse(r.expiresAt) > now);
         const value = r && (cost ? r.price : r.output);
         return (
           <button
             key={o.address}
-            disabled={!r}
+            disabled={!r || !!stale}
             className={active === o.address ? 'selected' : ''}
             aria-pressed={active === o.address}
             onClick={() => pick(o.address)}
@@ -253,7 +253,7 @@ export function OtherDetails({
   buy: boolean;
 }) {
   const r = offer.result;
-  if (!r || Date.parse(r.expiresAt) <= now) return <p className="quote-status">Refresh for a current estimate.</p>;
+  if (!r || !(Date.parse(r.expiresAt) > now)) return <p className="quote-status">Refresh for a current estimate.</p>;
   return (
     <>
       <div className="receive-box">

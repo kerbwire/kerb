@@ -6,6 +6,7 @@ import { Dialog } from '../components/ui/dialog';
 import { decimal, rawUnits } from '../live';
 import { assertSwapDeadline, ensureSession, getSwapDeadline, isWalletRejection, sendTransaction, signTypedData, SwapDeadlineError, SwapSimulationError, WalletSessionChangedError, type WalletSession } from '../wallet';
 import { readTrackedBuilds, resolveTrackedSend, runTrackedSend } from '../storage';
+import { matchesReconciledReceipt } from './receiptMatch';
 import { TradeReceipt } from './ReceiptDetails';
 import { TradeSummary } from './TradeSummary';
 import { compactDecimal, issuerName } from './presentation';
@@ -73,6 +74,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   const api = createKerbClient();
   const [{ quote, route }, setSelection] = useState({ quote: initialQuote, route: initialRoute });
   const [now, setNow] = useState(Date.now);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [affirmed, setAffirmed] = useState(false);
   const [country, setCountry] = useState<string | null>(null);
   const [attestation, setAttestation] = useState<Attestation | null>(null);
@@ -209,6 +211,9 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
 
   async function checkGate(session: WalletSession) {
     assertTradingConfig(config);
+    if (readTrackedBuilds(localStorage).some(item => item.pending)) {
+      throw new Error('A wallet request is unresolved. Check Receipts before continuing.');
+    }
     if (buildWallet.current && !sameAddress(buildWallet.current, session.address)) throw new Error('Reconnect the wallet that created this build.');
     if (buildQuote.current && buildQuote.current !== `${quote.quoteId}:${route.routeId}`) throw new Error('The selected quote changed. Return to the original build to continue.');
     await ensureSession(session, config);
@@ -256,10 +261,12 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       const current = currentContext.current;
       if (controller.signal.aborted || refreshController.current !== controller || !current.open || current.wallet !== context.wallet || current.quoteId !== context.quoteId || current.routeId !== context.routeId || (context.wallet && invalidated.current) || buildRef.current) return;
       setSelection(next);
+      setRefreshFailed(false);
       setNow(Date.now());
     } catch (err) {
       const current = currentContext.current;
       if (controller.signal.aborted || refreshController.current !== controller || !current.open || current.wallet !== context.wallet || current.quoteId !== context.quoteId || current.routeId !== context.routeId || (context.wallet && invalidated.current)) return;
+      setRefreshFailed(true);
       throw err;
     } finally {
       if (refreshController.current === controller) refreshController.current = null;
@@ -269,7 +276,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   async function declare() {
     const session = requireWallet();
     if (!country || !affirmed) throw new Error('Check your country and affirm both statements before signing the declaration.');
-    if (!build && expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
+    if (!build && (refreshFailed || expired(quote.expiresAt))) throw new Error('Quote expired. Request a fresh quote.');
     const eligibility = await checkGate(session);
     const typed = await api.attestation(session.address);
     assertCurrent(session);
@@ -286,7 +293,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     const session = requireWallet();
     if (!attestation) throw new Error('Sign the region declaration first.');
     if (buildRef.current) throw new Error('A build already exists. Continue tracking it rather than creating another.');
-    if (expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
+    if (refreshFailed || expired(quote.expiresAt)) throw new Error('Quote expired. Request a fresh quote.');
     buildPending.current = true;
     try {
       await checkGate(session);
@@ -455,7 +462,8 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   async function recoverHash() {
     if (!isHash(recoveryHash)) throw new Error('Enter the original transaction hash from your wallet.');
     if (!build) throw new Error('No build is available for this transaction.');
-    if (readTrackedBuilds(localStorage).find(item => item.id === build.buildId)?.pending) await resolveTrackedSend(localStorage, navigator.locks, build.buildId, recoveryHash);
+    if (!uncertain) throw new Error('There is no unresolved wallet request.');
+    await resolveTrackedSend(localStorage, navigator.locks, build.buildId, recoveryHash, uncertain);
     if (uncertain === 'approval') {
       if (!build) throw new Error('No build is available for this approval.');
       setApprovalHash(recoveryHash);
@@ -464,6 +472,8 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       return;
     }
     setTxHash(recoveryHash);
+    setUncertain(null);
+    setRecoveryError('');
     await reportHash(recoveryHash);
   }
 
@@ -481,8 +491,8 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     }
   }, [swapData]);
   const submission = status?.submissions.find(item => item.txHash.toLowerCase() === txHash?.toLowerCase());
-  const unavailable = config.mode !== 'trade' || !config.routingEnabled;
-  const quoteSeconds = secondsUntilExpiry(quote.expiresAt, now);
+  const unavailable = refreshFailed || config.mode !== 'trade' || !config.routingEnabled;
+  const quoteSeconds = refreshFailed ? 0 : secondsUntilExpiry(quote.expiresAt, now);
   const buildSeconds = buildExpiry ? secondsUntilExpiry(buildExpiry, now) : 0;
   const swapSeconds = swapExpiry ? secondsUntilExpiry(swapExpiry, now) : 0;
   const payment = config.paymentToken;
@@ -501,8 +511,10 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   const readyToReviewSwap = wallet && build && !txHash && !uncertain && !approvalHash && step?.kind === 'swap';
   const receiptBody = receipt?.body;
   const presentReceipt = receiptVerified === true && tracking?.status === 'confirmed' && !settlementMismatch && !trackingPaused && !uncertain
+    && !!status && !!receipt && !!txHash && matchesReconciledReceipt(status, receipt, txHash)
     && receiptBody?.status === 'settled' && receiptBody.buildId === build?.buildId && receiptBody.txHash.toLowerCase() === txHash?.toLowerCase()
     && receiptBody.quoteId === quote.quoteId && receiptBody.routeId === route.routeId && receiptBody.side === quote.side && receiptBody.listing.id === route.listingId
+    && receiptBody.quoted.totalIn === route.totalInRaw && receiptBody.quoted.minOut === route.minOutRaw
     && !!recipient && sameAddress(receiptBody.wallet, recipient)
     && sameAddress(receiptBody.tokenIn, route.tokenIn) && sameAddress(receiptBody.tokenOut, route.tokenOut);
   const reviewBody = useRef<HTMLDivElement>(null);
@@ -539,10 +551,12 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     onOpenChange(next);
   }} title={`${buy ? 'Buy' : 'Sell'} ${route.symbol}`} description={presentReceipt ? 'Amounts and fees from your signed receipt.' : 'Approve in your wallet. Sending a swap does not confirm the trade.'}>
     <div className="trade-review-body" role="region" aria-label="Trade details" tabIndex={0} ref={reviewBody}>
-      {presentReceipt ? signedReceipt : tradeReview}
+      {presentReceipt ? signedReceipt : !build && !quoteSeconds
+        ? <p role="status">{issuerName(route.issuer)} · {route.symbol}. Refresh to review current amounts.</p>
+        : tradeReview}
       {uncertain && <p className="field-error">The wallet or network response was uncertain. Check your wallet and the original transaction before taking further action. Do not send again.</p>}
       {txHash && !uncertain && tracking?.status !== 'confirmed' && tracking?.status !== 'reverted' && <p role="status">Check the original transaction in your wallet. Do not send again.</p>}
-      {!presentReceipt && <details>
+      {!presentReceipt && (build || quoteSeconds > 0) && <details>
         <summary>Exact amounts and trade details</summary>
         <dl className="quote-details">
           <div><dt>You pay</dt><dd>{spendingAmount}</dd></div>
@@ -591,7 +605,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     <div className="trade-review-actions">
       <p role="status">{!build && !quoteSeconds ? 'Quote expired. Refresh the quote before building.' : ''}</p>
       {buildPending.current && <p role="status">Creating and saving the build. Wait for the result before closing this dialog.</p>}
-      {unavailable && <p className="field-error">Routing is disabled or this service is data-only. No signing is available.</p>}
+      {unavailable && !refreshFailed && <p className="field-error">Routing is disabled or this service is data-only. No signing is available.</p>}
       {recoveryError && recoveryError !== error && <p role="alert" className="field-error">{recoveryError}</p>}
       <p role="alert" className="field-error">{error}</p>
       {uncertain && !approvalHash && !txHash && <>
@@ -603,7 +617,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       {wallet && !attestation && !country && <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(checkCountry)}>Check eligibility and country</Button>}
       {wallet && !attestation && country && <>
         <label><input type="checkbox" checked={affirmed} onChange={event => setAffirmed(event.target.checked)} /> I affirm that my country is {country}, I am not a US person, and I am not in an excluded jurisdiction. The declaration includes my wallet and country.</label>
-        <Button className="full-width" disabled={busy || unavailable} onClick={() => void run(declare)}>Sign region declaration</Button>
+        <Button className="full-width" disabled={busy || unavailable || !affirmed || (!build && !quoteSeconds)} onClick={() => void run(declare)}>Sign region declaration</Button>
       </>}
       {wallet && attestation && !build && <Button className="full-width" disabled={busy || unavailable || !quoteSeconds} onClick={() => void run(createBuild)}>Prepare trade</Button>}
       {wallet && build && !txHash && !uncertain && step?.kind === 'approve' && !approvalHash && <>

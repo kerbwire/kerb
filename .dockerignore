@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .release-commit
+.release-built-at
 .git
 .data
 .pgdata

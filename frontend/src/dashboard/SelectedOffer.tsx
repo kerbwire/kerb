@@ -6,6 +6,7 @@ import { networkCost, shortValue } from './OfferLine';
 type Props = {
   route: Quote['routes'][number] | null;
   offer?: Offer;
+  unavailableIssuer?: string;
   side: 'buy' | 'sell';
   expired: boolean;
   unit: string;
@@ -13,10 +14,10 @@ type Props = {
   onToggle: () => void;
 };
 
-export function SelectedOffer({ route, offer, expired, unit, side, open, onToggle }: Props) {
+export function SelectedOffer({ route, offer, unavailableIssuer, expired, unit, side, open, onToggle }: Props) {
   const buy = side === 'buy';
   const result = offer?.result;
-  const name = route ? issuerName(route.issuer) : offer?.issuer;
+  const name = route ? issuerName(route.issuer) : unavailableIssuer ? issuerName(unavailableIssuer) : offer?.issuer;
   const token = route ? rawUnits(buy ? route.expectedOutRaw : route.totalInRaw, route.decimals).replaceAll(',', '') : result?.tokens;
   const net = route ? (buy ? route.expectedShares : route.expectedNetUsd) : result?.output;
   const symbol = route?.symbol ?? offer?.symbol;

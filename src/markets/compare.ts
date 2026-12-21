@@ -240,7 +240,7 @@ async function read(row: Listing, side: Markets['side'], size: Decimal): Promise
 
 const pending = new Map<string, Promise<Markets>>();
 async function offer(row: Listing, side: Markets['side'], size: Decimal): Promise<Offer> {
-  const { decimals, oracle, ...identity } = row;
+  const { decimals: _decimals, oracle: _oracle, ...identity } = row;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
