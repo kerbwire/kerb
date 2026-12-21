@@ -143,3 +143,12 @@
   .directory-issuers { --logo: 19px }
   .directory-asset { --logo: 27px; font-size: 14px; gap: 6px }
 }
+
+.directory-reference { color: var(--soft); font-size: 14px; letter-spacing: -.015em; white-space: nowrap }
+.directory-filters label:last-child:has(option[value="Reference only"]) { width: 168px }
+@media (max-width: 800px) {
+  .directory-reference { font-size: 12px }
+}
+@media (max-width: 360px) {
+  .directory-reference { font-size: 11px }
+}

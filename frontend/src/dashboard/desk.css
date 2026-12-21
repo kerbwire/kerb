@@ -37,7 +37,11 @@
 .kerb-desk .issuer-logo:has([src$="robinhood.png"]) { background: #ccfb00 }
 .kerb-desk .issuer-logo.logo-dark:not(:has([src$="robinhood.png"])) { background: #353d38 }
 .kerb-desk .logo-light { background: #ecefed }
-.kerb-desk .logo-unknown { font-size: 11px }
+.kerb-desk .logo-unknown,.market-chooser .logo-unknown {
+  display: inline-grid; place-items: center; flex: none; background: #192a23; color: #bce7d2;
+  box-shadow: inset 0 0 0 1px #30463a; font-size: max(10px,calc(var(--logo,36px) * .34));
+  font-weight: 600; letter-spacing: -.025em; line-height: 1;
+}
 .kerb-desk .gold-pair { width: var(--logo,36px); min-width: var(--logo,36px); border-radius: 0; overflow: visible }
 .kerb-desk .gold-pair img { width: 64%; height: 64% }
 .desk-header,.desk-content,.desk-foot { margin-inline: var(--edge); min-width: 0 }

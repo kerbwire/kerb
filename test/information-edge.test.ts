@@ -15,7 +15,7 @@ test('information service ignores untrusted country headers, authenticates in pr
   }
 });
 test('information service only exposes market reads and read-only MCP discovery and calls', async () => {
-  for (const path of ['/v1/board','/v1/history/AAPL/stats','/v1/tickers/AAPL/passports','/v1/markets','/mcp']) {
+  for (const path of ['/v1/board','/v1/history/AAPL/stats','/v1/tickers/AAPL/passports','/v1/markets','/v1/reference-catalog','/mcp']) {
     const method = path === '/mcp' ? 'POST' : 'GET';
     expect((await read(path, '192.0.2.1', method)).status).toBe(200);
     expect((await read(path, '', method)).status).toBe(200);

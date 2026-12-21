@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { env, effectiveFeeBps } from '../config/env';
 import { compareMarkets, comparisonInput } from '../markets/compare';
 import { getBoard } from '../quote/board';
+import { readReferenceCatalog } from '../markets/reference-catalog';
 import { getDepth } from '../quote/depth';
 import { getPremiumHistory, getPremiumStats, HistoryError } from '../history/history';
 import { createMcpApp } from '../mcp/server';
@@ -81,7 +82,7 @@ function isProviderError(error: Error): boolean {
  * origin authentication; admin routes additionally require the operator bearer token. Data-only
  * mode disables trading actions. Wallet owners sign and broadcast; these routes do neither.
  */
-export function createApp() {
+export function createApp(references = readReferenceCatalog) {
   const app = new Hono();
   const buckets = new Map<string, { tokens: number; at: number }>();
   const marketBuckets = new Map<string, { tokens: number; at: number }>();
@@ -219,6 +220,17 @@ export function createApp() {
         listings: t.listings.map((l) => ({ listingId: listingId(l), issuer: l.issuer, symbol: l.symbol, address: l.address, decimals: l.decimals, conversion: l.conversion, verified: l.verified })),
       })),
     });
+  });
+
+  /** Prices only. Never extend the issuer, approval or execution catalogs with these rows. */
+  app.get('/v1/reference-catalog', async (c) => {
+    if (!env().DATA_ONLY) return send(c, { error: { code: 'NOT_FOUND', message: 'Unknown endpoint.' } }, 404);
+    if (Object.keys(c.req.query()).length) return send(c, { error: { code: 'BAD_REQUEST', message: 'No parameters accepted.' } }, 400);
+    if (!rateLimit(buckets, 'references:' + clientIp(c), 25)) {
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Please try again shortly.' } }, 429);
+    }
+    const data = await references();
+    return data ? send(c, data) : send(c, { error: { code: 'REFERENCE_UNAVAILABLE', message: 'Reference directory unavailable.' } }, 503);
   });
 
   /** GET /v1/quote: compare routes; amount is USD for buys and underlying shares for sells.
