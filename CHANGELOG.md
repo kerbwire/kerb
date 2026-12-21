@@ -1,6 +1,8 @@
 # Kerb releases
 
-## Unreleased (deployed on `main`) · 2026-12-21 · Live trading & hardening
+## v0.3.0 · 2026-12-21 · Live trading & hardening
+
+- Added social preview and crawl assets (`og-image.png`, `robots.txt`, `sitemap.xml`, Open Graph and Twitter card metadata) and updated package version to `0.3.0`.
 
 - Activated live non-custodial trading on [`https://trade.kerbfi.com`](https://trade.kerbfi.com) (`mode: "trade"`, `routingEnabled: true`, `fee.bps: 0`, `rulesVersion: "kerb-geo-2026-12-21"`) behind Cloudflare WAF/origin authentication with isolated least-privilege Neon roles (`scripts/trade-roles.sql`), idle monitoring (`scripts/monitor.ts`), and the isolated Cloudflare Worker receipt signer (`0x037595694273771780a245b85E746738109735c2`).
 - Added main-dashboard trading integration (`CUSTOMER_ORIGIN_ENABLED`) allowing `https://kerbfi.com` and `https://www.kerbfi.com` to call scoped customer trade and receipt recovery endpoints on `https://trade.kerbfi.com` with strict two-origin CORS and no credentials or redirects.
