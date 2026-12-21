@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ApiConfig, Asset, BuildStatusResponse, SignedReceipt } from '../../src/client';
+import { matchesReconciledReceipt } from '../src/dashboard/receiptMatch';
 import { tradeStatus } from '../src/dashboard/RecentActivity';
 import { ReceiptDetails, settledActivity, TradeReceipt } from '../src/dashboard/ReceiptDetails';
 
@@ -12,21 +13,94 @@ const config: Pick<ApiConfig, 'chainId' | 'chainName' | 'paymentToken'> = {
 const assets: Asset[] = [{ ticker: 'TSLA', name: 'Tesla', isin: '', listings: [{ listingId: receipt.body.listing.id, issuer: 'robinhood', symbol: 'TSLA', address: receipt.body.tokenOut, decimals: 18, conversion: 'erc8056_ui_multiplier', verified: true }] }];
 const render = (value: SignedReceipt, catalog: Asset[] | null = assets, verification: boolean | string | null = true, context = config) => renderToStaticMarkup(<ReceiptDetails receipt={value} config={context} assets={catalog} verification={verification} />);
 
+function confirmed(value: SignedReceipt = receipt): BuildStatusResponse {
+  const { body } = value;
+  return {
+    build: { buildId: body.buildId, status: 'submitted', side: body.side, listingId: body.listing.id,
+      totalIn: body.quoted.totalIn, minOut: body.quoted.minOut, feeBps: body.fee.bps,
+      payloadHash: body.payloadHash, expiresAt: body.issuedAt },
+    receipt: value,
+    submissions: [{
+      id: body.submissionId, txHash: body.txHash, status: 'confirmed', detail: null, blockNumber: body.blockNumber,
+      reconciliation: { ok: true, issues: [], amountIn: body.actual!.amountIn, amountOut: body.actual!.amountOut,
+        feeTransferred: body.fee.amount, minOut: body.quoted.minOut, quotedOut: null },
+    }],
+  };
+}
+
 describe('signed receipt details', () => {
-  test('a different confirmed transaction cannot turn a saved trade into a completed one', () => {
-    const { body } = receipt;
-    const record: BuildStatusResponse = {
-      build: { buildId: body.buildId, status: 'submitted', side: body.side, listingId: body.listing.id, totalIn: body.quoted.totalIn, minOut: body.quoted.minOut, feeBps: body.fee.bps, payloadHash: null, expiresAt: body.issuedAt },
-      receipt,
-      submissions: [{
-        id: body.submissionId, txHash: body.txHash, status: 'confirmed', detail: null, blockNumber: body.blockNumber,
-        reconciliation: { ok: true, issues: [], amountIn: body.actual!.amountIn, amountOut: body.actual!.amountOut, feeTransferred: body.fee.amount, minOut: body.quoted.minOut, quotedOut: body.quoted.expectedOut }
-      }],
-    };
+  test('requires the saved transaction, signed receipt and confirmed submission to agree', () => {
+    const record = confirmed();
+    const otherHash = `0x${'ab'.repeat(32)}` as const;
     expect(tradeStatus(record, null)).not.toBe('Trade settled');
+    expect(tradeStatus({ ...record, build: { ...record.build, status: 'ready' }, submissions: [], receipt: null },
+      null, receipt.body.txHash)).toBe('Check saved transaction');
     expect(tradeStatus(record, receipt)).toBe('Trade settled');
-    record.submissions[0].id = 'other';
-    expect(tradeStatus(record, receipt)).toBe('Settlement needs review');
+    expect(tradeStatus(record, receipt, receipt.body.txHash.toUpperCase())).toBe('Trade settled');
+    expect(tradeStatus(record, receipt, otherHash)).toBe('Settlement needs review');
+    const sub = record.submissions[0];
+    for (const changed of [{ id: 'other' }, { txHash: otherHash }, { blockNumber: '99' },
+      { status: 'pending' }, { status: 'reverted' }, { reconciliation: null }]) {
+      expect(tradeStatus({ ...record, submissions: [{ ...sub, ...changed }] }, receipt)).toBe('Settlement needs review');
+    }
+    const replaced = { ...sub, id: 'old', txHash: otherHash, status: 'replaced' };
+    expect(tradeStatus({ ...record, submissions: [replaced, sub] }, receipt, sub.txHash)).toBe('Trade settled');
+    expect(tradeStatus({ ...record, submissions: [replaced, sub] }, receipt, otherHash)).toBe('Settlement needs review');
+    expect(tradeStatus({ ...record, submissions: [sub, sub] }, receipt)).toBe('Settlement needs review');
+  });
+
+  test('rejects a different build, receipt, approved amount, fee or final payload', () => {
+    const record = confirmed();
+    const mismatches: Partial<BuildStatusResponse['build']>[] = [
+      { buildId: 'another' }, { status: 'ready' }, { side: 'sell' }, { listingId: 'another' },
+      { totalIn: '1000000001' }, { minOut: '1' }, { feeBps: 0 }, { payloadHash: null },
+      { payloadHash: `0x${'ff'.repeat(32)}` },
+    ];
+    for (const changed of mismatches) {
+      expect(tradeStatus({ ...record, build: { ...record.build, ...changed } }, receipt)).toBe('Settlement needs review');
+    }
+    expect(matchesReconciledReceipt(record, { ...receipt, id: 'different' })).toBe(false);
+    expect(matchesReconciledReceipt(record, { ...receipt, bodyHash: `0x${'aa'.repeat(32)}` })).toBe(false);
+    expect(matchesReconciledReceipt(record, { ...receipt, body: { ...receipt.body, actual: null } })).toBe(false);
+    expect(matchesReconciledReceipt(record, { ...receipt, body: { ...receipt.body, status: 'reverted' } })).toBe(false);
+  });
+
+  test('rejects inconsistent totals and issues even when the tracker reports success', () => {
+    const record = confirmed();
+    const sub = record.submissions[0];
+    const rec = sub.reconciliation!;
+    for (const changed of [{ amountIn: '999999999' }, { amountOut: '2625610819132047124' },
+      { feeTransferred: '999999' }, { minOut: '2' }, { quotedOut: '3' }, { issues: ['conflict'] }, { ok: false }]) {
+      const submissions = [{ ...sub, reconciliation: { ...rec, ...changed } }];
+      expect(tradeStatus({ ...record, submissions }, receipt)).toBe('Settlement needs review');
+    }
+    const actual = receipt.body.actual!;
+    for (const changed of [{ amountIn: '1000000001' }, { amountOut: '1' }, { amountIn: '0' }, { issues: ['conflict'] }]) {
+      const value = { ...receipt, body: { ...receipt.body, actual: { ...actual, ...changed } } };
+      expect(matchesReconciledReceipt(confirmed(value), value)).toBe(false);
+    }
+    rec.quotedOut = receipt.body.quoted.expectedOut;
+    expect(matchesReconciledReceipt(record, receipt)).toBe(true);
+  });
+
+  test('buy fee uses approved spend while sell fee uses actual gross proceeds with integer rounding', () => {
+    const { body } = receipt;
+    const partial = { ...receipt, body: { ...body, actual: { ...body.actual!, amountIn: '999900000' } } };
+    expect(matchesReconciledReceipt(confirmed(partial), partial)).toBe(true);
+    const noFee = { ...receipt, body: { ...body, fee: { ...body.fee, amount: '0', bps: 0, recipient: null } } };
+    expect(matchesReconciledReceipt(confirmed(noFee), noFee)).toBe(true);
+    const sell: SignedReceipt = { ...receipt, body: {
+      ...body, side: 'sell', tokenIn: body.tokenOut, tokenOut: body.tokenIn,
+      actual: { amountIn: '250000000000000000', amountOut: '95904998', issues: [] },
+      quoted: { totalIn: '260000000000000000', expectedOut: '97000000', minOut: '90000000' },
+      fee: { ...body.fee, amount: '96000' },
+    } };
+    expect(matchesReconciledReceipt(confirmed(sell), sell)).toBe(true);
+    for (const value of [partial, sell, noFee]) {
+      const fee = { ...value.body.fee, amount: (BigInt(value.body.fee.amount) + 1n).toString() };
+      const wrong = { ...value, body: { ...value.body, fee } };
+      expect(matchesReconciledReceipt(confirmed(wrong), wrong)).toBe(false);
+    }
   });
 
   test('shows actual amounts, share equivalent and fees without exposing the signed record', () => {

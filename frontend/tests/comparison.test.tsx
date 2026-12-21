@@ -83,7 +83,13 @@ describe('route comparison', () => {
     const failed = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => { }} loading={false} error="offline" />);
     expect(failed).toContain('Refresh failed');
     expect(failed).toContain('quote-bars');
-    expect(failed).toContain('2 TSLA shares');
+    expect(failed).not.toContain('2 TSLA shares');
+    expect(failed).toContain('Unavailable');
+    expect(failed).toMatch(/class="selected"[^>]*disabled/);
+    const expired = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId="r" onSelect={() => { }} loading={false} error="" expired />);
+    expect(expired).toContain('Expired');
+    expect(expired).not.toContain('2 TSLA shares');
+    expect(expired).toMatch(/class="selected"[^>]*disabled/);
     const changedContext = renderToStaticMarkup(<ComparisonAnalysis asset={asset} quote={null} reference={null} selectedId="" onSelect={() => { }} loading={true} error="" />);
     expect(changedContext).toContain('Loading live routes');
     expect(changedContext).not.toContain('2 TSLA shares');

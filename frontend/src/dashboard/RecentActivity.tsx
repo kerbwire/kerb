@@ -7,6 +7,7 @@ import { Filter, SearchBox, utc } from './DirectoryControls';
 import { rawUnits, type TrackedBuild } from '../live';
 import { compactDecimal, issuerName } from './presentation';
 import { settledActivity } from './ReceiptDetails';
+import { matchesReconciledReceipt } from './receiptMatch';
 
 const client = createKerbClient();
 const buildLabels = {
@@ -14,15 +15,20 @@ const buildLabels = {
   ready: 'Ready to send', submitted: 'Submitted', expired: 'Trade request expired',
 };
 
-export function tradeStatus(record: BuildStatusResponse, verified: SignedReceipt | null) {
+export function tradeStatus(record: BuildStatusResponse, verified: SignedReceipt | null, expectedHash?: string) {
   const body = verified?.body;
+  if (verified?.body.status === 'settled') {
+    return matchesReconciledReceipt(record, verified, expectedHash) ? 'Trade settled' : 'Settlement needs review';
+  }
   const submission = body
     ? record.submissions.find(s => s.id === body.submissionId && s.txHash.toLowerCase() === body.txHash.toLowerCase())
     : record.submissions.find(s => s.status === 'confirmed' || s.status === 'reverted') ?? record.submissions.at(-1);
-  const confirmed = submission?.status === 'confirmed' && submission.reconciliation?.ok === true;
-  if (body?.status === 'settled_with_discrepancy' || submission?.reconciliation?.ok === false || (body?.status === 'settled' && !confirmed)) return 'Settlement needs review';
+  // The wallet can return a hash before the server sees it.
+  if (expectedHash && !submission && !body) return 'Check saved transaction';
+  if (body?.status === 'settled_with_discrepancy' || submission?.reconciliation?.ok === false ||
+      (body && (!submission || body.buildId !== record.build.buildId)) ||
+      (expectedHash !== undefined && submission && expectedHash.toLowerCase() !== submission.txHash.toLowerCase())) return 'Settlement needs review';
   if (body?.status === 'reverted' || submission?.status === 'reverted') return 'Trade failed on-chain';
-  if (body?.status === 'settled') return 'Trade settled';
   switch (submission?.status) {
     case 'confirmed': return 'Confirmed on-chain';
     case 'replaced': return 'Transaction replaced';
@@ -91,15 +97,15 @@ function useRecords(items: TrackedBuild[], latest: Props['latest'], config: Prop
 function rowInfo(item: TrackedBuild, entry: Entry | undefined, config: Props['config'], assets: Props['assets']) {
   const record = config?.mode === 'data' ? null : entry?.value;
   const trusted = entry?.signer === config?.receiptSigner ? entry?.trusted ?? null : null;
-  const status = record && tradeStatus(record, trusted);
+  const status = record && (record.build.buildId !== item.id ? 'Settlement needs review' : tradeStatus(record, trusted, item.txHash));
   const settled = trusted && status === 'Trade settled' && !item.pending ? settledActivity(trusted, config, assets) : null;
   const trade = settled ?? (record && requestedTrade(record.build, config, assets));
   const label = item.pending ? 'Wallet status unknown' : config?.mode === 'data' ? 'Saved on device' : status === 'Trade settled' && !settled ? 'Check receipt' : status ?? (record === null ? 'Status unavailable' : 'Checking status…');
   const group = label === 'Saved on device' ? label : settled ? 'Settled' : /failed|dropped|not accepted|expired/i.test(label) ? 'Failed or expired' :
-    /unknown|unavailable|review|check receipt/i.test(label) ? 'Needs review' : 'In progress';
+    /unknown|unavailable|review|check receipt|check saved/i.test(label) ? 'Needs review' : 'In progress';
   const icon = settled ? CircleCheck : item.pending ? CircleHelp : group === 'Needs review' ? TriangleAlert :
     group === 'Saved on device' ? Receipt : group === 'In progress' ? Clock3 : CircleX;
-  return { item, trade, label, group, icon, stamp: trusted?.body.issuedAt };
+  return { item, trade, label, group, icon, stamp: group === 'Needs review' ? undefined : trusted?.body.issuedAt };
 }
 
 function ReferenceCopy({ value, label }: { value: string; label: string }) {

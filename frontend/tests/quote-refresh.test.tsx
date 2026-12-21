@@ -60,6 +60,7 @@ describe('compare quote state', () => {
     const missing = completeCompareQuote(pending, pending.key, 2, { ...next, routes: [nextRoute] });
     expect(missing.selectedId).toBe('');
     expect(missing.chooseAgain).toBe(true);
+    expect(missing.unavailableIssuer).toBe('ondo');
     expect(missing.value?.routes).toEqual([nextRoute]);
     expect(completeCompareQuote(missing, pending.key, 2, next).selectedId).toBe('');
     expect(completeCompareQuote(pending, 'AAPL|buy|1.00', 2, next)).toBe(pending);
