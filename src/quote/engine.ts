@@ -14,12 +14,11 @@ import { enumerateRoutes, routeKey, type RoutePlan, type Side } from '../venues/
 import { quotePlan } from '../venues/routes';
 import { readConversion, type ConversionState } from '../issuers/conversions';
 import { getShareMark, getAsset, type ShareMark } from '../marks/robinhood';
-import { readTokenMark } from '../marks/chainlink';
-import { ethUsd } from '../marks/chainlink';
+import { readTokenMark, ethUsd, type TokenMark } from '../marks/chainlink';
 import { rhcClient } from '../chain/clients';
 import {
-  Decimal, applySlippage, feeOf, fromTokenAmount, premiumBps, pricePerShare, raw, sharesToRaw, toShares, toTokenAmount,
-  type Shares, NormalizationError,
+  Decimal, applySlippage, feeOf, fromTokenAmount, perTokenToPerShare, premiumBps, pricePerShare, raw, sharesToRaw, toShares, toTokenAmount,
+  type PricePerShare, type Shares, NormalizationError,
 } from '../normalize/units';
 
 export type Flag =
@@ -91,7 +90,41 @@ export interface Quote {
 
 export const QUOTE_TTL_MS = 30_000;
 const GAS_OVERHEAD = 140_000n; // permit + fee transfer + settle/sweep around the swap
-const REF_STALE_S = 15 * 60;
+export const REF_STALE_S = 15 * 60;
+export const CHAINLINK_BACKUP_STALE_S = 3600;
+export const REFERENCE_UNAVAILABLE_MSG = 'Fresh underlying reference price is required for executable quotes; try again later.';
+
+export function freshShareMarkMid(ref: ShareMark | null): PricePerShare | null {
+  if (!ref || !Number.isFinite(ref.staleSeconds) || ref.staleSeconds < 0 || ref.staleSeconds > REF_STALE_S) return null;
+  const mid = pricePerShare(ref.mid);
+  return mid.isFinite() && mid.gt(0) ? mid : null;
+}
+
+/** Resolve a fresh per-share backup reference from the ticker's RHC Chainlink token feed divided by Robinhood sharesPerToken. */
+export async function resolveChainlinkBackupRef(
+  t: TickerEntry,
+  preReadMarks?: Map<string, TokenMark | null>,
+  preReadConversions?: Map<string, ConversionState>,
+): Promise<PricePerShare | null> {
+  for (const l of t.listings) {
+    if (l.issuer !== 'robinhood') continue;
+    const lid = listingId(l);
+    const m = preReadMarks?.has(lid) ? preReadMarks.get(lid)! : await readTokenMark(l.chainlinkFeed);
+    preReadMarks?.set(lid, m);
+    if (!m || !Number.isFinite(m.staleSeconds) || m.staleSeconds < 0 || m.staleSeconds > CHAINLINK_BACKUP_STALE_S || !m.price.isFinite() || m.price.lte(0)) {
+      continue;
+    }
+    let conv: ConversionState | null = preReadConversions?.get(lid) ?? null;
+    if (!conv) {
+      conv = await readConversion(l).catch(() => null);
+      if (conv) preReadConversions?.set(lid, conv);
+    }
+    if (!conv) continue;
+    const perShare = perTokenToPerShare(m.price, conv.sharesPerToken);
+    if (perShare.isFinite() && perShare.gt(0)) return perShare;
+  }
+  return null;
+}
 
 // Created once per information board. Never share inputs with executable quotes.
 export function boardReads() {
@@ -131,8 +164,19 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     shared ? shared.mark(t.ticker) : getShareMark(t.ticker),
     shared ? shared.gas() : Promise.all([rhcClient().getGasPrice(), ethUsd()]),
   ]);
-  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= REF_STALE_S ? pricePerShare(ref.mid) : null;
-  if (req.side === 'sell' && refMid && amount.mul(refMid).gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
+  const refMid = freshShareMarkMid(ref);
+  const chainlinkMarks = new Map<string, TokenMark | null>();
+  const rhConversions = new Map<string, ConversionState>();
+  let effectiveRefMid: PricePerShare | null = refMid;
+  if (!e.DATA_ONLY && !effectiveRefMid) {
+    effectiveRefMid = await resolveChainlinkBackupRef(t, chainlinkMarks, rhConversions);
+    if (!effectiveRefMid) {
+      throw new QuoteError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG);
+    }
+  }
+  if (req.side === 'sell' && effectiveRefMid && amount.mul(effectiveRefMid).gt(e.MAX_TRADE_USD)) {
+    throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
+  }
 
   const routes: RouteOption[] = [];
   const refusals: Refusal[] = [];
@@ -143,7 +187,7 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     const refuse = (code: RefusalCode, detail: string) => refusals.push({ listingId: lid, symbol: listing.symbol, issuer: listing.issuer, code, detail });
     let conv: ConversionState;
     try {
-      conv = await readConversion(listing);
+      conv = rhConversions.get(lid) ?? await readConversion(listing);
     } catch (err) {
       if (err instanceof NormalizationError && err.code === 'NORMALIZATION_UNVERIFIED') return refuse('NORMALIZATION_UNVERIFIED', 'Shares-per-token for this issuer token could not be verified on-chain, so it is not comparable or executable.');
       return refuse('CONVERSION_READ_FAILED', 'Could not verify shares-per-token; try again later.');
@@ -153,10 +197,12 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     const plans = enumerateRoutes(t, listing, req.side);
     if (!plans.length) return refuse('NO_ROUTE', 'No verified pool route for this listing.');
 
-    const results = await Promise.all(plans.map((p) => priceRoute(t, listing, p, conv, req, amount, slippageBps, refMid, ref, gasPrice, ethPx).catch((err) => ({ error: err as Error, plan: p }))));
+    const results = await Promise.all(plans.map((p) => priceRoute(t, listing, p, conv, req, amount, slippageBps, effectiveRefMid, refMid, ref, gasPrice, ethPx).catch((err) => ({ error: err as Error, plan: p }))));
     const good = results.filter((r): r is RouteOption => !('error' in r));
     const bad = results.filter((r): r is { error: Error; plan: RoutePlan } => 'error' in r);
     if (!good.length) {
+      const refUnavailable = bad.find((b) => b.error instanceof QuoteError && b.error.code === 'REFERENCE_UNAVAILABLE');
+      if (refUnavailable) throw refUnavailable.error;
       const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'IMPACT_CHECK_FAILED', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
       if (sanity) return refuse((sanity.error as QuoteError).code as RefusalCode, sanity.error.message);
       return refuse('NO_ROUTE', 'Every route for this listing failed to quote.');
@@ -173,8 +219,9 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
   // The board omits the supplementary feed. Keep it in all direct quotes.
   const chainlink = [];
   if (!shared) for (const l of t.listings) if (l.issuer === 'robinhood') {
-    const m = await readTokenMark(l.chainlinkFeed);
-    if (m) chainlink.push({ listingId: listingId(l), basis: 'per_token' as const, price: m.price.toString(), updatedAt: m.updatedAt, staleSeconds: m.staleSeconds });
+    const lid = listingId(l);
+    const m = chainlinkMarks.has(lid) ? chainlinkMarks.get(lid)! : await readTokenMark(l.chainlinkFeed);
+    if (m) chainlink.push({ listingId: lid, basis: 'per_token' as const, price: m.price.toString(), updatedAt: m.updatedAt, staleSeconds: m.staleSeconds });
   }
 
   const now = Date.now();
@@ -206,9 +253,12 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
 
 async function priceRoute(
   t: TickerEntry, listing: Listing, plan: RoutePlan, conv: ConversionState, req: QuoteRequest, amount: Decimal,
-  slippageBps: number, refMid: ReturnType<typeof pricePerShare> | null, ref: ShareMark | null, gasPrice: bigint, ethPx: number | null,
+  slippageBps: number, effectiveRefMid: PricePerShare | null, refMid: PricePerShare | null, ref: ShareMark | null, gasPrice: bigint, ethPx: number | null,
 ): Promise<RouteOption> {
   const e = env();
+  if (!e.DATA_ONLY && !effectiveRefMid) {
+    throw new QuoteError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG);
+  }
   const feeBps = effectiveFeeBps();
   const m = conv.sharesPerToken;
   const flags: Flag[] = [];
@@ -266,14 +316,17 @@ async function priceRoute(
   }
 
   // Sanity vs the per-share reference: a pool far from the underlying market is broken or manipulated.
-  const prem = premiumBps(pricePerShare(execPx), refMid);
+  const prem = premiumBps(pricePerShare(execPx), effectiveRefMid);
+  if (!e.DATA_ONLY && prem === null) {
+    throw new QuoteError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG);
+  }
   if (prem !== null) {
     const signed = req.side === 'buy' ? prem : -prem; // positive = worse for the user
     if (Math.abs(prem) > e.POOL_SANITY_BPS) throw new QuoteError('PRICE_SANITY_FAILED', `Execution price is ${prem} bps from the reference price; refusing.`);
     if (signed > 150) flags.push(req.side === 'buy' ? 'PREMIUM_HIGH' : 'DISCOUNT_HIGH');
   }
 
-  const impact = await checkPriceImpact(plan, swapIn, expectedOut, listing, m, refMid, execPx);
+  const impact = await checkPriceImpact(plan, swapIn, expectedOut, listing, m, effectiveRefMid, execPx);
   if (impact !== null && impact > e.MAX_IMPACT_BPS / 2) flags.push('IMPACT_HIGH');
 
   const gasEth = new Decimal((gasUnits * gasPrice).toString()).div('1e18');
@@ -317,7 +370,18 @@ export async function checkPriceImpact(
 ): Promise<number | null> {
   try {
     if (swapIn <= 0n || expectedOut <= 0n) throw new Error('invalid route rate');
-    const probeIn = plan.side === 'buy' ? parseUnits('5', USDG_DECIMALS) : fromTokenAmount(new Decimal(5).div(refMid ?? execPx).div(m), listing.decimals);
+    let probeIn: bigint;
+    if (plan.side === 'buy') {
+      probeIn = parseUnits('5', USDG_DECIMALS);
+    } else {
+      const hasValidRef = refMid !== null && refMid.isFinite() && refMid.gt(0);
+      if (!hasValidRef && !env().DATA_ONLY) {
+        throw new QuoteError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG);
+      }
+      const probePrice = hasValidRef ? refMid : execPx;
+      if (!probePrice.isFinite() || probePrice.lte(0)) throw new Error('invalid probe reference price');
+      probeIn = fromTokenAmount(new Decimal(5).div(probePrice).div(m), listing.decimals);
+    }
     if (probeIn <= 0n) throw new Error('invalid probe size');
     if (probeIn >= swapIn) return null;
     const pq = await quotePlan(plan, probeIn);
@@ -343,5 +407,9 @@ function compareRoutes(a: RouteOption, b: RouteOption, side: Side): number {
 }
 
 export class QuoteError extends Error {
-  constructor(public code: string, message: string, options?: ErrorOptions) { super(message, options); }
+  public status?: number;
+  constructor(public code: string, message: string, options?: ErrorOptions & { status?: number }) {
+    super(message, options);
+    this.status = options?.status ?? (code === 'REFERENCE_UNAVAILABLE' ? 503 : undefined);
+  }
 }

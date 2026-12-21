@@ -92,11 +92,16 @@ function fixtureQuote(): Quote {
 
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
-  globalThis.fetch = Object.assign(async () => Response.json({ assets: [{
-    tokenSymbol: 'TSLA', tokenName: 'Tesla', isin: 'US88160R1014', status: 'ASSET_STATUS_ACTIVE',
-    currentMultiplier: (Number(state.multiplier) / 1e18).toString(), pendingMultiplier: '', tokenDecimals: 18,
-    tradingCapabilities: {}, deployments: [{ contractAddress: getTicker('TSLA')!.listings.find((l) => l.issuer === 'robinhood')!.address, chainId: RHC_CHAIN_ID }],
-  }] }), { preconnect: originalFetch.preconnect }) as typeof fetch;
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+    if (String(input).includes('/prices/')) {
+      return Response.json({ quotes: [{ bid: '384', ask: '385', generatedAt: new Date(Date.now() - 5_000).toISOString(), isTradingHalt: false }] });
+    }
+    return Response.json({ assets: [{
+      tokenSymbol: 'TSLA', tokenName: 'Tesla', isin: 'US88160R1014', status: 'ASSET_STATUS_ACTIVE',
+      currentMultiplier: (Number(state.multiplier) / 1e18).toString(), pendingMultiplier: '', tokenDecimals: 18,
+      tradingCapabilities: {}, deployments: [{ contractAddress: getTicker('TSLA')!.listings.find((l) => l.issuer === 'robinhood')!.address, chainId: RHC_CHAIN_ID }],
+    }] });
+  }, { preconnect: originalFetch.preconnect }) as typeof fetch;
   setEnvForTests({ ROUTING_ENABLED: 'true' });
   const d = await connect('memory');
   await migrate(d);
@@ -226,23 +231,32 @@ describe('trade lifecycle through the API', () => {
 
   test('concurrent trading admission is released when requests finish', async () => {
     const isolated = createApp();
-    const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
-    const started: Promise<void>[] = [];
-    const pending = Array.from({ length: 8 }, () => {
-      let ready!: () => void;
-      started.push(new Promise<void>((resolve) => { ready = resolve; }));
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) { controllers.push(controller); },
-        pull() { ready(); },
-      }, { highWaterMark: 0 });
-      return isolated.request('/v1/build', { method: 'POST', headers: h, body, duplex: 'half' } as RequestInit);
-    });
+    const q = fixtureQuote();
+    await saveQuote(q, 'DE');
+    const att = await attestation();
+    const originalReadContract = fake.readContract;
+    let enteredCount = 0;
+    const allEntered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    fake.readContract = async (args: { functionName: string }) => {
+      if (args.functionName === 'balanceOf') {
+        enteredCount++;
+        if (enteredCount === 8) allEntered.resolve();
+        await release.promise;
+      }
+      return originalReadContract(args);
+    };
+    const body = JSON.stringify({ quoteId: q.quoteId, routeId: 'r_1', wallet: user.address, attestation: att });
+    const pending = Array.from({ length: 8 }, () =>
+      isolated.request('/v1/build', { method: 'POST', headers: h, body }),
+    );
     try {
-      await Promise.all(started);
+      await allEntered.promise;
       const limited = await isolated.request('/v1/build', { method: 'POST', headers: h, body: '{}' });
       expect(limited.status).toBe(429);
     } finally {
-      for (const controller of controllers) controller.close();
+      release.resolve();
+      fake.readContract = originalReadContract;
       await Promise.all(pending);
     }
     expect((await isolated.request('/v1/build', { method: 'POST', headers: h, body: '{}' })).status).not.toBe(429);
@@ -770,7 +784,12 @@ describe('trade lifecycle through the API', () => {
       currentMultiplier: '1', pendingMultiplier: '1.000000000000000000', tokenDecimals: 18,
       tradingCapabilities: {}, deployments: [{ contractAddress: listing.address, chainId: RHC_CHAIN_ID }],
     };
-    globalThis.fetch = Object.assign(async () => Response.json({ assets: [asset] }), { preconnect: originalFetch.preconnect }) as typeof fetch;
+    globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/prices/')) {
+        return Response.json({ quotes: [{ bid: '384', ask: '385', generatedAt: new Date(Date.now() - 5_000).toISOString(), isTradingHalt: false }] });
+      }
+      return Response.json({ assets: [asset] });
+    }, { preconnect: originalFetch.preconnect }) as typeof fetch;
     try {
       asset.currentMultiplier = '1';
       asset.pendingMultiplier = '1.000000000000000000';

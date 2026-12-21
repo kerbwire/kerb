@@ -263,29 +263,44 @@ describe('mcp server', () => {
     }
   });
 
-  test('bounds IP buckets, retains existing budgets, and reclaims stale entries', async () => {
+  test('bounds IP buckets with /64 normalization and LRU eviction, retaining active budgets and reclaiming stale entries', async () => {
     const now = Date.now();
     const token = 'e'.repeat(32);
     setEnvForTests({ EDGE_ORIGIN_TOKEN: token });
     const clock = spyOn(Date, 'now').mockReturnValue(now);
     const tool = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'kerb_list_assets', arguments: {} } };
+    const batch5 = Array.from({ length: 5 }, (_, idx) => ({ ...tool, id: idx + 1 }));
     const request = (ip: string, body: unknown) => app.request('/', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-kerb-origin-token': token, 'cf-connecting-ip': ip, 'mcp-protocol-version': '2025-06-18' },
       body: JSON.stringify(body),
     });
     try {
-      const oversizedBatch = Array.from({ length: 61 }, () => tool);
+      // Oversized batches (>5) are rejected before consuming buckets.
+      expect((await request('2001:db8:0:0::1', Array.from({ length: 6 }, () => tool))).status).toBe(400);
+
+      // Fill 4096 distinct /64 prefixes (0..4095).
       for (let i = 0; i < 4096; i++) {
-        expect((await request(`2001:db8::${i.toString(16)}`, oversizedBatch)).status).toBe(429);
+        const prefix = `2001:db8:${(i >> 8).toString(16)}:${(i & 0xff).toString(16)}::1`;
+        expect((await request(prefix, tool)).status).toBe(200);
       }
-      expect((await request('2001:db8:1::1', tool)).status).toBe(429);
-      expect((await app.request('/', { method: 'GET', headers: { 'x-kerb-origin-token': token, 'cf-connecting-ip': '2001:db8:1::2' } })).status).toBe(405);
-      expect((await request('2001:db8:1::2', tool)).status).toBe(429);
-      expect((await request('2001:db8::0', tool)).status).toBe(200);
-      expect((await request('2001:db8::0', Array.from({ length: 60 }, () => tool))).status).toBe(429);
+
+      // Exhaust active prefix 2001:db8:0:0::/64 (already spent 1; 59 more via batches of 5 + 4 -> 60 total) across different host IDs in the same /64.
+      for (let k = 0; k < 11; k++) {
+        expect((await request(`2001:db8:0:0::${(k + 2).toString(16)}`, batch5)).status).toBe(200);
+      }
+      expect((await request('2001:db8:0:0::ff', Array.from({ length: 4 }, (_, idx) => ({ ...tool, id: idx + 1 })))).status).toBe(200);
+      expect((await request('2001:db8:0:0::abcd', tool)).status).toBe(429);
+
+      // A fresh honest IP is admitted via LRU eviction rather than globally rejected.
+      expect((await request('2001:db8:ffff:1::1', tool)).status).toBe(200);
+      expect((await app.request('/', { method: 'GET', headers: { 'x-kerb-origin-token': token, 'cf-connecting-ip': '2001:db8:ffff:2::1' } })).status).toBe(405);
+      // Active depleted /64 was refreshed to MRU, so it remains throttled even after eviction of the oldest idle prefix.
+      expect((await request('2001:db8:0:0::1', tool)).status).toBe(429);
+
+      // After 60 seconds, stale entries reclaim and depleted bucket refills.
       clock.mockReturnValue(now + 60_000);
-      expect((await request('2001:db8:1::1', tool)).status).toBe(200);
+      expect((await request('2001:db8:0:0::1', tool)).status).toBe(200);
     } finally {
       setEnvForTests({});
       clock.mockRestore();

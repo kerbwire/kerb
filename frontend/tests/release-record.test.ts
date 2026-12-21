@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { compareRelease, maxRecordBytes } from '../src/components/release-record';
+import { compareRelease, maxRecordBytes, ReleaseError } from '../src/components/release-record';
 
 const stamp = '2026-12-21T00:00:00Z';
 function fixture() {
@@ -22,7 +22,7 @@ function fixture() {
   };
   const browserSha256 = Object.fromEntries(Object.entries(files).map(([path, data]) =>
     [path, createHash('sha256').update(data).digest('hex')]));
-  const record = { ...health, profile: 'comparison-only', site: 'https://kerb-production-b740.up.railway.app', browserSha256 };
+  const record = { ...health, profile: 'comparison-only', site: 'https://kerbfi.com', browserSha256 };
   const calls: string[] = [];
   const read = Object.assign(async (resource: string, init: RequestInit) => {
     expect(init.method).toBe('GET');
@@ -35,7 +35,7 @@ function fixture() {
     if (!Object.hasOwn(files, resource)) throw Error('Unexpected network request');
     return new Response(files[resource]);
   }, { preconnect: fetch.preconnect }) as typeof fetch;
-  const run = (contents = JSON.stringify(record)) => compareRelease(contents, new AbortController().signal, read);
+  const run = (contents = JSON.stringify(record), origin?: string) => compareRelease(contents, new AbortController().signal, read, origin);
   return { record, config, health, calls, files, run };
 }
 
@@ -43,6 +43,17 @@ test('verify a local release record by reading only this origin, with no upload'
   const x = fixture();
   expect(await x.run()).toEqual({ version: 'v0.2.0', commit: x.health.commit, files: 3, total: 19 });
   expect(x.calls.sort()).toEqual(['/', '/assets/app-123.js', '/assets/style-side.css', '/v1/config', '/v1/health', '/v1/health']);
+});
+
+test('accept canonical and www origins and reject spoofed origins before fetching', async () => {
+  for (const origin of ['https://kerbfi.com', 'https://www.kerbfi.com']) {
+    const x = fixture();
+    expect(await x.run(undefined, origin)).toEqual({ version: 'v0.2.0', commit: x.health.commit, files: 3, total: 19 });
+  }
+  const spoofed = fixture();
+  await expect(spoofed.run(undefined, 'https://evil.example')).rejects.toThrow(ReleaseError);
+  await expect(spoofed.run(undefined, 'https://evil.example')).rejects.toThrow('https://kerbfi.com');
+  expect(spoofed.calls).toEqual([]);
 });
 
 test('malformed, oversized and foreign records cannot supply request targets', async () => {

@@ -36,8 +36,8 @@ export const pricePerToken = (v: Decimal.Value) => new Decimal(v) as PricePerTok
 
 export function sharesPerToken(v: Decimal.Value): SharesPerToken {
   const d = new Decimal(v);
-  // Sanity band: corporate actions move this slowly; anything outside is a bad read, never a price.
-  if (!d.isFinite() || d.lte(0.2) || d.gte(5)) throw new NormalizationError('SHARES_PER_TOKEN_OUT_OF_RANGE', `sharesPerToken ${d}`);
+  // Sanity band: corporate actions (including standard splits) stay inside (0.01, 100); anything outside is a bad read, never a price.
+  if (!d.isFinite() || d.lte('0.01') || d.gte(100)) throw new NormalizationError('SHARES_PER_TOKEN_OUT_OF_RANGE', `sharesPerToken ${d}`);
   return d as SharesPerToken;
 }
 

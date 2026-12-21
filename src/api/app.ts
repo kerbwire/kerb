@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { serveStatic } from 'hono/bun';
 import { getAddress, HttpRequestError, InternalRpcError, isAddress, isHash, LimitExceededRpcError, ResourceUnavailableRpcError, TimeoutError, type Address, type Hex } from 'viem';
@@ -46,16 +47,25 @@ const attestationSchema = z.object({
   signature: hex,
 }).nullable().optional();
 
+const CSP_HTML = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self'; font-src 'self' data:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const MAX_BUCKETS = 4096;
+
 // --- tiny per-IP token bucket (quotes hit the chain several times each)
 function rateLimit(buckets: Map<string, { tokens: number; at: number }>, ip: string, perMin: number): boolean {
   const now = Date.now();
-  if (!buckets.has(ip) && buckets.size >= 4096) {
+  const existing = buckets.get(ip);
+  if (!existing && buckets.size >= MAX_BUCKETS) {
     for (const [key, bucket] of buckets) if (now - bucket.at >= 60_000) buckets.delete(key);
-    if (buckets.size >= 4096) return false;
+    while (buckets.size >= MAX_BUCKETS) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
   }
-  const b = buckets.get(ip) ?? { tokens: perMin, at: now };
+  const b = existing ?? { tokens: perMin, at: now };
   b.tokens = Math.min(perMin, b.tokens + ((now - b.at) / 60_000) * perMin);
   b.at = now;
+  if (existing) buckets.delete(ip);
   if (b.tokens < 1) { buckets.set(ip, b); return false; }
   b.tokens -= 1; buckets.set(ip, b); return true;
 }
@@ -88,6 +98,7 @@ export function createApp(references = readReferenceCatalog) {
   const marketBuckets = new Map<string, { tokens: number; at: number }>();
   const tradingBuckets = new Map<string, { tokens: number; at: number }>();
   const submissionBuckets = new Map<string, { tokens: number; at: number }>();
+  const adminBuckets = new Map<string, { tokens: number; at: number }>();
   let tradingInFlight = 0;
 
   app.onError((err, c) => {
@@ -116,6 +127,29 @@ export function createApp(references = readReferenceCatalog) {
   });
 
   app.use('*', async (c, next) => {
+    const isApi = /^\/(?:v1|mcp|admin)(?:\/|$)/.test(c.req.path);
+    const isProd = env().NODE_ENV === 'production';
+    c.header('x-content-type-options', 'nosniff');
+    c.header('x-frame-options', 'DENY');
+    c.header('referrer-policy', 'no-referrer');
+    c.header('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) c.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (!isApi) c.header('content-security-policy', CSP_HTML);
+    await next();
+    if (c.res) {
+      const h = c.res.headers;
+      if (!h.has('x-content-type-options')) h.set('x-content-type-options', 'nosniff');
+      if (!h.has('x-frame-options')) h.set('x-frame-options', 'DENY');
+      if (!h.has('referrer-policy')) h.set('referrer-policy', 'no-referrer');
+      if (!h.has('permissions-policy')) h.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+      if (isProd && !h.has('strict-transport-security')) h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+      if ((!isApi || (h.get('content-type') ?? '').includes('text/html')) && !h.has('content-security-policy')) {
+        h.set('content-security-policy', CSP_HTML);
+      }
+    }
+  });
+
+  app.use('*', async (c, next) => {
     if (/^\/(?:v1|mcp|admin)(?:\/|$)/.test(c.req.path)) c.header('cache-control', 'no-store');
     if (!(c.req.method === 'GET' && c.req.path === '/v1/health') && !originAuthenticated(c.req.raw.headers)) {
       return send(c, { error: { code: 'UNAUTHORIZED', message: 'Origin authentication required.' } }, 401);
@@ -131,16 +165,6 @@ export function createApp(references = readReferenceCatalog) {
       return send(c, { error: { code: 'REGION_BLOCKED', message: 'This service is not available in your region.' } }, 451);
     }
     await next();
-  });
-
-  app.use('/v1/*', async (c, next) => {
-    if (env().DATA_ONLY || c.req.method !== 'POST' || !(/^\/v1\/build$|^\/v1\/build\/[^/]+\/(?:refresh|finalize)$/.test(c.req.path))) return next();
-    if (tradingInFlight >= 8 || !rateLimit(tradingBuckets, clientIp(c), 120)) {
-      c.header('retry-after', '2');
-      return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many trading requests; try again shortly.' } }, 429);
-    }
-    tradingInFlight++;
-    try { await next(); } finally { tradingInFlight--; }
   });
 
   app.use('/v1/*', async (c, next) => {
@@ -163,6 +187,16 @@ export function createApp(references = readReferenceCatalog) {
       c.req.raw = new Request(c.req.raw, { method: 'POST', body: text });
     }
     await next();
+  });
+
+  app.use('/v1/*', async (c, next) => {
+    if (env().DATA_ONLY || c.req.method !== 'POST' || !(/^\/v1\/build$|^\/v1\/build\/[^/]+\/(?:refresh|finalize)$/.test(c.req.path))) return next();
+    if (tradingInFlight >= 8 || !rateLimit(tradingBuckets, clientIp(c), 120)) {
+      c.header('retry-after', '2');
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many trading requests; try again shortly.' } }, 429);
+    }
+    tradingInFlight++;
+    try { await next(); } finally { tradingInFlight--; }
   });
 
   // Data-only mode retains read-only build history, but no trading actions.
@@ -429,14 +463,19 @@ export function createApp(references = readReferenceCatalog) {
   // ---- admin (operator only)
   const admin = new Hono();
   admin.use('*', async (c, next) => {
+    if (!rateLimit(adminBuckets, clientIp(c), 20)) {
+      c.header('retry-after', '3');
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'Too many admin requests; try again shortly.' } }, 429);
+    }
     const path = c.req.path;
     const known = (c.req.method === 'POST' && (path === '/admin/pause' || path === '/admin/legal-gate'))
       || (c.req.method === 'GET' && path === '/admin/legal-gate')
       || (c.req.method === 'DELETE' && /^\/admin\/legal-gate\/[^/]+$/.test(path));
     if (!known) return send(c, { error: { code: 'NOT_FOUND', message: 'unknown API endpoint' } }, 404);
     const token = env().ADMIN_TOKEN;
-    const got = c.req.header('authorization')?.replace(/^Bearer /, '');
-    if (!token || !got || got.length !== token.length || !timingSafeEq(got, token)) return send(c, { error: { code: 'UNAUTHORIZED', message: 'admin token required' } }, 401);
+    const auth = c.req.header('authorization') ?? '';
+    const got = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (!token || !got || !timingSafeEq(got, token)) return send(c, { error: { code: 'UNAUTHORIZED', message: 'admin token required' } }, 401);
     await next();
   });
   /** POST /admin/pause: operator writes the execution pause setting and audit record. */
@@ -477,8 +516,7 @@ export function createApp(references = readReferenceCatalog) {
   return app;
 }
 
-function timingSafeEq(a: string, b: string) {
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
+function timingSafeEq(a: string, b: string): boolean {
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(a), digest(b));
 }

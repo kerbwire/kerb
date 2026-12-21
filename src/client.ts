@@ -261,9 +261,14 @@ export function createKerbClient(baseUrl = '', fetchImpl: typeof fetch = fetch):
   };
 }
 
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const SECP256K1_HALF_N = SECP256K1_N / 2n;
+const SIGNATURE_65_RE = /^0x[0-9a-fA-F]{130}$/;
+
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(typeof value === 'bigint' ? value.toString() : value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (Array.isArray(value)) return `[${Array.from(value, (v) => (v === undefined ? 'null' : canonicalJson(v))).join(',')}]`;
   const object = value as Record<string, unknown>;
   return `{${Object.keys(object).filter((key) => object[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
 }
@@ -272,10 +277,15 @@ function canonicalJson(value: unknown): string {
 export async function verifyReceipt(receipt: SignedReceipt, trustedSigner: string): Promise<boolean> {
   const parsed = signedReceipt.safeParse(receipt);
   if (!parsed.success || !isAddress(trustedSigner)) return false;
+  const expectedSigner = getAddress(trustedSigner);
+  if (expectedSigner === ZERO_ADDRESS) return false;
   const r = parsed.data;
-  if (r.id !== r.body.receiptId || getAddress(r.signer) !== getAddress(trustedSigner) || getAddress(r.body.signer) !== getAddress(trustedSigner)) return false;
+  if (!SIGNATURE_65_RE.test(r.signature)) return false;
+  const s = BigInt(`0x${r.signature.slice(66, 130)}`);
+  if (s === 0n || s > SECP256K1_HALF_N) return false;
+  if (r.id !== r.body.receiptId || getAddress(r.signer) !== expectedSigner || getAddress(r.body.signer) !== expectedSigner) return false;
   const bodyHash = keccak256(toHex(canonicalJson(r.body)));
   if (bodyHash.toLowerCase() !== r.bodyHash.toLowerCase()) return false;
-  try { return await verifyMessage({ address: getAddress(trustedSigner), message: { raw: bodyHash }, signature: r.signature }); }
+  try { return await verifyMessage({ address: expectedSigner, message: { raw: bodyHash }, signature: r.signature }); }
   catch { return false; }
 }

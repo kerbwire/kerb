@@ -238,7 +238,34 @@ async function read(row: Listing, side: Markets['side'], size: Decimal): Promise
   };
 }
 
+const CACHE_TTL_MS = 5_000;
+const CACHE_MAX = 256;
 const pending = new Map<string, Promise<Markets>>();
+const cache = new Map<string, { value: Markets; expiresAt: number }>();
+
+/** Test hook: clear in-flight coalescing and response cache. */
+export function resetMarketsCacheForTests() {
+  cache.clear();
+  pending.clear();
+}
+
+function putCache(key: string, value: Markets) {
+  const now = Date.now();
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= CACHE_MAX) {
+    for (const [k, entry] of cache) {
+      if (entry.expiresAt <= now) cache.delete(k);
+    }
+    while (cache.size >= CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }
+  cache.set(key, { value, expiresAt: now + CACHE_TTL_MS });
+}
+
 async function offer(row: Listing, side: Markets['side'], size: Decimal): Promise<Offer> {
   const { decimals: _decimals, oracle: _oracle, ...identity } = row;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -266,14 +293,30 @@ export async function compareMarkets(request: z.input<typeof comparisonInput>): 
   if (!ticker) return null;
   const rows = listings(ticker);
   if (!rows.length) return null;
-  const key = [ticker, q.side, q.amount].join('/');
+  const size = new Decimal(q.amount);
+  const canonicalAmount = size.toString();
+  const key = [ticker, q.side, canonicalAmount].join('/');
+  const now = Date.now();
+  const cached = cache.get(key);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return { ...cached.value, amount: q.amount };
+    }
+    cache.delete(key);
+  }
   const prior = pending.get(key);
-  if (prior) return prior;
+  if (prior) return prior.then((res) => ({ ...res, amount: q.amount }));
   if (pending.size >= 32) throw Error('Market capacity reached');
   const unit = extraAssets.find((a) => a.ticker === ticker)?.unit ?? 'share';
-  const job = Promise.all(rows.map((row) => offer(row, q.side, new Decimal(q.amount))))
-    .then((offers): Markets => ({ ...q, ticker, unit, currency: 'USDC', offers }))
+  const job = Promise.all(rows.map((row) => offer(row, q.side, size)))
+    .then((offers): Markets => {
+      const value: Markets = { ...q, amount: canonicalAmount, ticker, unit, currency: 'USDC', offers };
+      putCache(key, value);
+      return value;
+    })
     .finally(() => pending.delete(key));
   pending.set(key, job);
-  return job;
+  return job.then((res) => ({ ...res, amount: q.amount }));
 }

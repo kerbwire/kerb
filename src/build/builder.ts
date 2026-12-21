@@ -10,15 +10,16 @@ import { randomUUID } from 'node:crypto';
 import { rhcClient } from '../chain/clients';
 import { erc20Abi, permit2Abi } from '../chain/abis';
 import { ADDR, RHC_CHAIN_ID, USDG_DECIMALS } from '../config/constants';
+import { env } from '../config/env';
 import { findListing } from '../config/registry';
 import { assertRobinhoodCanonical } from '../chain/canonical';
 import { readConversion } from '../issuers/conversions';
 import { getQuoteById } from '../db/repo';
 import { enumerateRoutes, routeKey as routeKeyOf, type RoutePlan } from '../venues/plan';
 import { quotePlan } from '../venues/routes';
-import { checkPriceImpact, QuoteError, type RouteOption } from '../quote/engine';
+import { checkPriceImpact, freshShareMarkMid, QuoteError, REFERENCE_UNAVAILABLE_MSG, resolveChainlinkBackupRef, type RouteOption } from '../quote/engine';
 import { getShareMark } from '../marks/robinhood';
-import { Decimal, raw, sharesPerToken, toShares, toTokenAmount } from '../normalize/units';
+import { premiumBps, pricePerShare, raw, sharesPerToken, toShares, toTokenAmount } from '../normalize/units';
 import { encodeSwap, payloadHash, permitTypedData, type PermitSingle, type SwapIntent } from './encode';
 import { validateTx } from './validate';
 
@@ -83,25 +84,47 @@ export async function readAllowances(user: Address, token: Address) {
   return { balance: bal, erc20ToPermit2: erc20Allow, permit2: { amount: p2[0], expiration: Number(p2[1]), nonce: Number(p2[2]) }, eth };
 }
 
-/** Re-quote the exact route; refuse if the pool can no longer deliver the approved minimum. */
+/** Re-quote the exact route; refuse if the pool can no longer deliver the approved minimum or strays past sanity bounds. */
 export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigint, side: 'buy' | 'sell', feeBps: number, option: RouteOption) {
   const q = await quotePlan(plan, swapIn).catch((cause: unknown) => {
     throw new BuildError('NO_ROUTE', 'the route no longer quotes; request a fresh quote', 409, { cause });
   });
   const userGets = side === 'buy' ? q.amountOut : q.amountOut - (q.amountOut * BigInt(feeBps)) / 10_000n;
   if (userGets < minOut) throw new BuildError('PRICE_MOVED', 'the price moved past your minimum; request a fresh quote', 409);
+  if (swapIn <= 0n || q.amountOut <= 0n) {
+    throw new BuildError('NO_ROUTE', 'the route no longer quotes; request a fresh quote', 409);
+  }
   const found = findListing(option.listingId);
   if (!found) throw new BuildError('LISTING_NOT_ENABLED', 'listing is no longer verified', 409);
   const m = sharesPerToken(option.sharesPerToken);
-  const ref = side === 'sell' ? await getShareMark(found.ticker.ticker) : null;
-  const refMid = ref && Number.isFinite(ref.staleSeconds) && ref.staleSeconds <= 15 * 60 ? new Decimal(ref.mid) : null;
-  const execPx = side === 'sell' && swapIn > 0n
-    ? toTokenAmount(raw(q.amountOut), USDG_DECIMALS).div(toShares(raw(swapIn), found.listing.decimals, m))
-    : new Decimal(0);
+  const execPx = side === 'buy'
+    ? toTokenAmount(raw(swapIn), USDG_DECIMALS).div(toShares(raw(q.amountOut), found.listing.decimals, m))
+    : toTokenAmount(raw(q.amountOut), USDG_DECIMALS).div(toShares(raw(swapIn), found.listing.decimals, m));
+  const ref = await getShareMark(found.ticker.ticker);
+  let effectiveRefMid = freshShareMarkMid(ref);
+  if (!effectiveRefMid) {
+    effectiveRefMid = await resolveChainlinkBackupRef(found.ticker);
+  }
+  if (!effectiveRefMid) {
+    if (!env().DATA_ONLY) {
+      throw new BuildError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG, 503);
+    }
+  } else {
+    const prem = premiumBps(pricePerShare(execPx), effectiveRefMid);
+    if (prem === null) {
+      if (!env().DATA_ONLY) {
+        throw new BuildError('REFERENCE_UNAVAILABLE', REFERENCE_UNAVAILABLE_MSG, 503);
+      }
+    } else if (Math.abs(prem) > env().POOL_SANITY_BPS) {
+      throw new BuildError('PRICE_SANITY_FAILED', `Execution price is ${prem} bps from the reference price; refusing.`, 409);
+    }
+  }
   try {
-    await checkPriceImpact(plan, swapIn, q.amountOut, found.listing, m, refMid, execPx);
+    await checkPriceImpact(plan, swapIn, q.amountOut, found.listing, m, effectiveRefMid, execPx);
   } catch (cause) {
-    if (cause instanceof QuoteError) throw new BuildError(cause.code, cause.message, 409, { cause });
+    if (cause instanceof QuoteError) {
+      throw new BuildError(cause.code, cause.message, cause.code === 'REFERENCE_UNAVAILABLE' ? 503 : 409, { cause });
+    }
     throw cause;
   }
   return q;

@@ -1,7 +1,7 @@
 import { createKerbClient } from '../../../src/client';
 
 export const mirror = 'https://github.com/kerbwire/kerb-audit';
-const site = 'https://kerb-production-b740.up.railway.app';
+const site = 'https://kerbfi.com';
 const digestPattern = /^[0-9a-f]{64}$/;
 const limit = 8_000_000;
 export const maxRecordBytes = 32_768;
@@ -15,8 +15,17 @@ async function sha(bytes: ArrayBuffer) {
 
 function input(message: string) { return new ReleaseError(message); }
 
+function normalizeOrigin(origin: string) {
+  return origin === 'https://www.kerbfi.com' ? site : origin;
+}
+
 /** The local record is never uploaded. Only the running site supplies URLs to fetch. */
-export async function compareRelease(contents: string, signal: AbortSignal, read = fetch) {
+export async function compareRelease(
+  contents: string,
+  signal: AbortSignal,
+  read = fetch,
+  origin = typeof window !== 'undefined' ? window.location.origin : site,
+) {
   const invalid = 'Choose the original kerb-release.json file from the GitHub release.';
   if (contents.length > maxRecordBytes) throw input(invalid);
   let raw: Record<string, unknown>;
@@ -35,6 +44,9 @@ export async function compareRelease(contents: string, signal: AbortSignal, read
   if (entries.length > 21 || entries.some(([path, value]) =>
     (path !== '/' && !/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css)$/.test(path)) ||
     typeof value !== 'string' || !digestPattern.test(value))) throw input(invalid);
+  if (normalizeOrigin(origin) !== raw.site) {
+    throw input(`Open this verification check on ${site} to compare against the published release record.`);
+  }
 
   const local = Object.assign((resource: RequestInfo | URL, options?: RequestInit) =>
     read(resource, { ...options, method: 'GET', cache: 'no-store', redirect: 'error',

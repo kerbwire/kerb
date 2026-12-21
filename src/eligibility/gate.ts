@@ -50,10 +50,38 @@ export function originAuthenticated(h: Headers): boolean {
   return timingSafeEqual(digest(got), digest(token));
 }
 
+export function normalizeClientIp(raw: string): string | null {
+  const ip = raw.trim();
+  const kind = isIP(ip);
+  if (kind === 4) return ip;
+  if (kind !== 6) return null;
+  let addr = ip.toLowerCase();
+  if (addr.includes('.')) {
+    const lastColon = addr.lastIndexOf(':');
+    const v4 = addr.slice(lastColon + 1).split('.').map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hi = ((v4[0] << 8) | v4[1]).toString(16);
+    const lo = ((v4[2] << 8) | v4[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+  const hextets = [...left, ...Array<string>(missing).fill('0'), ...right].map((h) => parseInt(h, 16));
+  if (hextets.length !== 8 || hextets.some((n) => Number.isNaN(n) || n < 0 || n > 0xffff)) return null;
+  if (hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0xffff) {
+    return `${hextets[6] >> 8}.${hextets[6] & 0xff}.${hextets[7] >> 8}.${hextets[7] & 0xff}`;
+  }
+  return `${hextets.slice(0, 4).map((n) => n.toString(16)).join(':')}::/64`;
+}
+
 export function trustedClientIp(h: Headers): string {
   if (!env().EDGE_ORIGIN_TOKEN || !originAuthenticated(h)) return 'local';
   const ip = h.get('cf-connecting-ip') ?? '';
-  return isIP(ip) ? ip : 'local';
+  return normalizeClientIp(ip) ?? 'local';
 }
 
 export function countryFromHeaders(h: Headers): string | null {

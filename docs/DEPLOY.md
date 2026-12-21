@@ -135,7 +135,7 @@ python3 - "$RECORD" <<'PY'
 from pathlib import Path
 import hashlib, json, subprocess, sys, urllib.request
 r = json.load(open(sys.argv[1]))
-site = "https://kerb-production-b740.up.railway.app"
+site = "https://kerbfi.com"
 assert r["site"] == site and r["profile"] == "comparison-only"
 assert subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() == r["commit"]
 assert subprocess.check_output(["git","rev-parse","HEAD^{tree}"],text=True).strip() == r["tree"]

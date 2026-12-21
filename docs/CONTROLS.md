@@ -1,6 +1,6 @@
 # Who controls Kerb?
 
-The [public service](https://kerb-production-b740.up.railway.app/dashboard) compares prices. It cannot accept an order, charge a Kerb execution fee, sign a receipt or move a visitor’s funds. Anyone can check the current [service mode](https://kerb-production-b740.up.railway.app/v1/health) and [routing, fees and signer settings](https://kerb-production-b740.up.railway.app/v1/config). A wallet is unnecessary.
+The [public service](https://kerbfi.com/dashboard) compares prices. It cannot accept an order, charge a Kerb execution fee, sign a receipt or move a visitor’s funds. Anyone can check the current [service mode](https://kerbfi.com/v1/health) and [routing, fees and signer settings](https://kerbfi.com/v1/config). A wallet is unnecessary.
 
 ## Release authority
 

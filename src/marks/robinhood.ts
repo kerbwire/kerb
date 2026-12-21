@@ -37,7 +37,7 @@ let assetsCache: AssetSnapshot | null = null;
 let assetsRequest = 0;
 
 async function getJson(path: string): Promise<any> {
-  const r = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(8_000) });
+  const r = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(8_000), redirect: 'error' });
   if (!r.ok) throw new Error(`rhj ${path} -> ${r.status}`);
   return r.json();
 }

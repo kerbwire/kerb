@@ -169,7 +169,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
           setReceipt(receipt);
           setReceiptVerified(null);
           const trustedSigner = config.receiptSigner;
-          const verified = receipt.body.buildId === build.buildId && receipt.body.txHash.toLowerCase() === txHash?.toLowerCase() && !!trustedSigner && await verifyReceipt(receipt, trustedSigner);
+          const verified = receipt.body.chainId === config.chainId && receipt.body.buildId === build.buildId && receipt.body.txHash.toLowerCase() === txHash?.toLowerCase() && !!trustedSigner && await verifyReceipt(receipt, trustedSigner);
           if (stopped) return;
           setReceiptVerified(verified);
           if (!verified) setError('Receipt signature could not be verified against the configured signer.');
@@ -181,7 +181,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     };
     void poll();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [open, reported, build?.buildId, txHash, config.receiptSigner]);
+  }, [open, reported, build?.buildId, txHash, config.chainId, config.receiptSigner]);
 
   async function run(action: () => Promise<void>) {
     if (busyRef.current) return;
@@ -220,7 +220,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     assertCurrent(session);
     const [live, eligibility] = await Promise.all([api.config(), api.eligibility(session.address)]);
     assertTradingConfig(live);
-    if (live.mode !== 'trade' || !live.routingEnabled || !eligibility.canTrade || live.chainId !== config.chainId || !sameAddress(live.permit2, config.permit2) || !sameAddress(live.router, config.router)) {
+    if (live.mode !== 'trade' || !live.routingEnabled || !eligibility.canTrade || live.chainId !== config.chainId || !sameAddress(live.permit2, config.permit2) || !sameAddress(live.router, config.router) || live.fee.bps !== config.fee.bps || (live.fee.recipient?.toLowerCase() ?? null) !== (config.fee.recipient?.toLowerCase() ?? null)) {
       throw new Error('Trading is unavailable for this wallet or region, or the routing configuration changed.');
     }
     if (!eligibility.country) throw new Error('Your region could not be determined.');
@@ -512,7 +512,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
   const receiptBody = receipt?.body;
   const presentReceipt = receiptVerified === true && tracking?.status === 'confirmed' && !settlementMismatch && !trackingPaused && !uncertain
     && !!status && !!receipt && !!txHash && matchesReconciledReceipt(status, receipt, txHash)
-    && receiptBody?.status === 'settled' && receiptBody.buildId === build?.buildId && receiptBody.txHash.toLowerCase() === txHash?.toLowerCase()
+    && receiptBody?.status === 'settled' && receiptBody.chainId === config.chainId && receiptBody.buildId === build?.buildId && receiptBody.txHash.toLowerCase() === txHash?.toLowerCase()
     && receiptBody.quoteId === quote.quoteId && receiptBody.routeId === route.routeId && receiptBody.side === quote.side && receiptBody.listing.id === route.listingId
     && receiptBody.quoted.totalIn === route.totalInRaw && receiptBody.quoted.minOut === route.minOutRaw
     && !!recipient && sameAddress(receiptBody.wallet, recipient)

@@ -28,6 +28,8 @@ const SERVER_NAME = 'kerb';
 const SERVER_VERSION = pkg.version;
 const TOOL_CALLS_PER_MIN = 60;
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BATCH_SIZE = 5;
+const MAX_BUCKETS = 4096;
 
 const NOT_ADVICE = 'Information only: not an offer, a solicitation or investment advice. Kerb does not execute trades.';
 
@@ -300,17 +302,23 @@ export function buildMcpServer(): McpServer {
 
 // ---------------------------------------------------------------- HTTP
 
-// Per-IP token bucket for tool calls (same pattern as the main API).
+// Per-IP token bucket for MCP POST requests (same pattern as the main API).
 const buckets = new Map<string, { tokens: number; at: number }>();
 function rateLimit(ip: string, perMin: number, cost = 1): boolean {
   const now = Date.now();
-  if (!buckets.has(ip) && buckets.size >= 4096) {
+  const existing = buckets.get(ip);
+  if (!existing && buckets.size >= MAX_BUCKETS) {
     for (const [key, bucket] of buckets) if (now - bucket.at >= 60_000) buckets.delete(key);
-    if (buckets.size >= 4096) return false;
+    while (buckets.size >= MAX_BUCKETS) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
   }
-  const b = buckets.get(ip) ?? { tokens: perMin, at: now };
+  const b = existing ?? { tokens: perMin, at: now };
   b.tokens = Math.min(perMin, b.tokens + ((now - b.at) / 60_000) * perMin);
   b.at = now;
+  if (existing) buckets.delete(ip);
   if (b.tokens < cost) { buckets.set(ip, b); return false; }
   b.tokens -= cost; buckets.set(ip, b); return true;
 }
@@ -350,6 +358,26 @@ export function createMcpApp(): Hono {
     // Stateless server: no SSE stream to open (GET) and no session to end (DELETE).
     if (c.req.method !== 'POST') return rpcError(c, 405, -32000, 'Method not allowed. Send JSON-RPC requests with POST.', { allow: 'POST' });
 
+    const originHeader = c.req.header('origin');
+    if (originHeader !== undefined) {
+      let originUrl: URL;
+      try {
+        originUrl = new URL(originHeader);
+      } catch {
+        return rpcError(c, 403, -32000, 'Forbidden origin.');
+      }
+      const reqHost = (c.req.header('host') || new URL(c.req.url).host).toLowerCase();
+      if ((originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') || !reqHost || originUrl.host.toLowerCase() !== reqHost) {
+        return rpcError(c, 403, -32000, 'Forbidden origin.');
+      }
+    }
+
+    const contentType = c.req.header('content-type') ?? '';
+    const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase();
+    if (mediaType !== 'application/json') {
+      return rpcError(c, 415, -32600, 'Unsupported Media Type: Content-Type must be application/json.');
+    }
+
     const reader = c.req.raw.body?.getReader();
     const decoder = new TextDecoder();
     let text = '';
@@ -370,9 +398,14 @@ export function createMcpApp(): Hono {
     let body: unknown;
     try { body = JSON.parse(text); } catch { return rpcError(c, 400, -32700, 'Parse error: invalid JSON.'); }
 
+    if (Array.isArray(body) && body.length > MAX_BATCH_SIZE) {
+      return rpcError(c, 400, -32600, `Batch size exceeds maximum of ${MAX_BATCH_SIZE} requests.`);
+    }
+
     const calls = countToolCalls(body);
-    if (calls > 0 && !rateLimit(`mcp:${clientIp(c)}`, TOOL_CALLS_PER_MIN, calls)) {
-      return rpcError(c, 429, -32000, `Rate limited: at most ${TOOL_CALLS_PER_MIN} tool calls per minute. Slow down.`, { 'retry-after': '5' });
+    const cost = Math.max(1, calls);
+    if (!rateLimit(`mcp:${clientIp(c)}`, TOOL_CALLS_PER_MIN, cost)) {
+      return rpcError(c, 429, -32000, `Rate limited: at most ${TOOL_CALLS_PER_MIN} requests per minute. Slow down.`, { 'retry-after': '5' });
     }
 
     const server = buildMcpServer();

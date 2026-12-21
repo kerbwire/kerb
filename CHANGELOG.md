@@ -1,9 +1,9 @@
 # Kerb releases
 
-## v0.2.0 · Comparison release
+## v0.2.0 · 2026-12-21 · Comparison release
 
 - Added [reference prices](docs/MARKETS.md#additional-share-prices) to search, market filters and watchlists. These prices show the underlying share. They do not add issuer listings or trading routes. A shared feed request covers the whole directory.
-- Added an optional [browser release check](https://kerb-production-b740.up.railway.app/docs#verify). A visitor can compare the public GitHub record with the serving revision and entry assets locally. The release job checks a separate hash of all compiled files.
+- Added an optional [browser release check](https://kerbfi.com/docs#verify). A visitor can compare the public GitHub record with the serving revision and entry assets locally. The release job checks a separate hash of all compiled files.
 - Home, help, receipts, metadata and the mobile footer now describe the view-only service consistently. The public dashboard does not request a wallet to compare prices.
 - Added [release powers and anonymous role counts](docs/CONTROLS.md), a [source verification ledger](docs/evidence/README.md) and a [regression map](docs/evidence/regressions-v0.1.0.md). The reviews are internal.
 - Identified Kerb as independent of the issuers and clarified Stock Token terminology. The read-only MCP server now reports the release package version.

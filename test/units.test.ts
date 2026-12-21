@@ -24,11 +24,12 @@ describe('shares-per-token conversion', () => {
   });
 
   test('out-of-range multipliers are bad reads, never prices', () => {
-    expect(() => sharesPerToken('0.2')).toThrow(expect.objectContaining({ code: 'SHARES_PER_TOKEN_OUT_OF_RANGE' }));
-    expect(() => sharesPerToken('5')).toThrow(NormalizationError);
+    expect(() => sharesPerToken('0.01')).toThrow(expect.objectContaining({ code: 'SHARES_PER_TOKEN_OUT_OF_RANGE' }));
+    expect(() => sharesPerToken('100')).toThrow(NormalizationError);
     expect(() => sharesPerToken('NaN')).toThrow(NormalizationError);
-    expect(sharesPerToken('0.200000000000000001').toString()).toBe('0.200000000000000001');
-    expect(sharesPerToken('4.999999999999999999').toString()).toBe('4.999999999999999999');
+    expect(sharesPerToken('0.010000000000000001').toString()).toBe('0.010000000000000001');
+    expect(sharesPerToken('20').toString()).toBe('20');
+    expect(sharesPerToken('99.999999999999999999').toString()).toBe('99.999999999999999999');
   });
 
   test('fractional USDG is never rounded up to collect one extra raw unit', () => {

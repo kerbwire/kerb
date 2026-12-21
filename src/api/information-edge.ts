@@ -6,7 +6,39 @@ const site = /^\/(?:|docs|terms|privacy|dashboard(?:\/(?:compare|receipts|watchl
 type Origin = (request: Request) => Response | Promise<Response>;
 
 function deny(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status, headers: { 'cache-control': 'no-store' } });
+  return Response.json(
+    { error: { code, message } },
+    {
+      status,
+      headers: {
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'no-referrer',
+        'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      },
+    },
+  );
+}
+
+function extractClientIp(headers: Headers, behindProxy: boolean): string {
+  if (behindProxy) {
+    const cf = headers.get('cf-connecting-ip')?.trim() ?? '';
+    return isIP(cf) ? cf : '';
+  }
+  const xff = headers.get('x-forwarded-for');
+  if (xff) {
+    const parts = xff.split(',').map((part) => part.trim()).filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (isIP(parts[i])) return parts[i];
+    }
+  }
+  const xReal = headers.get('x-real-ip');
+  if (xReal && !xReal.includes(',')) {
+    const candidate = xReal.trim();
+    if (isIP(candidate)) return candidate;
+  }
+  return '';
 }
 
 /** Railway data service only. The origin runs in process without a separate listening port. */
@@ -23,14 +55,17 @@ export function informationEdge(origin: Origin, secret: string, behindProxy: boo
       return deny(401, 'UNAUTHORIZED', 'Origin authentication required.');
     }
     const headers = new Headers();
-    for (const name of ['accept', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'mcp-protocol-version']) {
+    const forward = mcp
+      ? ['accept', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'mcp-protocol-version', 'origin']
+      : ['accept', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'mcp-protocol-version'];
+    for (const name of forward) {
       const value = request.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
     // Cloudflare owns country policy. Only authenticated proxy requests may supply location.
     if (!health && (api || mcp)) {
-      const ip = request.headers.get(behindProxy ? 'cf-connecting-ip' : 'x-real-ip')?.trim() || '';
-      if (isIP(ip)) headers.set('cf-connecting-ip', ip);
+      const ip = extractClientIp(request.headers, behindProxy);
+      if (ip) headers.set('cf-connecting-ip', ip);
       const country = behindProxy && request.headers.get('cf-ipcountry');
       if (country) headers.set('cf-ipcountry', country);
     }

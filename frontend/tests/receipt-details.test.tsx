@@ -196,6 +196,7 @@ describe('signed receipt details', () => {
   test('does not present success for the wrong network, listing metadata or token direction', () => {
     const wrongContext = [
       [receipt, { ...config, chainId: 1 }],
+      [{ ...receipt, body: { ...receipt.body, chainId: 1 } }, config],
       [{ ...receipt, body: { ...receipt.body, ticker: 'AAPL' } }, config],
       [{ ...receipt, body: { ...receipt.body, listing: { ...receipt.body.listing, symbol: 'TSLAon' } } }, config],
       [{ ...receipt, body: { ...receipt.body, issuer: 'ondo' } }, config],
@@ -208,6 +209,10 @@ describe('signed receipt details', () => {
       expect(html).not.toMatch(/(?:Buy|Sell) settled/);
       expect(settledActivity(value, context, assets)).toBeNull();
     }
+    const wrongReceiptChain = renderToStaticMarkup(<TradeReceipt receipt={{ ...receipt, body: { ...receipt.body, chainId: 1 } }} buildId={receipt.body.buildId} txHash={receipt.body.txHash} config={config} assets={assets} verified={true} allowSuccess={false} />);
+    expect(wrongReceiptChain).toContain('Asset details unavailable');
+    expect(wrongReceiptChain).not.toContain('Buy settled');
+    expect(wrongReceiptChain).not.toContain('View transaction on explorer');
   });
 
   test('keeps pending or unavailable signature verification separate from settlement', () => {

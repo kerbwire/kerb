@@ -49,7 +49,7 @@ export async function getBuild(id: string): Promise<BuildRecord | null> {
 // ---- attestations
 export async function recordAttestation(a: { hash: string; wallet: string; country: string; nonce: string; expiresAt: string }) {
   await (await db()).query(
-    'INSERT INTO attestations (hash, wallet, country, nonce, expires_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (hash) DO NOTHING',
+    'INSERT INTO attestations (hash, wallet, country, nonce, expires_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
     [a.hash, a.wallet.toLowerCase(), a.country, a.nonce, a.expiresAt],
   );
 }
@@ -57,7 +57,7 @@ export async function recordAttestation(a: { hash: string; wallet: string; count
 // ---- submissions
 export interface SubmissionRow {
   id: string; build_id: string; tx_hash: string; status: string; detail: string | null; block_number: string | null;
-  reconciliation: any; attempts: number; created_at: string; updated_at: string; tx_nonce: string | null; wallet: string | null; settlement_evidence: string | null;
+  reconciliation: any; attempts: number; next_check_at?: string; created_at: string; updated_at: string; tx_nonce: string | null; wallet: string | null; settlement_evidence: string | null;
 }
 async function checkSubmissionCapacity(tx: Queryable, buildId: string, wallet: string) {
   const [counts] = await tx.query<{ build_count: number; wallet_count: number; global_count: number }>(
@@ -72,6 +72,20 @@ async function checkSubmissionCapacity(tx: Queryable, buildId: string, wallet: s
   );
   if (counts.build_count >= 4 || counts.wallet_count >= 16 || counts.global_count >= 256) throw new Error('submission capacity');
 }
+async function checkObservedSubmissionCapacity(tx: Queryable, buildId: string, wallet: string) {
+  const [counts] = await tx.query<{ build_count: number; wallet_count: number; global_count: number }>(
+    `SELECT count(*) FILTER (WHERE s.build_id = $1)::int AS build_count,
+            count(*) FILTER (WHERE lower(b.wallet) = lower($2))::int AS wallet_count,
+            count(*)::int AS global_count
+     FROM submissions s JOIN builds b ON b.id = s.build_id
+     WHERE s.status = 'pending' AND s.tx_nonce IS NOT NULL AND s.wallet IS NOT NULL
+       AND s.next_check_at < '9999-01-01 00:00:00+00'::timestamptz
+       AND (s.created_at > now() - interval '24 hours'
+         OR s.detail = 'explicit original hash recheck requested; settlement unverified')`,
+    [buildId, wallet],
+  );
+  if (counts.build_count >= 16 || counts.wallet_count >= 64 || counts.global_count >= 512) throw new Error('submission capacity');
+}
 export async function createSubmission(buildId: string, txHash: string, expectedPayloadHash?: string, detail?: string, observed?: { nonce: number; wallet: string }): Promise<SubmissionRow> {
   const id = `s_${randomUUID()}`;
   return (await db()).transaction(async (tx) => {
@@ -85,6 +99,7 @@ export async function createSubmission(buildId: string, txHash: string, expected
     if (existing.length) {
       if (existing[0].build_id !== buildId) throw new Error('submission conflict');
       if (observed && existing[0].status === 'pending' && (existing[0].tx_nonce === null || !existing[0].wallet)) {
+        await checkObservedSubmissionCapacity(tx, buildId, builds[0].wallet);
         const [verified] = await tx.query<SubmissionRow>(
           `UPDATE submissions SET tx_nonce = $2, wallet = $3, detail = $4, next_check_at = now(),
              updated_at = now(), attempts = attempts + 1 WHERE id = $1 RETURNING *`,
@@ -95,7 +110,8 @@ export async function createSubmission(buildId: string, txHash: string, expected
       return existing[0];
     }
     if ((await tx.query(`SELECT 1 FROM submissions WHERE build_id = $1 AND status IN ('confirmed', 'reverted')`, [buildId])).length) throw new Error('submission conflict');
-    if (!observed) await checkSubmissionCapacity(tx, buildId, builds[0].wallet);
+    if (observed) await checkObservedSubmissionCapacity(tx, buildId, builds[0].wallet);
+    else await checkSubmissionCapacity(tx, buildId, builds[0].wallet);
     const rows = await tx.query<SubmissionRow>(
       `INSERT INTO submissions (id, build_id, tx_hash, status, detail, tx_nonce, wallet)
        SELECT $1, $2, $3, 'pending', $4, $5, $6
@@ -118,22 +134,26 @@ export async function getSubmission(id: string): Promise<SubmissionRow | null> {
 export async function recheckSubmission(id: string): Promise<SubmissionRow | null> {
   return (await db()).transaction(async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock(1262838338, 1398096450)');
-    const eligible = await tx.query<{ build_id: string; wallet: string }>(
-      `SELECT s.build_id, b.wallet FROM submissions s JOIN builds b ON b.id = s.build_id
-       WHERE s.id = $1 AND s.status = 'pending' AND (s.tx_nonce IS NULL OR s.wallet IS NULL)
+    const eligible = await tx.query<{ build_id: string; wallet: string; observed: boolean }>(
+      `SELECT s.build_id, b.wallet, (s.tx_nonce IS NOT NULL AND s.wallet IS NOT NULL) AS observed
+       FROM submissions s JOIN builds b ON b.id = s.build_id
+       WHERE s.id = $1 AND s.status = 'pending'
          AND s.created_at <= now() - interval '24 hours'
          AND s.detail IS DISTINCT FROM 'explicit original hash recheck requested; settlement unverified'
          AND s.updated_at <= now() - interval '1 minute'
+         AND ((s.tx_nonce IS NULL OR s.wallet IS NULL) OR s.next_check_at >= '9999-01-01 00:00:00+00'::timestamptz)
        FOR UPDATE OF b`, [id]);
     if (!eligible.length) return null;
-    await checkSubmissionCapacity(tx, eligible[0].build_id, eligible[0].wallet);
+    if (eligible[0].observed) await checkObservedSubmissionCapacity(tx, eligible[0].build_id, eligible[0].wallet);
+    else await checkSubmissionCapacity(tx, eligible[0].build_id, eligible[0].wallet);
     const rows = await tx.query<SubmissionRow>(
       `UPDATE submissions SET detail = 'explicit original hash recheck requested; settlement unverified',
          next_check_at = now(), updated_at = now(), attempts = attempts + 1
-       WHERE id = $1 AND status = 'pending' AND (tx_nonce IS NULL OR wallet IS NULL)
+       WHERE id = $1 AND status = 'pending'
          AND created_at <= now() - interval '24 hours'
          AND detail IS DISTINCT FROM 'explicit original hash recheck requested; settlement unverified'
-         AND updated_at <= now() - interval '1 minute' RETURNING *`, [id]);
+         AND updated_at <= now() - interval '1 minute'
+         AND ((tx_nonce IS NULL OR wallet IS NULL) OR next_check_at >= '9999-01-01 00:00:00+00'::timestamptz) RETURNING *`, [id]);
     return rows[0] ?? null;
   });
 }
@@ -165,20 +185,20 @@ export async function duePendingSubmissions(limit = 25): Promise<SubmissionRow[]
        (SELECT 1 FROM receipts r WHERE r.build_id = s.build_id)))
      ORDER BY s.next_check_at LIMIT $1`, [limit]);
 }
-export async function updateSubmission(id: string, patch: { status?: string; detail?: string | null; block_number?: bigint | null; reconciliation?: unknown; delayMs?: number; txNonce?: number; wallet?: string; expectedAttempts?: number; settlementEvidence?: string }): Promise<boolean> {
+export async function updateSubmission(id: string, patch: { status?: string; detail?: string | null; block_number?: bigint | null; reconciliation?: unknown; delayMs?: number; txNonce?: number; wallet?: string; expectedAttempts?: number; settlementEvidence?: string; pause?: boolean }): Promise<boolean> {
   const database = await db();
   const update = async (tx: Queryable) => {
     const rows = await tx.query(
       `UPDATE submissions SET
          status = COALESCE($2, status),
-         detail = CASE WHEN COALESCE($2, status) = 'pending' AND (COALESCE($7, tx_nonce) IS NULL OR COALESCE($8, wallet) IS NULL)
-           AND created_at <= now() - interval '24 hours'
+         detail = CASE WHEN COALESCE($2, status) = 'pending' AND ($11::boolean OR ((COALESCE($7, tx_nonce) IS NULL OR COALESCE($8, wallet) IS NULL)
+           AND created_at <= now() - interval '24 hours'))
            THEN 'automatic tracking paused; report the original hash for a recheck; settlement unknown'
            ELSE COALESCE($3, detail) END,
          block_number = COALESCE($4, block_number), reconciliation = COALESCE($5::jsonb, reconciliation),
          attempts = CASE WHEN $10::text IS NOT NULL AND status = $2 AND settlement_evidence = $10 THEN attempts ELSE attempts + 1 END,
-         next_check_at = CASE WHEN COALESCE($2, status) = 'pending' AND (COALESCE($7, tx_nonce) IS NULL OR COALESCE($8, wallet) IS NULL)
-           AND created_at <= now() - interval '24 hours' THEN '9999-12-31 00:00:00+00'::timestamptz
+         next_check_at = CASE WHEN COALESCE($2, status) = 'pending' AND ($11::boolean OR ((COALESCE($7, tx_nonce) IS NULL OR COALESCE($8, wallet) IS NULL)
+           AND created_at <= now() - interval '24 hours')) THEN '9999-12-31 00:00:00+00'::timestamptz
            ELSE now() + ($6 || ' milliseconds')::interval END, updated_at = now(),
          tx_nonce = COALESCE($7, tx_nonce), wallet = COALESCE($8, wallet),
          settlement_evidence = CASE WHEN COALESCE($2, status) IN ('confirmed', 'reverted') THEN COALESCE($10, settlement_evidence) ELSE NULL END
@@ -190,7 +210,8 @@ export async function updateSubmission(id: string, patch: { status?: string; det
        RETURNING id`,
       [id, patch.status ?? null, patch.detail ?? null, patch.block_number?.toString() ?? null,
         patch.reconciliation === undefined ? null : j(patch.reconciliation), String(patch.delayMs ?? 4000),
-        patch.txNonce ?? null, patch.wallet ?? null, patch.expectedAttempts ?? null, patch.settlementEvidence ?? null],
+        patch.txNonce ?? null, patch.wallet ?? null, patch.expectedAttempts ?? null, patch.settlementEvidence ?? null,
+        patch.pause ?? false],
     );
     return rows.length > 0;
   };

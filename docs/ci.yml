@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify source, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Install pinned Bun and pnpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip -o bun.zip
+          echo '94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb  bun.zip' | sha256sum --check
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location --retry 3 https://registry.npmjs.org/pnpm/-/pnpm-11.25.0.tgz -o pnpm.tgz
+          echo '33dd0748f27e7916c4f1c8b6943461983e3453b06bbda6312a6280130b4881e5  pnpm.tgz' | sha256sum --check
+          npm install --global --ignore-scripts --offline --no-audit --no-fund "$RUNNER_TEMP/pnpm.tgz"
+          rm -f bun.zip pnpm.tgz
+      - name: Install frozen dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.5
+          test "$(pnpm --version)" = 11.25.0
+          bun --no-env-file install --frozen-lockfile --ignore-scripts
+          pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+      - name: Typecheck, test and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --no-env-file run typecheck
+          bun --no-env-file scripts/address-index.ts --check
+          bun --no-env-file scripts/check-notices.mjs
+          bun --no-env-file test ./test
+          (
+            cd frontend
+            node --test tests/*.test.mjs
+            bun --no-env-file test ./tests
+            pnpm run build
+          )
+          node sdk/build.mjs
+          node --input-type=module -e "import { createKerbClient } from './sdk/dist/sdk/index.js'; if (!createKerbClient) process.exit(1)"
+      - name: Audit production dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --no-env-file audit --prod --audit-level=high
+          pnpm --dir frontend audit --prod --audit-level=high

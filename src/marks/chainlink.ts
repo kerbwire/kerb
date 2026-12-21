@@ -24,7 +24,7 @@ export async function readFeed(feed: Address): Promise<FeedReading | null> {
       c.readContract({ address: feed, abi: chainlinkAbi, functionName: 'latestRoundData' }),
       c.readContract({ address: feed, abi: chainlinkAbi, functionName: 'decimals' }),
     ]);
-    if (rd[1] <= 0n) return null;
+    if (rd[0] === 0n || rd[1] <= 0n || rd[4] < rd[0]) return null;
     const updatedAt = Number(rd[3]);
     if (!Number.isSafeInteger(updatedAt) || updatedAt <= 0 || updatedAt > Math.floor(Date.now() / 1000)) return null;
     return {

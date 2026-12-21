@@ -98,9 +98,10 @@ async function readRobinhood(token: Address, fresh: boolean): Promise<Conversion
 
 async function readOndo(l: { ondoOracleAssetBsc: Address; ondoOracleAsset: Address | null; verified: boolean }): Promise<ConversionState> {
   if (!l.verified) throw new NormalizationError('NORMALIZATION_UNVERIFIED', 'Ondo shares-per-token not readable for this asset');
-  const [s, paused] = await bscClient().readContract({
+  const [s, bscPaused] = await bscClient().readContract({
     address: ADDR.ondoSharesOracleBsc, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [l.ondoOracleAssetBsc],
   });
+  let paused = Boolean(bscPaused);
   // Cross-check against Ondo's Ethereum oracle where it carries the asset. A disagreement means one read is wrong.
   let source = 'bsc:SyntheticSharesOracle.getSValue()';
   if (l.ondoOracleAsset) {
@@ -109,6 +110,7 @@ async function readOndo(l: { ondoOracleAssetBsc: Address; ondoOracleAsset: Addre
     }).catch(() => null);
     if (eth) {
       if (eth[0] !== s) throw new NormalizationError('SVALUE_SOURCES_DISAGREE', `BNB ${s} vs Ethereum ${eth[0]}`);
+      paused = paused || Boolean(eth[1]);
       source += ' (matches Ethereum)';
     }
   }

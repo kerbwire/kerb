@@ -7,7 +7,7 @@
 <p align="center">
   Compare Robinhood Stock Tokens and Ondo tokens by the cost of one underlying share.<br>
   Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.<br>
-  <a href="https://kerb-production-b740.up.railway.app/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
+  <a href="https://kerbfi.com/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
   <strong>View only.</strong> Trading and receipt signing are disabled on the public site.
 </p>
 
@@ -22,7 +22,7 @@
 
 ## Which price am I seeing?
 
-[Browse markets](https://kerb-production-b740.up.railway.app/dashboard) or save a ticker to your local watchlist. Use **Issuer quotes** to compare the cost for a specific amount. **Reference only** shows the underlying share’s bid, midpoint, ask and observation time from Robinhood. These rows have no issuer comparison or order route. Coverage varies with the [source feed](docs/MARKETS.md#additional-share-prices).
+[Browse markets](https://kerbfi.com/dashboard) or save a ticker to your local watchlist. Use **Issuer quotes** to compare the cost for a specific amount. **Reference only** shows the underlying share’s bid, midpoint, ask and observation time from Robinhood. These rows have no issuer comparison or order route. Coverage varies with the [source feed](docs/MARKETS.md#additional-share-prices).
 
 ## The $60 token costs more
 
@@ -36,7 +36,7 @@ Real quotes also depend on order size, available liquidity, fees and gas. When K
 
 ## What can I verify?
 
-[Check the site in your browser](https://kerb-production-b740.up.railway.app/docs#verify) · [Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
+[Check the site in your browser](https://kerbfi.com/docs#verify) · [Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
 
 The team publishes reviewed source snapshots. The early development record was reconstructed after a loss of work. Snapshot dates describe publication, not when the original work began. The reviews are internal. No independent security audit is claimed.
 

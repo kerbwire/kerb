@@ -24,6 +24,14 @@ export class SubmitError extends Error {
 }
 
 const CONFIRMATIONS = 2n;
+const PAUSED_DETAIL = 'automatic tracking paused; report the original hash for a recheck; settlement unknown';
+const RECHECK_DETAIL = 'explicit original hash recheck requested; settlement unverified';
+const MAX_TRACK_AGE_MS = 24 * 60 * 60 * 1000;
+const DROPPED_GRACE_MS = 15 * 60_000;
+
+function missingBackoffMs(attempts: number): number {
+  return Math.min(300_000, 5_000 * 2 ** Math.min(Math.max(0, attempts), 6));
+}
 
 export function publicSubmissionDetail(detail: string | null): string | null {
   if (detail?.startsWith('check error; settlement unverified:')) return 'check error; settlement unverified';
@@ -52,7 +60,12 @@ export async function reportSubmission(buildId: string, txHash: Hash): Promise<S
         throw capacity;
       }
       verifyMatchesBuild(tx, b, txHash);
-      return await createSubmission(buildId, txHash, b.payloadHash, 'transaction matches approved payload; awaiting confirmation', { nonce: tx.nonce, wallet: tx.from });
+      try {
+        return await createSubmission(buildId, txHash, b.payloadHash, 'transaction matches approved payload; awaiting confirmation', { nonce: tx.nonce, wallet: tx.from });
+      } catch (err) {
+        if ((err as Error).message === 'submission capacity') throw capacity;
+        throw err;
+      }
     }
   }
   const settled = submissions.find((s) => s.status === 'confirmed' || s.status === 'reverted');
@@ -72,7 +85,7 @@ export async function reportSubmission(buildId: string, txHash: Hash): Promise<S
   try {
     return await createSubmission(buildId, txHash, b.payloadHash, detail, observed);
   } catch (e) {
-    if ((e as Error).message === 'submission capacity') throw new SubmitError('SUBMISSION_CAPACITY', 'too many unverified pending transactions; report the original hash again later', 429);
+    if ((e as Error).message === 'submission capacity') throw new SubmitError('SUBMISSION_CAPACITY', 'too many pending transactions; report the original hash again later', 429);
     if ((e as Error).message !== 'submission conflict') throw e;
     const current = await getBuild(buildId);
     const submissions = await submissionsForBuild(buildId);
@@ -95,7 +108,13 @@ export async function processPending(): Promise<number> {
   const due = await duePendingSubmissions();
   for (const s of due) {
     try { await checkOne(s); } catch {
-      await updateSubmission(s.id, { status: s.status === 'pending' ? undefined : 'pending', detail: 'check error; settlement unverified', delayMs: 15_000, expectedAttempts: s.attempts });
+      await updateSubmission(s.id, {
+        status: s.status === 'pending' ? undefined : 'pending',
+        detail: 'check error; settlement unverified',
+        delayMs: 15_000,
+        expectedAttempts: s.attempts,
+        pause: s.status === 'pending' && s.detail === RECHECK_DETAIL,
+      });
     }
   }
   return due.length;
@@ -106,12 +125,12 @@ async function checkOne(s: SubmissionRow) {
   const c = rhcClient();
   const b = await getBuild(s.build_id);
   if (!b) return update({ status: 'rejected', detail: 'build missing' });
-  if (s.status === 'pending' && (s.tx_nonce === null || !s.wallet)
-    && new Date(s.created_at).getTime() <= Date.now() - 24 * 60 * 60 * 1000
-    && s.detail !== 'explicit original hash recheck requested; settlement unverified') {
-    return update({ detail: 'automatic tracking paused; report the original hash for a recheck; settlement unknown' });
+  const explicitRecheck = s.status === 'pending' && s.detail === RECHECK_DETAIL;
+  const expiredAge = new Date(s.created_at).getTime() <= Date.now() - MAX_TRACK_AGE_MS;
+  if (s.status === 'pending' && (s.tx_nonce === null || !s.wallet) && expiredAge && !explicitRecheck) {
+    return update({ detail: PAUSED_DETAIL, pause: true });
   }
-  if (s.status === 'pending' && s.detail === 'explicit original hash recheck requested; settlement unverified') {
+  if (explicitRecheck) {
     if (!await claimSubmissionRecheck(s.id, s.attempts)) return;
     s.attempts++;
   }
@@ -132,14 +151,24 @@ async function checkOne(s: SubmissionRow) {
     tx = await c.getTransaction({ hash });
   } catch (e) {
     if (!(e instanceof TransactionNotFoundError)) throw e;
-    if (s.status !== 'pending') return update({ status: 'pending', detail: 'transaction not visible; settlement unverified', delayMs: 5_000 });
+    const delayMs = missingBackoffMs(s.attempts);
+    if (s.status !== 'pending') return update({ status: 'pending', detail: 'transaction not visible; settlement unverified', delayMs });
     if (s.tx_nonce !== null && s.wallet) {
       const used = await c.getTransactionCount({ address: s.wallet as `0x${string}`, blockTag: 'latest' });
       if (used > Number(s.tx_nonce)) {
-        return update({ detail: 'wallet nonce advanced, but transaction is unavailable; inclusion or replacement remains unverified', delayMs: 5_000 });
+        if (Date.now() > Date.parse(b.expiresAt) + DROPPED_GRACE_MS) {
+          return update({ status: 'dropped', detail: 'wallet nonce advanced past transaction nonce after build expiry; transaction dropped' });
+        }
+        if (expiredAge) {
+          return update({ detail: PAUSED_DETAIL, pause: true });
+        }
+        return update({ detail: 'wallet nonce advanced, but transaction is unavailable; inclusion or replacement remains unverified', delayMs });
+      }
+      if (expiredAge) {
+        return update({ detail: PAUSED_DETAIL, pause: true });
       }
     }
-    return update({ detail: 'transaction not visible; payload unverified', delayMs: 5_000 });
+    return update({ detail: 'transaction not visible; payload unverified', delayMs });
   }
   try { verifyMatchesBuild(tx, b, hash); } catch (e) {
     if (!(e instanceof SubmitError)) throw e;
@@ -150,12 +179,16 @@ async function checkOne(s: SubmissionRow) {
     s.attempts++;
     s.tx_nonce = String(tx.nonce);
     s.wallet = tx.from;
+    s.detail = 'transaction matches approved payload; awaiting confirmation';
   }
   let rcpt;
   try {
     rcpt = await c.getTransactionReceipt({ hash });
   } catch (e) {
     if (!(e instanceof TransactionReceiptNotFoundError)) throw e;
+    if (expiredAge) {
+      return update({ status: 'pending', detail: PAUSED_DETAIL, pause: true, txNonce: tx.nonce, wallet: tx.from });
+    }
     return update({ status: 'pending', detail: 'transaction matches approved payload; awaiting inclusion', delayMs: 3_000, txNonce: tx.nonce, wallet: tx.from });
   }
   const block = await c.getBlock({ blockNumber: rcpt.blockNumber });

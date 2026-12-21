@@ -76,7 +76,7 @@ export function resetCorpActionsCache(): void {
 }
 
 async function fetchRhj(path: string, validate: (j: any) => boolean): Promise<any> {
-  const r = await fetch(`${RHJ_BASE}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const r = await fetch(`${RHJ_BASE}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: 'error' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
   if (!validate(j)) throw new Error('unexpected response shape');
