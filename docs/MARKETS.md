@@ -8,7 +8,7 @@ Open [/dashboard/compare?ticker=NVDA](http://127.0.0.1:8787/dashboard/compare?ti
 - GET `/v1/markets?ticker=NVDA&side=buy&amount=1000` adds USDC-based quotes. Prices assume one dollar per stablecoin and exclude gas from the comparable amounts. Venue fees are already reflected in output. Gas is separate and may be unknown. The venues can observe different blocks and times. A gap above 3% is flagged in the interface for review. External quotes expire after 30 seconds and never enter build storage.
 - [xStocks issuer registry](https://api.xstocks.fi/api/v2/public/assets/NVDAx) supplies the Solana mint. Match the underlying ISIN to the enabled registry. Read Token-2022 ownership, identity, pause and effective [scaled UI multiplier](https://docs.xstocks.fi/developers/multipliers) on the mint and apply once. [Jupiter order](https://developers.jup.ag/docs/api-reference/swap/order) is queried without a wallet. No transaction is requested or forwarded. Optional server settings are SOLANA_RPC_URL and JUPITER_API_KEY.
 - [Ondo's published addresses](https://docs.ondo.finance/addresses) provide the stock contract pairs in src/markets/pins.json, pinned on 20 December 2026. Compare the underlying ISIN and symbol to the existing registry. COIN is omitted on Ethereum due to an inconsistent ISIN. Verify Ethereum token symbol and decimals and read the BNB synthetic shares oracle for the same instrument. Prices use KyberSwap's Ethereum route summary. No bridging or execution is enabled.
-- XAU compares PAXG and XAUt per troy ounce. syrupUSDC is a Maple vault share and USDY is an Ondo yield token. They are separate instruments. Credit prices represent secondary market quotes, not a redemption value or yield forecast. An unavailable source returns a null result, never a simulated price.
+- When both prices are available, XAU compares PAXG and XAUt per troy ounce. syrupUSDC is a Maple vault share and USDY is an Ondo yield token. They are separate instruments. Credit prices represent secondary market quotes, not a redemption value or yield forecast. An unavailable source returns a null result, never a simulated price.
 
 ## Additional share prices
 
@@ -54,3 +54,13 @@ DATABASE_URL=pglite:./scratch/live/preview-db RECORDER_INTERVAL_S=180 RUN_WORKER
 ### Information service freshness
 
 The comparison-only profile groups Ondo conversion reads across enabled listings once per network. It shares those results for up to 25 seconds from request start, including any failures. Unavailable or nonpositive primary data, a failed configured cross-check, or conflicting values leave the affected listing unavailable. The conversion timestamp reflects when the shared read began. Trading and fresh build validation continue to use direct reads.
+
+### When an Ethereum estimate is unavailable
+
+The data-only service shares one queue between the HTTP comparison and the read-only MCP tool. Per running server process, up to four distinct Ethereum requests can be active or waiting. Route requests start at least 375 milliseconds apart to stay within [KyberSwap’s public request limit](https://github.com/KyberNetwork/kyberswap-documentation/blob/main/developer-guide/start-here/rate-limits-and-client-id.md). Other traffic or a provider outage can still leave prices unavailable. Each offer has an eight-second response budget.
+
+For up to three seconds from request start, an identical token, direction and amount can reuse a validated estimate with its original timestamps. The service remembers a successful symbol and precision check for up to 20 seconds, separately from Ondo conversion reads. It drops recent Ethereum estimates on a throttle. It honors a usable `Retry-After` and otherwise pauses for a minute on HTTP 429 or 503. A future visitor request can resume the comparison after that pause. There is no background retry. Other networks can still report their own results.
+
+The server records a fixed diagnostic category for a failed metadata or venue check, at most once per category per minute per process. This event contains no URL, provider response, search term, visitor ID, token, amount or wallet. A quiet log does not prove that an estimate is available.
+
+Missing prices stay unavailable. No cached estimate can become a transaction. These limits apply to comparison mode only and do not change transaction-time validation.
