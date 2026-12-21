@@ -46,6 +46,10 @@ export function completeCompareQuote(state: CompareQuoteState, key: string, refr
  return { ...state, value, selectedId: state.value ? (match?.routeId || '') : (value.routes[0]?.routeId || ''), loading: false, error: null, chooseAgain: selected ? !match : state.chooseAgain,
   unavailableIssuer: selected ? (match ? undefined : selected.issuer) : state.unavailableIssuer };
 }
+export function reselectionMessage(quote: Quote | null, issuer?: string) {
+ if (issuer && quote?.routes.some(route => route.issuer === issuer)) return `${issuerName(issuer)} has new prices. Select an offer to continue.`;
+ return `${issuer ? issuerName(issuer) : 'That route'} is unavailable. Refresh or choose another offer.`;
+}
 export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { url: string, wallet: WalletSession | null, onWallet: (wallet: WalletSession | null, expected: WalletSession | null) => void, lifecycle: WalletLifecycle, walletView: WalletView }) {
  const review = parseReview(url);
  const draft = review === 'invalid' ? null : review;
@@ -102,7 +106,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const badSize = Number(quoteAmount)>(config?.maxTradeUsd??5000) || (quoteAmount.split('.')[1]?.length??0)>(side==='buy'?6:18);
  const invalidAmount = badSize || quoteAmount.length>32 || !/^\d+(\.\d+)?$/.test(quoteAmount) || !/[1-9]/.test(quoteAmount);
  const quoting = !extra && page === '/compare' && !!ticker && !invalidAmount && (!quoteState || quoteState.key !== quoteKey || quoteState.refresh !== quoteRefresh || quoteState.loading);
- const quoteError = quoteState?.key === quoteKey && quoteState.refresh === quoteRefresh ? quoteState.error : null;
+ const quoteError = quoteState?.key === quoteKey ? quoteState.error : null;
  const selectedId = quoteState?.key === quoteKey ? quoteState.selectedId : '';
  const requestRef = useRef({ key: quoteKey, refresh: quoteRefresh, page, wallet }); requestRef.current = { key: quoteKey, refresh: quoteRefresh, page, wallet };
  const selectRoute = (id: string) => setQuoteState(state => state && state.key === quoteKey ? { ...state, selectedId: id, chooseAgain: false, unavailableIssuer: undefined } : state);
@@ -136,7 +140,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
    setQuoteState({ key: quoteKey, refresh: quoteRefresh, value, selectedId: value.routes[0]?.routeId ?? '', loading: false, error: null, chooseAgain: false });
    return;
   }
-  setQuoteState(state => ({ key: quoteKey, refresh: quoteRefresh, unavailableIssuer: state?.key === quoteKey ? state.unavailableIssuer : undefined, value: state?.key === quoteKey ? state.value : null, selectedId: state?.key === quoteKey ? state.selectedId : '', loading: true, error: null, chooseAgain: state?.key === quoteKey ? state.chooseAgain : false }));
+  setQuoteState(state => ({ key: quoteKey, refresh: quoteRefresh, unavailableIssuer: state?.key === quoteKey ? state.unavailableIssuer : undefined, value: state?.key === quoteKey ? state.value : null, selectedId: state?.key === quoteKey ? state.selectedId : '', loading: true, error: state?.key === quoteKey ? state.error : null, chooseAgain: state?.key === quoteKey ? state.chooseAgain : false }));
   const current = () => active && requestRef.current.key === quoteKey && requestRef.current.refresh === quoteRefresh && requestRef.current.page === '/compare';
   const timer = setTimeout(() => { client.quote({ ticker, side, amount: quoteAmount, ...(quote ? { slippageBps: quote.slippageBps } : {}) }, controller.signal).then(value => { if (current()) setQuoteState(state => state ? completeCompareQuote(state, quoteKey, quoteRefresh, forTarget(value), !sellTarget && draft?.side === side ? draft : null) : state) }).catch(e => { if (current() && !controller.signal.aborted) setQuoteState(state => state && state.key === quoteKey && state.refresh === quoteRefresh ? { ...state, loading: false, error: quoteFailure(e, side) } : state) }) }, 350);
   return () => { active = false; clearTimeout(timer); controller.abort() };
@@ -252,8 +256,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        onSelect={id=>{setChoice(null);selectRoute(id)}} loading={quoting} error={quoteError?.message || ''} priceLoading={boardLoading} expired={expired}
        other={{...external,active:outside?.address??picked,pick:address=>setChoice({key:ticker,address}),now}} side={side} unit={unit} />
      </div>
-     {quoteError && !quoteError.field && !quoteOpen && <p role="alert" className="field-error">{quoteError.message}</p>}
-     {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p className="notice" role="status">{unavailableIssuer ? issuerName(unavailableIssuer) : 'That route'} is unavailable. Refresh or choose another offer.</p>}
+     {quoteError && !quoteError.field && !quoteOpen && !quote && <p role="alert" className="field-error">{quoteError.message}</p>}
+     {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p className="notice" role="status">{reselectionMessage(quoteBlocked ? null : quote, unavailableIssuer)}</p>}
      <SelectedOffer route={selected} unavailableIssuer={unavailableIssuer} offer={outside} unit={unit} side={side}
        expired={comparing ? !!outside?.result && !(Date.parse(outside.result.expiresAt) > now) : quoteBlocked}
        open={quoteOpen} onToggle={() => setQuoteOpen(open => !open)}/>
@@ -273,9 +277,9 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         <strong className="estimated-output" title={exactOutput}>{compactDecimal(exactOutput, 8)} {priced && <small>{side === 'buy' ? priced.symbol : 'USDG'}</small>}</strong>
         {priced && side === 'buy' && <p>Equivalent to {shareEquivalent(priced.expectedShares, ticker)}</p>}
        </div>
-       {quote && (quoting || quoteError || expired) && <p className="quote-status" role="status">{quoting ? 'Refreshing quote…' : quoteError ? 'Refresh failed. The previous quote cannot be used.' : 'Quote expired. Refresh it to continue.'}</p>}
+       {quote && (quoting || (expired && !quoteError)) && <p className="quote-status" role="status">{quoting ? 'Refreshing quote…' : 'Quote expired. Refresh it to continue.'}</p>}
        {priced?.flags.map(flag => <p className="route-disclaimer" role="status" key={flag}>{quoteFlagMessage(flag)}</p>)}
-       {quoteError && !quoteError.field && <p className="field-error" role="alert">{quoteError.message}</p>}
+       {quoteError && !quoteError.field && !quote && <p className="field-error" role="alert">{quoteError.message}</p>}
        {(expired || quoteError?.retry || (quote && quoteError) || eligibilityError) && <Button variant="outline" disabled={buildOpen} onClick={() => { setQuoteRefresh(n => n + 1); setRefresh(n => n + 1) }}>{eligibilityError ? 'Refresh quote and eligibility' : 'Refresh quote'}</Button>}
        {config?.mode === 'trade' && <>{(!eligibility?.canTrade || !wallet || !config.routingEnabled || eligibilityError) && <div className="eligibility-result refused" role="status"><Info size={14} aria-hidden="true" /><p>{eligibilityMessage(eligibility, eligibilityError, config.routingEnabled, !!wallet)}</p></div>}<Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button></>}
        {quote && <><div className="dashboard-disclosure market-disclosure">
