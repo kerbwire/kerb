@@ -4,7 +4,7 @@ import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './Histo
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
 import { WatchPlot } from './PriceHistory';
-import { compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
+import { BoardNotice, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
 import { ReferenceDetail } from './ReferenceDetail';
 import { isReference } from './references';
 
@@ -26,11 +26,12 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   </>;
 }
 
-export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch, loadingReferences }: DirectoryProps & { loadingReferences?: boolean }) {
+export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences }: DirectoryProps & { loadingReferences?: boolean }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selection, setSelection] = useState('');
   const prices = useRef<HTMLElement>(null);
+  const markFor = useDirectoryMarks({ board, boardLoading, boardError });
   function showTicker(ticker: string) {
     setSelection(ticker);
     const chart = prices.current;
@@ -75,15 +76,14 @@ export function Watchlist({ assets, board, boardError, boardLoading, watch, togg
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? 'Saved assets unavailable.' : 'Your watchlist is empty.'}</strong> Star an asset to save it here.
       </div>}
-      {boardError && shown.some(item => !isReference(item) && !extraMarket(item)) &&
-        <p role="status">{boardError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
+      <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
       <div className="watch-label"><span>{count}</span>Reference price</div>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? 'Suggested assets' : 'Saved assets'}>
         {shown.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
             <span className="watch-symbol"><strong>{item.ticker}</strong>{item.ticker !== item.name.toUpperCase() && <small title={item.name}>{item.name}</small>}</span>
-            <span className="watch-value"><ReferenceMark asset={item} board={board} boardLoading={boardLoading}/></span>
+            <span className="watch-value"><ReferenceMark mark={markFor(item)}/></span>
           </button>
           <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggleWatch}/>
         </div>)}
@@ -95,7 +95,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, watch, togg
         ? <ReferenceDetail asset={asset} saved={watchSet.has(asset.ticker)} toggleWatch={toggleWatch} inWatchlist/>
         : <>
           <div className="watch-focus"><AssetLogo ticker={asset.ticker}/><h2>{asset.ticker}</h2><span>{asset.name}</span>
-            <span className="watch-mobile"><ReferenceMark asset={asset} board={board} boardLoading={boardLoading}/></span></div>
+            <span className="watch-mobile"><ReferenceMark mark={markFor(asset)}/></span></div>
           {hasHistory ? <WatchHistory key={asset.ticker} chart={chart} probe={board?.probeUsd}/> :
             <p className="watch-no-chart">Open Compare for current {asset.ticker} offers.</p>}
           <a href={compareLink(asset.ticker)} className="desk-cta">Compare <span className="watch-desktop">issuers</span><span className="watch-mobile">{asset.ticker}</span></a>

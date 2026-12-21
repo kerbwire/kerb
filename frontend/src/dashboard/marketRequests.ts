@@ -11,8 +11,11 @@ export const readStartupConfig = startupConfigReader(() => customer.config());
 
 export function needsIssuerBoard(
   page: string, ticker: string, native: Asset[] | null, saved: string[], directory: Asset[], waiting: boolean,
+  mode?: ApiConfig['mode'],
 ): boolean {
-  if (page === '/compare') return !!ticker && !!native?.some(a => a.ticker === ticker);
+  // One comparison already includes its own reference. Only trading deployments
+  // need the broader board for balance sizing. Wait for mode before requesting it.
+  if (page === '/compare') return mode === 'trade' && !!ticker && !!native?.some(a => a.ticker === ticker);
   if (page !== '/watchlist') return page === '';
   if (!saved.length) return true; // suggested markets
   if (!native) return false;

@@ -4,10 +4,12 @@ import { ChevronDown, Search, Star, X } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { boardRow } from '../live';
+import { boardCoverage, coverageMessage, referenceStatus } from './priceAvailability';
 import { issuerName, referencePriceLabel } from './presentation';
 
 export type DirectoryProps = {
   assets: Asset[]; board: Board | null; boardError: string; boardLoading: boolean;
+  refreshBoard?: () => void; boardRefreshing?: boolean;
   watch: string[]; toggleWatch: (ticker: string) => void;
 };
 
@@ -26,22 +28,59 @@ export function marketIssuers(asset: Asset) {
   return Array.from(new Set([...asset.listings.map(l => issuerName(l.issuer)), 'xStocks', ...(asset.ticker === 'COIN' ? [] : ['Ondo GM'])]));
 }
 
-export function ReferenceMark({ asset, board, boardLoading }: Pick<DirectoryProps,'board'|'boardLoading'> & { asset: Asset }) {
+type DirectoryMark = {
+  label: string;
+  time?: string;
+  value?: string;
+  status?: 'Loading' | 'Stale' | 'Halted' | 'View quotes';
+};
+
+// Use the same state for price cells, timestamps, watchlist and accessible link names.
+export function useDirectoryMarks({ board, boardLoading, boardError }: Pick<DirectoryProps, 'board'|'boardLoading'|'boardError'>) {
   const feed = useContext(ReferenceContext);
-  if (isReference(asset)) {
-    const p = feed.prices[asset.ticker];
-    if (!p || p.ticker !== asset.ticker) return <span className="desk-missing" aria-label="Reference price unavailable">—</span>;
-    if (p.halted || p.stale) return <small>{p.halted ? 'Halted' : 'Stale'}</small>;
-    const label = 'Robinhood reference price · $' + p.mid + ' · ' + p.generatedAt;
-    return <span className="desk-price" title={label} aria-label={label}>${prices.format(Number(p.mid))}</span>;
-  }
-  if (extraMarket(asset)) return <small>View quotes</small>;
-  const r = boardRow(board, asset.ticker)?.reference;
-  if (!r) return <span className="desk-missing" aria-label={boardLoading ? 'Loading prices' : 'Reference price unavailable'}>
-    {boardLoading ? <span className="price-placeholder" /> : '—'}
-  </span>;
-  const source = referencePriceLabel(r.source) + ' · $' + r.mid + ' · ' + r.generatedAt;
-  return <span className="desk-price" title={source} aria-label={source}>${prices.format(Number(r.mid))}</span>;
+  const now = Date.now();
+  const missing: DirectoryMark = { label: 'Reference price unavailable' };
+  return (asset: Asset): DirectoryMark => {
+    if (extraMarket(asset)) return { label: 'View quotes', status: 'View quotes' };
+    if (isReference(asset)) {
+      const p = feed.prices[asset.ticker];
+      if (!p || p.ticker !== asset.ticker) return missing;
+      const status = p.halted ? 'Halted' : feed.failed || p.stale ? 'Stale' : null;
+      if (status) return { label: status + ' reference price', time: p.generatedAt, status };
+      return { label: 'Robinhood reference price · $' + p.mid + ' · ' + p.generatedAt, time: p.generatedAt, value: p.mid };
+    }
+    const row = boardRow(board, asset.ticker);
+    const price = row?.reference;
+    if (!price && boardLoading) return { label: 'Loading prices', status: 'Loading' };
+    const status = referenceStatus(price, row?.listings ?? [], now, !!boardError);
+    if (status === 'Unavailable') return missing;
+    if (status) return { label: status + ' reference price', time: price?.generatedAt, status };
+    if (!price) return missing;
+    return { label: referencePriceLabel(price.source) + ' · $' + price.mid + ' · ' + price.generatedAt,
+      time: price.generatedAt, value: price.mid };
+  };
+}
+
+export function ReferenceMark({ mark }: { mark: DirectoryMark }) {
+  if (mark.value) return <span className="desk-price" title={mark.label} aria-label={mark.label}>${prices.format(Number(mark.value))}</span>;
+  if (mark.status && mark.status !== 'Loading') return <small>{mark.status}</small>;
+  return <span className="desk-missing" aria-label={mark.label}>{mark.status === 'Loading' ? <span className="price-placeholder"/> : '—'}</span>;
+}
+
+export function BoardNotice({ assets, board, boardError, refreshBoard, boardRefreshing }: Pick<DirectoryProps,
+  'assets'|'board'|'boardError'|'refreshBoard'|'boardRefreshing'>) {
+  if (!assets.some(a => !isReference(a) && !extraMarket(a))) return null;
+  const coverage = !boardError && board ? boardCoverage(assets, board) : undefined;
+  const message = boardError || (coverage && coverageMessage(coverage));
+  if (!message) return null;
+  return <div className="market-availability">
+    <span role="status">{coverage && (coverage.buys || coverage.sells) ?
+      <><span className="sr-only">{message}</span><span aria-hidden="true" className="price-counts"><span>Robinhood Chain</span>
+        <span>Buy {coverage.buys}/{coverage.total} · Sell {coverage.sells}/{coverage.total}</span></span></> : message}</span>
+    {refreshBoard && <button type="button" onClick={refreshBoard} disabled={boardRefreshing} aria-label="Refresh Robinhood Chain prices">
+      {boardRefreshing ? 'Checking…' : 'Refresh'}
+    </button>}
+  </div>;
 }
 
 export function SearchBox({ value, onChange, label, placeholder, id }: {

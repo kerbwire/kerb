@@ -18,7 +18,7 @@ function questions(mode: ReturnType<typeof accessMode>) {
  ['Why compare the same ticker across issuers?', 'One token doesn’t always represent one share. KERB shows the equivalent number of shares so you can compare offers, then shows the token amount you would receive.'],
  ['Do I need a wallet?', routed ? 'You can check your region and compare offers without a wallet. A trade requires a compatible wallet on Robinhood Chain. Never share your private key or recovery phrase.' : 'No. You can compare prices and save a watchlist without a wallet. KERB never needs your private key or recovery phrase.'],
  ['Can I trade across chains?', 'No. Only eligible Robinhood Chain offers support wallet review. Quotes on other networks are for comparison only.'],
- ['Why might a quote be unavailable?', 'A paused token, limited liquidity or missing market data can prevent a quote. Check the listing for details and try refreshing.'],
+ ['Why might a quote be unavailable?', 'Tokens can be paused or lack liquidity. Gold and credit need Ethereum quotes, which can be temporarily unavailable. Try refreshing in a moment.'],
  ['Can I trade from this dashboard?', routed
    ? 'Open Compare to check your region. Choose a Robinhood Chain offer and review the amount, fees and minimum output. Only your wallet can sign and submit a trade.'
    : mode === 'data'
@@ -61,7 +61,7 @@ export function Home({ config }: { config?: ApiConfig | null } = {}) {
    <div className="hero-copy"><Reveal>
     <IssuerLine />
     <h1>Compare issuers.<br />One <em>ticker</em> at a time.</h1>
-    <p>Compare Stock Tokens, gold and credit across chains.<br className="desktop-break" /> {status}{' '}<TradingAccessLink config={config} /></p>
+    <p>Compare Stock Tokens by price per share.<br className="desktop-break" /> {status}{' '}<TradingAccessLink config={config} /></p>
     <form className="ticker-form liquid-glass" onSubmit={e => { e.preventDefault(); search() }}>
      <Search size={17} />
      <input aria-label="Explore a ticker" placeholder="Search ticker" maxLength={20} value={ticker} onChange={e => setTicker(e.target.value)} />

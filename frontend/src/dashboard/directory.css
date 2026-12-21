@@ -1,4 +1,15 @@
 .desk-overview { --star: 56px; --row: 68px; --cols: minmax(0,1fr) 15.75% 15% 16% 10.6% 13.2% }
+.market-availability {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; padding: 4px 0; color: var(--soft); font-size: 13px;
+  font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--rule);
+}
+.price-counts { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; line-height: 1.55 }
+.price-counts span { white-space: nowrap }
+.price-counts span:last-child { color: var(--ink) }
+.market-availability button { min-height: 42px; flex: none; color: var(--teal); font-weight: 600 }
+.market-availability button:disabled { color: var(--dim) }
+.market-availability button:hover:not(:disabled) { text-decoration: underline }
 .directory-tools {
   position: relative; display: flex; align-items: center; height: 112px;
   padding-inline: var(--edge); margin-inline: calc(-1 * var(--edge)); isolation: isolate;

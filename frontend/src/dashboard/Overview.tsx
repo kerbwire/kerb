@@ -1,21 +1,20 @@
 import { isReference, ReferenceContext } from './references';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
-import { type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, extraMarket, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
-import { boardRow } from '../live';
+import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
-import { referencePriceLabel } from './presentation';
 import { Dialog } from '../components/ui/dialog';
 export { Watchlist } from './Watchlist';
 
-export function Overview({ assets, board, boardError, boardLoading, watch, activity, toggleWatch }: DirectoryProps & { activity: ReactNode }) {
+export function Overview({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, activity, toggleWatch }: DirectoryProps & { activity: ReactNode }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string>(groups[0]);
   const [issuer, setIssuer] = useState('All issuers');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const feed = useContext(ReferenceContext);
+  const markFor = useDirectoryMarks({ board, boardLoading, boardError });
   const expanded = assets.some(isReference);
   const issuers = ['All issuers', ...(expanded ? ['Issuer quotes', 'Reference only'] : []), ...new Set(assets.flatMap(marketIssuers))];
   const filtered = assets.filter(a => matchesAsset(a,search) &&
@@ -65,22 +64,19 @@ export function Overview({ assets, board, boardError, boardLoading, watch, activ
       {groups.map(g => <button key={g} onClick={() => setCategory(g)} aria-pressed={category === g}>{g}</button>)}
     </div>
     {(feed.failed || (expanded && !assets.some(a => isReference(a) && feed.prices[a.ticker]))) && <p role="status">Additional share prices unavailable. <button className="underline" onClick={feed.refresh} disabled={feed.pending}>Retry</button></p>}
-    {boardError && filtered.some(a => !isReference(a) && !extraMarket(a)) && <p role="status">{boardError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
+    <BoardNotice assets={filtered} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
     <div className="directory-labels"><span>Asset <span aria-live="polite">· {filtered.length}</span></span>
-      <span className="directory-type">Type</span><span>Issuers</span><span>Reference<span className="directory-wide"> price</span></span>
+      <span className="directory-type">Type</span><span title="Supported issuers. Quote availability varies.">Issuers</span><span>Reference<span className="directory-wide"> price</span></span>
       <span className="directory-stamp">As of (UTC)</span></div>
     {filtered.length ? <div key={JSON.stringify([category,issuer,search])} className="directory-rows desk-scroll" role="region" aria-label="Asset directory" tabIndex={0}>
       {filtered.map(asset => {
         const referenceOnly = isReference(asset);
-        const mark = referenceOnly ? feed.prices[asset.ticker] : null;
-        const r = referenceOnly ? null : boardRow(board, asset.ticker)?.reference;
-        const asOf = mark?.generatedAt ?? r?.generatedAt;
+        const mark = markFor(asset);
+        const asOf = mark.time;
         const names = marketIssuers(asset);
-        const label = referenceOnly
-          ? 'View reference for ' + asset.ticker + ' (' + asset.name + '), reference only, ' +
-            (!mark ? 'price unavailable' : mark.halted ? 'halted' : mark.stale ? 'stale' : mark.mid + ' USD per share, ' + mark.generatedAt)
-          : 'Compare ' + asset.ticker + ' (' + asset.name + '), ' + names.join(', ') +
-            (r ? ', ' + referencePriceLabel(r.source) + ' ' + r.mid + ' USD per share, ' + r.generatedAt : boardLoading && !extraMarket(asset) ? ', loading prices' : '');
+        const label = (referenceOnly
+          ? 'View reference for ' + asset.ticker + ' (' + asset.name + '), reference only, '
+          : 'Compare ' + asset.ticker + ' (' + asset.name + '), ' + names.join(', ') + ', ') + mark.label;
         return <div className="directory-line" key={asset.ticker}>
           <SaveAsset ticker={asset.ticker} saved={watch.includes(asset.ticker)} toggle={toggleWatch}/>
           <a className="directory-row" href={compareLink(asset.ticker)} aria-label={label}>
@@ -90,7 +86,7 @@ export function Overview({ assets, board, boardError, boardLoading, watch, activ
             <span className="directory-issuers" title={referenceOnly ? 'Underlying price only' : names.join(', ')}>
               {referenceOnly ? <span className="directory-reference">Price only</span> : names.map(name => <IssuerLogo issuer={name} key={name}/>)}
             </span>
-            <span className="directory-value"><ReferenceMark asset={asset} board={board} boardLoading={boardLoading}/></span>
+            <span className="directory-value"><ReferenceMark mark={mark}/></span>
             <time className="directory-stamp" dateTime={asOf}>{asOf && Number.isFinite(Date.parse(asOf)) ? utc.format(Date.parse(asOf)) : '—'}</time>
             <span className="directory-compare">{referenceOnly ? 'Details' : 'Compare'}</span>
           </a>
