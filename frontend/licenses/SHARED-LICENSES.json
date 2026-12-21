@@ -1,0 +1,18 @@
+[
+  {
+    "package": "decimal.js",
+    "version": "10.6.0",
+    "license": "MIT",
+    "notices": [
+      "licenses/packages/decimal.js_10.6.0/LICENCE.md"
+    ]
+  },
+  {
+    "package": "zod",
+    "version": "4.6.7",
+    "license": "MIT",
+    "notices": [
+      "licenses/packages/zod_4.6.7/LICENSE"
+    ]
+  }
+]
