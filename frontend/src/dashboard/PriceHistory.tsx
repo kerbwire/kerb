@@ -30,7 +30,7 @@ type Plot = {
   flat: boolean;
 };
 
-function makePlot(history: PremiumHistory, rows: HistoryRow[]): Plot | null {
+function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): Plot | null {
   const reference: Series = { key: 'reference', label: 'Reference', samples: [] };
   const buySeries = new Map<string, Series>();
   const observations: Observation[] = [];
@@ -81,10 +81,15 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[]): Plot | null {
   const y = (price: number) => (high - price) / (high - low) * 100;
   const precision = Math.min(8, Math.max(2, Math.ceil(-Math.log10((high - low) / 2))));
   const axisPrice = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: precision, maximumFractionDigits: precision });
-  const yTicks = [high, (high + low) / 2, low].map(price => axisPrice.format(price));
+  const yTicks = Array.from({ length: watch ? 7 : 3 }, (_, i) => {
+    const price = high - i * (high - low) / (watch ? 6 : 2);
+    return watch ? axisPrice.format(price).replace('$','') : axisPrice.format(price);
+  });
   const step = (tickSteps.find(step => step * minute >= span / 4) ?? Math.ceil(span / (4 * 1_440 * minute)) * 1_440) * minute;
   const xTicks = [];
-  for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
+  if (watch) {
+    for (let i = 0; i <= 4; i++) xTicks.push({ x: i * 25, text: clock.format(start + i * span / 4) });
+  } else for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
     xTicks.push({ x: x(time), text: step >= intervals['1d'] || (span >= 18 * intervals['1h'] && time % intervals['1d'] === 0) ? day.format(time) : clock.format(time) });
   }
 
@@ -103,10 +108,12 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[]): Plot | null {
     }
     return { key: line.key, label: line.label, className, path, dots };
   });
+  if (watch && series.at(-1)?.key === reference.key) series.unshift(series.pop()!);
   return { observations, series, x, y, yTicks, xTicks, start, span, flat: min === max };
 }
 
-function HistoryPlot({ plot }: { plot: Plot }) {
+const watchCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+function HistoryPlot({ plot, watch = false }: { plot: Plot; watch?: boolean }) {
   const [selectedTime, select] = useState<number>();
   const { observations, series, x, y, yTicks, xTicks, start, span, flat } = plot;
   const lastIndex = observations.length - 1;
@@ -131,20 +138,21 @@ function HistoryPlot({ plot }: { plot: Plot }) {
   return <>
     <dl className="price-history-legend" aria-label="Prices at the inspected time in USD per share">
       {series.map(({ key, label, className }) => <div key={key} className={className}>
-        <dt><svg viewBox="0 0 18 4" aria-hidden="true"><path d="M0 2H18" /></svg>{label}</dt>
-        <dd>{usd(values.get(key)?.raw)}</dd>
+        <dt><svg viewBox="0 0 18 4" aria-hidden="true"><path d="M0 2H18" /></svg>{watch ? label.replace(/ [^ ]+ buy$/, ' buy') : label}</dt>
+        <dd title={usd(values.get(key)?.raw)}>{watch && values.has(key) ? watchCurrency.format(values.get(key)!.price) : usd(values.get(key)?.raw)}</dd>
       </div>)}
     </dl>
     <div className="price-history-chart">
       <div className="price-history-y" aria-hidden="true">{yTicks.map((text, i) => <span key={i}>{text}</span>)}</div>
       <div className={`price-history-plot${flat || lastIndex === 0 ? ' price-history-plot-compact' : ''}`}
+        onPointerLeave={watch ? () => select(undefined) : undefined}
         onPointerMove={event => { if (event.pointerType === 'mouse' || event.buttons === 1) inspect(event.currentTarget, event.clientX); }}
         onPointerDown={event => { if (event.isPrimary && event.button === 0) inspect(event.currentTarget, event.clientX); }}>
         {lastIndex > 0 && <input className="price-history-inspector" type="range" min={0} max={lastIndex} value={activeIndex}
           aria-label="Inspect price history" aria-valuetext={valueText}
           onChange={event => select(observations[Number(event.currentTarget.value)].time)} />}
         <svg className="price-history-traces" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path className="price-history-grid" d="M0 0H100M0 50H100M0 100H100" vectorEffect="non-scaling-stroke" />
+          <path className="price-history-grid" d={yTicks.map((_,i) => 'M0 ' + (i * 100 / (yTicks.length - 1)) + 'H100').join('')} vectorEffect="non-scaling-stroke" />
           {series.map(({ key, className, path }) => path && <path key={key} className={className} d={path} vectorEffect="non-scaling-stroke" />)}
         </svg>
         <span className="price-history-cursor" style={{ left: `${x(time)}%` }} aria-hidden="true" />
@@ -158,7 +166,7 @@ function HistoryPlot({ plot }: { plot: Plot }) {
       </div>
       <div className="price-history-x" aria-hidden="true">{xTicks.map(tick => <span key={tick.x} style={{ left: `${tick.x}%`, transform: `translateX(-${tick.x}%)` }}>{tick.text}</span>)}</div>
     </div>
-    <time className="price-history-timestamp" dateTime={iso}>{timestamp}</time>
+    <time className="price-history-timestamp" dateTime={iso} data-inspecting={selectedTime !== undefined}>{timestamp}</time>
   </>;
 }
 
@@ -217,4 +225,13 @@ export function PriceHistory({ history }: { history: PremiumHistory | null }) {
       <PriceTable history={history} rows={data.rows} />
     </>}
   </section>;
+}
+
+export function WatchPlot({ history }: { history: PremiumHistory }) {
+  const plot = useMemo(() => {
+    const rows = history.points.map(point => ({ point, time: Date.parse(point.t) })).sort((a,b) => b.time - a.time);
+    return makePlot(history, rows, true);
+  }, [history]);
+  if (!plot) return <p className="watch-no-chart">No price samples in the last four hours.</p>;
+  return <div className="price-history watch-chart"><HistoryPlot plot={plot} watch /></div>;
 }

@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { LockKeyhole, Search, ShieldCheck, Star } from 'lucide-react';
+import { ChevronDown, LockKeyhole, RefreshCw, Search, ShieldCheck, Star } from 'lucide-react';
 import { createKerbClient, type Asset, type Eligibility, type Markets, type Offer } from '../../../src/client';
 import { cleanSymbol, extraAssets, resolveMarket } from '../../../src/markets/model';
-import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
+import { OfferLine, shortValue } from './OfferLine';
+import { AssetLogo } from '../components/AssetLogo';
 import { Dialog } from '../components/ui/dialog';
 import { decimal } from '../live';
-import { Decimal } from '../../../src/normalize/units';
 import { compactDecimal } from './presentation';
-
-export function concise(value: string) {
-  const n = new Decimal(value);
-  const rounded = n.toSignificantDigits(6, Decimal.ROUND_HALF_UP);
-  return (n.eq(rounded) ? '' : '≈') + decimal(rounded.toFixed());
-}
 
 const client = createKerbClient();
 export const allAssets = (stocks: Asset[]): Asset[] => [
@@ -81,6 +75,7 @@ type ControlsProps = {
   loading: boolean;
   refresh: () => void;
   error: string;
+  reference?: string;
 };
 
 export function CompareControls(p: ControlsProps) {
@@ -105,77 +100,44 @@ export function CompareControls(p: ControlsProps) {
           : category === (extraAssets.find((x) => x.ticker === a.ticker)?.category ?? 'Stocks'))),
   );
   const saved = p.watch.includes(p.asset.ticker);
+  const [editing, setEditing] = useState(false);
+  const amount = !editing && /^\d+(\.\d+)?$/.test(p.amount) ? decimal(p.amount) : p.amount;
+  const buy = p.side === 'buy';
   return (
     <>
-      <div className="market-controls">
-        <div className="asset-choice">
-          <button
-            className="instrument"
-            ref={trigger}
-            aria-haspopup="dialog"
-            onClick={() => {
-              setSearch('');
-              setCategory('All');
-              setOpen(true);
-            }}
-          >
-            <AssetLogo ticker={p.asset.ticker} />
-            <span>
-              {p.asset.ticker}
-              <small>{p.asset.name}</small>
-            </span>
-          </button>
-          <button
-            className="pin-market"
-            aria-label="Save to watchlist"
-            aria-pressed={saved}
-            onClick={() => p.onStar(p.asset.ticker)}
-          >
-            <Star size={16} fill={saved ? 'currentColor' : 'none'} />
-          </button>
+      <div className="deal-start">
+        <div className="desk-segments" role="group" aria-label="Direction">
+          {(['buy', 'sell'] as const).map(s => <button key={s} aria-pressed={p.side === s}
+            onClick={() => { if (s !== p.side) p.onSide(s); }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
         </div>
-        <div className="direction">
-          {(['buy', 'sell'] as const).map((s) => (
-            <button
-              key={s}
-              aria-pressed={s === p.side}
-              onClick={() => {
-                if (s !== p.side) p.onSide(s);
-              }}
-            >
-              {s === 'buy' ? 'Buy' : 'Sell'}
-            </button>
-          ))}
-        </div>
-        <label className="market-amount">
-          <span>{p.side === 'buy' ? 'Spend' : 'Sell'}</span>
-          <input
-            inputMode="decimal"
-            maxLength={32}
-            aria-label="Comparison amount"
-            aria-invalid={!!p.error}
-            aria-describedby={p.error ? 'amount-error' : undefined}
-            placeholder="0"
-            value={p.amount}
-            onChange={(e) => p.onAmount(e.target.value.replace(/,/g, ''))}
-          />
-          <strong>{p.side === 'buy' ? 'USD' : p.unit}</strong>
-        </label>
-        <button
-          className="market-refresh"
-          aria-label="Refresh quotes"
-          title="Refresh quotes"
-          disabled={p.loading}
-          onClick={p.refresh}
-        >
-          Refresh
+        <button className="deal-refresh" aria-label="Refresh quotes" title="Refresh quotes"
+          disabled={p.loading} onClick={p.refresh}>
+          <RefreshCw aria-hidden="true" size={17}/><span>Refresh quotes</span>
         </button>
       </div>
-      {p.error && (
-        <p id="amount-error" className="field-error" role="alert">
-          {p.error}
-        </p>
-      )}
+      <div className="deal-input">
+        <div className="deal-source" data-selling={!buy}>
+          <label className="deal-amount" data-size={amount.length > 10 ? 'long' : amount.length > 6 ? 'medium' : 'short'}>
+            {buy && '$'}
+            <input autoComplete="off" inputMode="decimal" maxLength={32} aria-label="Comparison amount" aria-invalid={!!p.error}
+              aria-describedby={p.error ? 'amount-error' : 'deal-unit'}
+              placeholder="0" value={amount} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+              onChange={e => p.onAmount(e.target.value.replace(/,/g, ''))} />
+            <span id="deal-unit">{buy ? 'Amount in USD' : 'Amount in ' + (p.unit === 'share' ? 'shares' : p.unit)}</span>
+          </label>
+          <span className="deal-link" data-buy={buy}>{buy ? 'in' : p.unit === 'share' ? 'shares' : p.unit === 'vault share' ? 'units' : p.unit}</span>
+          <div className="deal-picker">
+            <button className="deal-instrument" ref={trigger} aria-haspopup="dialog"
+              aria-label={p.asset.ticker + ' ' + p.asset.name} data-length={p.asset.ticker.length > 5 ? 'long' : 'short'}
+              onClick={() => { setSearch(''); setCategory('All'); setOpen(true); }}>
+              <AssetLogo ticker={p.asset.ticker} /><span>{p.asset.ticker}</span><ChevronDown size={20}/>
+            </button>
+            {p.reference && <span title={'$' + p.reference}>${shortValue(p.reference,2,2)} reference</span>}
+          </div>
+        </div>
+        {p.error ? <p id="amount-error" className="field-error" role="alert">{p.error}</p> :
+          <p className="deal-hint">Each offer uses the full amount.</p>}
+      </div>
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -185,6 +147,10 @@ export function CompareControls(p: ControlsProps) {
         description="Search by name, ticker or token symbol."
       >
         <div className="market-chooser">
+          <button className="picker-save" aria-pressed={saved} onClick={() => p.onStar(p.asset.ticker)}>
+            <Star size={16} fill={saved ? 'currentColor' : 'none'}/>
+            {saved ? 'Remove ' + p.asset.ticker + ' from watchlist' : 'Save ' + p.asset.ticker + ' to watchlist'}
+          </button>
           <label>
             <Search size={17} />
             <input
@@ -264,33 +230,10 @@ export function OtherRows({
             aria-pressed={active === o.address}
             onClick={() => pick(o.address)}
           >
-            <span className="quote-bar-label">
-              <IssuerLogo issuer={o.issuer} />
-              <span>
-                {o.issuer} · {o.symbol}
-                <small>{o.network} · USDC</small>
-              </span>
-              <strong title={value ?? undefined}>
-                {!value ? (
-                  'Unavailable'
-                ) : stale ? (
-                  'Expired'
-                ) : (
-                  <>
-                    {concise(value)}{' '}
-                    <span>
-                      {cost
-                        ? 'USD / ' + data.unit
-                        : data.side === 'sell'
-                          ? 'USDC'
-                          : data.unit === 'share'
-                            ? 'shares'
-                            : data.unit}
-                    </span>
-                  </>
-                )}
-              </strong>
-            </span>
+            <OfferLine issuer={o.issuer} symbol={o.symbol} network={o.network} currency="USDC"
+              unit={data.unit} price={r?.price ?? null} output={r?.output ?? null} networkUsd={r?.gasUsd ?? null}
+              cost={cost} active={active === o.address} expired={!!stale}
+              exact={value ? decimal(value) + ' ' + (cost ? 'USD / ' + data.unit : data.side === 'sell' ? 'USDC' : data.unit) : undefined}/>
           </button>
         );
       })}
@@ -328,8 +271,7 @@ export function OtherDetails({
             : 'Estimated proceeds · ' + compactDecimal(decimal(r.output)) + ' USDC'}
         </p>
       </div>
-      <details className="dashboard-disclosure market-disclosure">
-        <summary>Price and fees</summary>
+      <div className="dashboard-disclosure market-disclosure">
         <dl className="quote-details">
           <div>
             <dt>Source</dt>
@@ -369,7 +311,7 @@ export function OtherDetails({
           </div>
         </dl>
         <p>Venue fees are included. Network costs are separate. No funds move between chains.</p>
-      </details>
+      </div>
     </>
   );
 }

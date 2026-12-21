@@ -1,54 +1,81 @@
 import { useState, type ReactNode } from 'react';
-import { Star, Search, X, LoaderCircle } from 'lucide-react';
-import type { Asset, Board } from '../../../src/client';
-import { boardRow, decimal, age } from '../live';
+import { History, SlidersHorizontal, Star } from 'lucide-react';
+import { type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, extraMarket, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
+import { boardRow } from '../live';
 import { matchesAsset } from './Markets';
-import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
-import { Button } from '../components/ui/button';
-import { issuerName, referencePriceLabel } from './presentation';
+import { referencePriceLabel } from './presentation';
+import { Dialog } from '../components/ui/dialog';
+export { Watchlist } from './Watchlist';
 
-type Props = { assets: Asset[], board: Board | null, boardError: string, boardLoading: boolean, watch: string[], toggleWatch: (ticker: string) => void };
-export function Overview({ assets, board, boardError, boardLoading, watch, activity, toggleWatch }: Props & { activity: ReactNode }) {
- const [search, setSearch] = useState('');
- const filtered = assets.filter(a => matchesAsset(a,search));
- return <div className="overview-view">
-  <div className="overview-columns">
-   <section className="market-directory art-panel layer-frame">
-    <div className="directory-heading"><h2>Asset directory</h2><span className="catalog-count">{filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}</span></div>
-    <div className="directory-search"><Search size={17} aria-hidden="true" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets or tickers" aria-label="Search market" />{search && <button aria-label="Clear market search" onClick={() => setSearch('')}><X size={15} /></button>}</div>
-    <div className="market-directory-labels"><span>Asset</span><span>Issuers</span><span>Reference price</span></div>
-    <div className="market-directory-list ticker-scroll" role="region" aria-label="Asset directory" tabIndex={0}>{filtered.map(asset => {
-     const row = boardRow(board, asset.ticker);
-     const extra=extraAssets.find(a=>a.ticker===asset.ticker); return <div className="market-asset-row" key={asset.ticker}>
-      <a href={'/dashboard/compare?ticker=' + encodeURIComponent(asset.ticker)} aria-label={`Compare ${asset.ticker} (${asset.name})${row?.reference ? `, ${referencePriceLabel(row.reference.source)} ${row.reference.mid} USD per share, ${age(row.reference.generatedAt)}` : boardLoading ? ', loading prices' : ''}`}>
-       <span className="market-identity"><AssetLogo ticker={asset.ticker} /><span><strong>{asset.ticker}</strong><small>{asset.name}</small></span></span>
-       <span className="market-listings"><span className="issuer-stack"><MarketLogos asset={asset}/></span></span>
-       <span className="market-mark"><span>{extra?'View quotes':row?.reference ? '$' + decimal(row.reference.mid) : boardLoading ? <span className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</span> : 'Unavailable'}{row?.reference && <small><time dateTime={row.reference.generatedAt} title={referencePriceLabel(row.reference.source)}>{age(row.reference.generatedAt)}</time></small>}</span></span>
-      </a>
-      <button className="watch-toggle" aria-label={`${watch.includes(asset.ticker) ? 'Remove' : 'Add'} ${asset.ticker} ${watch.includes(asset.ticker) ? 'from' : 'to'} watchlist`} aria-pressed={watch.includes(asset.ticker)} onClick={() => toggleWatch(asset.ticker)}><Star size={16} fill={watch.includes(asset.ticker) ? 'currentColor' : 'none'} /></button>
-     </div>
-    })}</div>
-    {!filtered.length && <div className="directory-empty"><Search size={23} aria-hidden="true" /><p>No matching assets.</p><button onClick={() => setSearch('')}>Clear search</button></div>}
-    <div className="directory-footer">{boardError ? <><span>{boardError}</span><Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></> : <a href="/dashboard/compare">Compare assets</a>}</div>
-   </section>
-   <div className="overview-side">
-    <section className="watch-summary art-panel layer-frame"><img className="panel-ornament" src="/media/border-corner-v2.png" alt="" /><div className="panel-heading"><h2>Your watchlist</h2><a href="/dashboard/watchlist" aria-label="Open watchlist">View all</a></div><div className="watch-pills">{watch.length ? watch.slice(0, 5).map(t => <a href={'/dashboard/compare?ticker=' + encodeURIComponent(t)} key={t}><AssetLogo ticker={t} />{t}</a>) : <span>Star an asset to save it here.</span>}</div></section>
-    <section className="recent-summary art-panel layer-frame"><div className="panel-heading"><h2>Recent activity</h2><a href="/dashboard/receipts" aria-label="Open receipts">View all</a></div>{activity ?? <div className="no-records"><p>No trades on this device yet.</p></div>}</section>
-   </div>
-  </div>
- </div>;
-}
-export function Watchlist({ assets, board, boardError, boardLoading, watch, toggleWatch }: Props) {
- const [search, setSearch] = useState(''); const shown = assets.filter(a => watch.includes(a.ticker) && matchesAsset(a,search));
- return <section className="watchlist-view"><div className="watchlist-toolbar"><label className="directory-search"><Search size={17} /><input aria-label="Search watchlist" placeholder="Find a saved ticker" value={search} onChange={e => setSearch(e.target.value)} /></label><Button size="sm" variant="outline" asChild><a href="/dashboard">Add assets</a></Button></div>
-  {boardError && <p role="status">{boardError} <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></p>}
-  {shown.length ? <div className="watchlist-grid">{shown.map(asset => { const row = boardRow(board, asset.ticker);
-     const extra=extraAssets.find(a=>a.ticker===asset.ticker); return <article className="watchlist-card art-panel layer-frame" key={asset.ticker}><img className="panel-ornament" src="/media/border-corner-v2.png" alt="" /><div className="watchlist-card-top"><AssetLogo ticker={asset.ticker} /><button className="watch-toggle" aria-label={`Remove ${asset.ticker} from watchlist`} onClick={() => toggleWatch(asset.ticker)}><Star size={17} fill="currentColor" /></button></div><h2>{asset.ticker}</h2><p>{asset.name}</p><strong className="watchlist-price">{extra?'View quotes':row?.reference ? '$' + decimal(row.reference.mid) : boardLoading ? <span className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</span> : 'Reference price unavailable'}{row?.reference && <small><time dateTime={row.reference.generatedAt} title={referencePriceLabel(row.reference.source)}>{age(row.reference.generatedAt)}</time></small>}</strong><div className="watchlist-card-bottom"><span><MarketLogos asset={asset}/></span><a href={'/dashboard/compare?ticker=' + encodeURIComponent(asset.ticker)}>Compare</a></div></article> })}</div> : <div className="empty-state layer-frame"><Star size={30} /><h2>{search ? 'No matching assets.' : 'Your watchlist is empty.'}</h2><p>{search ? 'Try a different search.' : watch.length ? 'Your saved assets aren’t available in the catalog.' : 'Star an asset to save it here.'}</p>{search ? <Button variant="outline" onClick={() => setSearch('')}>Clear search</Button> : <Button asChild><a href="/dashboard">Browse assets</a></Button>}</div>}
- </section>;
-}
-
-function MarketLogos({asset}:{asset:Asset}){
- const names=asset.ticker==='XAU'?['Paxos Gold','Tether Gold']:asset.ticker==='syrupUSDC'?['Maple']:asset.ticker==='USDY'?['Ondo GM']:Array.from(new Set([...asset.listings.map(l=>issuerName(l.issuer)),'xStocks',...(asset.ticker==='COIN'?[]:['Ondo GM'])]));
- return <>{names.map(name=><IssuerLogo issuer={name} key={name}/>)}</>
+export function Overview({ assets, board, boardError, boardLoading, watch, activity, toggleWatch }: DirectoryProps & { activity: ReactNode }) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<string>(groups[0]);
+  const [issuer, setIssuer] = useState('All issuers');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const issuers = ['All issuers', ...new Set(assets.flatMap(marketIssuers))];
+  const filtered = assets.filter(a => matchesAsset(a,search) &&
+    (category === groups[0] || category === categoryOf(a)) &&
+    (issuer === issuers[0] || marketIssuers(a).includes(issuer)));
+  const saved = watch.filter(t => assets.some(a => a.ticker === t));
+  const clear = () => { setSearch(''); setCategory(groups[0]); setIssuer(issuers[0]); };
+  const filters = <>
+    <Filter label="Asset type" value={category} values={groups} onChange={setCategory} />
+    <Filter label="Issuer" value={issuer} values={issuers} onChange={setIssuer} />
+  </>;
+  return <section className="desk-overview">
+    <div className="directory-tools">
+      <div className="directory-folds" aria-hidden="true" />
+      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder="Search name or ticker" />
+      <div className="directory-filters">{filters}</div>
+      <button className="directory-filter-btn" aria-label="Market filters" aria-haspopup="dialog"
+        data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} title="Market filters" description="Narrow the list by asset or issuer.">
+        <div className="directory-mobile-filters">{filters}
+          <button className="desk-cta" onClick={() => setFiltersOpen(false)}>Show {filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}</button>
+        </div>
+      </Dialog>
+    </div>
+    <div className="directory-summary">
+      <div className="directory-saved">
+        <a href="/dashboard/watchlist" aria-label="Open watchlist"><Star size={20} fill="currentColor" /><span>Watchlist</span><b>Saved</b></a>
+        {saved.length ? <>
+          {saved.slice(0,5).map(t => <a className="directory-saved-item" aria-label={'Compare ' + t} href={compareLink(t)} key={t}><AssetLogo ticker={t}/><span>{t}</span></a>)}
+          {saved.length > 3 && <a className="directory-more" href="/dashboard/watchlist">+{saved.length - 3}</a>}
+          <a className="directory-all" href="/dashboard/watchlist">View all</a>
+        </> : <span>Star an asset to save it here.</span>}
+      </div>
+      <div className="directory-recent">
+        <a href="/dashboard/receipts" aria-label="Open receipts"><History size={21}/> Recent activity</a>
+        {activity ?? <a className="directory-none" href="/dashboard/receipts">No trades on this device yet</a>}
+      </div>
+    </div>
+    <div className="directory-tabs" role="group" aria-label="Asset type">
+      {groups.map(g => <button key={g} onClick={() => setCategory(g)} aria-pressed={category === g}>{g}</button>)}
+    </div>
+    {boardError && <p role="status">{boardError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
+    <div className="directory-labels"><span>Asset <span aria-live="polite">· {filtered.length}</span></span>
+      <span className="directory-type">Type</span><span>Issuers</span><span>Reference<span className="directory-wide"> price</span></span>
+      <span className="directory-stamp">As of (UTC)</span></div>
+    {filtered.length ? <div key={JSON.stringify([category,issuer,search])} className="directory-rows desk-scroll" role="region" aria-label="Asset directory" tabIndex={0}>
+      {filtered.map(asset => {
+        const r = boardRow(board, asset.ticker)?.reference;
+        const names = marketIssuers(asset);
+        return <div className="directory-line" key={asset.ticker}>
+          <SaveAsset ticker={asset.ticker} saved={watch.includes(asset.ticker)} toggle={toggleWatch}/>
+          <a className="directory-row" href={compareLink(asset.ticker)}
+            aria-label={'Compare ' + asset.ticker + ' (' + asset.name + '), ' + names.join(', ') +
+              (r ? ', ' + referencePriceLabel(r.source) + ' ' + r.mid + ' USD per share, ' + r.generatedAt : boardLoading && !extraMarket(asset) ? ', loading prices' : '')}>
+            <span className="directory-asset"><AssetLogo ticker={asset.ticker}/><span>
+              <strong>{asset.ticker}</strong><small title={asset.name}>{asset.name}</small></span></span>
+            <span className="directory-type">{typeOf(asset)}</span>
+            <span className="directory-issuers" title={names.join(', ')}>{names.map(name => <IssuerLogo issuer={name} key={name}/>)}</span>
+            <span className="directory-value"><ReferenceMark asset={asset} board={board} boardLoading={boardLoading}/></span>
+            <time className="directory-stamp" dateTime={r?.generatedAt}>{r && Number.isFinite(Date.parse(r.generatedAt)) ? utc.format(Date.parse(r.generatedAt)) : '—'}</time>
+            <span className="directory-compare">Compare</span>
+          </a>
+        </div>;
+      })}
+    </div> : <div className="desk-empty"><h2>No matching assets.</h2><p>Try a different ticker or issuer.</p><button className="desk-outline" onClick={clear}>Clear filters</button></div>}
+  </section>;
 }
