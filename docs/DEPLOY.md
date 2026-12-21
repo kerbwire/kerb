@@ -22,7 +22,7 @@ From a checkout of the release commit (Bun 1.4.5, Node 24, pnpm 11.25.0):
 ```bash
 bun --no-env-file install --frozen-lockfile --ignore-scripts
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
-bun --no-env-file test
+bun --no-env-file test --isolate ./test
 bun run typecheck
 pnpm --dir frontend test
 bun --no-env-file test ./frontend/tests/*.test.ts ./frontend/tests/*.test.tsx

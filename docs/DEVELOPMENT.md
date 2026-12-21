@@ -39,7 +39,7 @@ Review the [acceptance checklist](ACCEPTANCE.md), [release and recovery guide](D
 Record the revision with `git rev-parse HEAD`. Use a clean checkout and the [release checks](DEPLOY.md#2-build-and-identify-a-candidate). Server-side audit scope: `src/` (REST/admin, MCP, quotes and feeds, wallet payloads, settlement, receipts and client), `migrations/`, `scripts/`, and the release, package and lockfile configuration. `test/` supplies behavioral evidence. Frontend UI and external contracts, issuers, RPCs, KMS and hosting are not audited code; none of their assurances follow from a local pass.
 
 ```bash
-bun --no-env-file test --coverage --coverage-reporter=lcov ./test
+bun --no-env-file test --isolate --coverage --coverage-reporter=lcov ./test
 sh scripts/verify-money.sh  # Z3 4.15.4; exact arithmetic model only
 npm exec --ignore-scripts --yes --package=@stryker-mutator/core@10.1.1 -- stryker run --concurrency 6
 ```

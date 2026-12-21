@@ -53,7 +53,7 @@ jobs:
           bun --no-env-file run typecheck
           bun --no-env-file scripts/address-index.ts --check
           bun --no-env-file scripts/check-notices.mjs
-          bun --no-env-file test ./test
+          bun --no-env-file test --isolate ./test
           (
             cd frontend
             node --test tests/*.test.mjs
