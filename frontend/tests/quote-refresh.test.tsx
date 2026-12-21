@@ -2,7 +2,7 @@ import { parseReview, reviewPath } from '../../src/markets/review';
 import { describe, expect, test } from 'bun:test';
 import { createKerbClient, type Quote, type RouteOption } from '../../src/client';
 import { refreshSelectedQuote, secondsUntilExpiry } from '../src/dashboard/quoteRefresh';
-import { completeCompareQuote, quoteForContext, type CompareQuoteState } from '../src/Dashboard';
+import { completeCompareQuote, quoteForContext, reselectionMessage, type CompareQuoteState } from '../src/Dashboard';
 
 const token = '0x1111111111111111111111111111111111111111';
 const payment = '0x2222222222222222222222222222222222222222';
@@ -62,7 +62,10 @@ describe('compare quote state', () => {
     expect(missing.chooseAgain).toBe(true);
     expect(missing.unavailableIssuer).toBe('ondo');
     expect(missing.value?.routes).toEqual([nextRoute]);
-    expect(completeCompareQuote(missing, pending.key, 2, next).selectedId).toBe('');
+    expect(reselectionMessage(missing.value, missing.unavailableIssuer)).toContain('Ondo GM is unavailable');
+    const restored = completeCompareQuote(missing, pending.key, 2, next);
+    expect(restored.selectedId).toBe('');
+    expect(reselectionMessage(restored.value, restored.unavailableIssuer)).toContain('Ondo GM has new prices');
     expect(completeCompareQuote(pending, 'AAPL|buy|1.00', 2, next)).toBe(pending);
     expect(completeCompareQuote(pending, pending.key, 1, next)).toBe(pending);
     const initial = completeCompareQuote({ ...pending, value: null, selectedId: '' }, pending.key, 2, next);

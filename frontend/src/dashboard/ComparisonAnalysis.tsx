@@ -138,7 +138,7 @@ export function ComparisonAnalysis({
           referencePriceLabel(reference.source) + ' · $' + decimal(reference.mid) + ' · ' + relativeAge(reference.generatedAt)
           : priceLoading ? 'Loading prices…' : 'Reference price unavailable'}</span>}
         {count > 0 && pending && <p role="status" className="sr-only">{quote ? 'Refreshing quote…' : 'Loading live routes…'}</p>}
-        {quote && error && <p role="status">Refresh failed. Refresh before review.</p>}
+        {quote && error && !loading && <p role="status">Refresh failed. Try refreshing the quote.</p>}
         {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
         {stocks && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
         {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}
