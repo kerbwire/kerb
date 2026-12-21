@@ -68,3 +68,16 @@ test('a paused, missing or tester configuration never advertises active public t
     expect(dashboard).not.toContain('kerb-access-link');
   }
 });
+
+test('the hero shows the complete configured address after search, including its copy target', () => {
+  const tokenCa = '0x' + '1234'.repeat(10);
+  for (const config of [trade, data]) {
+    const hero = (value: ApiConfig) => onSite(value, 'https://kerbfi.com').landing
+      .split('<section class="hero"')[1].split('</section>')[0];
+    expect(hero(config)).not.toContain('kerb-ca-pill');
+    const result = hero({ ...config, tokenCa }).split('</form>')[1];
+    expect(result).toContain('kerb-ca-pill--hero');
+    expect(result).toContain(`data-ca="${tokenCa}"`);
+    expect(result).toContain(`<code class="kerb-ca-value">${tokenCa}</code>`);
+  }
+});

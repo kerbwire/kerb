@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { ApiConfig } from '../../../src/client';
 
-type Placement = 'landing' | 'menu' | 'console';
+type Placement = 'landing' | 'hero' | 'menu' | 'console';
 
 export function formatContractAddress(address: string): string {
   const trimmed = address.trim();
@@ -38,11 +38,7 @@ async function writeClipboard(value: string): Promise<boolean> {
   return ok;
 }
 
-/**
- * Prestaged one-click copyable token contract address pill.
- * Stays hidden when `config.tokenCa` is unset; activating `KERB_TOKEN_CA` on the server
- * makes it appear immediately on both the landing header and dashboard header.
- */
+// Use the same configured address in the hero and compact navigation controls.
 export function ContractAddress({ config, placement }: { config?: ApiConfig | null; placement: Placement }) {
   const address = config?.tokenCa?.trim();
   const [copied, setCopied] = useState(false);
@@ -74,7 +70,7 @@ export function ContractAddress({ config, placement }: { config?: ApiConfig | nu
       aria-label={copied ? 'Contract address copied' : `Copy contract address ${address}`}
     >
       <span className="kerb-ca-label">CA</span>
-      <code className="kerb-ca-value">{copied ? 'Copied' : formatContractAddress(address)}</code>
+      <code className="kerb-ca-value">{placement === 'hero' ? address : copied ? 'Copied' : formatContractAddress(address)}</code>
       <span className="kerb-ca-icon" aria-hidden="true">
         {copied ? <Check size={13} /> : <Copy size={13} />}
       </span>

@@ -8,6 +8,7 @@ import { Reveal, Scene, WordReveal } from './components/motion';
 import { BorderFrame } from './components/BorderFrame';
 import { IssuerLine, LandingComparison, useLandingBoard } from './components/LandingComparison';
 import { Roadmap } from './components/Roadmap';
+import { ContractAddress } from './components/ContractAddress';
 import { accessMode } from './components/accessMode';
 import type { ApiConfig } from '../../src/client';
 
@@ -67,6 +68,7 @@ export function Home({ config }: { config?: ApiConfig | null } = {}) {
      <input aria-label="Explore a ticker" placeholder="Search ticker" maxLength={20} value={ticker} onChange={e => setTicker(e.target.value)} />
      <Button type="submit">Compare</Button>
     </form>
+    <ContractAddress config={config} placement="hero" />
     <small className="issuer-note">Kerb is independent of Robinhood Markets, Inc.<br />No affiliation or endorsement is implied.</small>
    </Reveal></div>
    <div className="hero-bottom"><span>3 networks · API &amp; MCP</span><a href="#example">See an example</a></div>

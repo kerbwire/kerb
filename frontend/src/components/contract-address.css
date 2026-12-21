@@ -52,6 +52,44 @@
   .kerb-ca-pill:hover .kerb-ca-icon { color: #c5ecd6 }
 }
 
+.kerb-ca-pill--hero {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 14px;
+  gap: 10px;
+  margin: 12px auto 0;
+}
+.kerb-ca-pill--hero .kerb-ca-value {
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.landing-page .hero-copy .kerb-ca-pill--hero + .issuer-note { margin-top: 9px }
+@media (min-width: 741px) {
+  /* Keep the mascot below the address and disclosure on shorter screens. */
+  .landing-page .hero:has(.kerb-ca-pill--hero) .hero-art .scene {
+    max-width: clamp(585px, 115svh - 306px, 784px);
+  }
+  .landing-page .hero-copy:has(.kerb-ca-pill--hero) p {
+    max-width: 620px;
+    margin-block: 16px 19px;
+  }
+  .landing-page .hero-copy:has(.kerb-ca-pill--hero) .issuer-line { margin-bottom: 20px }
+}
+@media (max-width: 740px) {
+  .kerb-ca-pill--hero { padding: 6px 10px; gap: 7px; min-height: 44px }
+  .kerb-ca-pill--hero .kerb-ca-value { font-size: clamp(11px, 2.91vw, 13px) }
+  .landing-page .hero-copy:has(.kerb-ca-pill--hero) p { margin-block: 14px 18px }
+}
+@media (max-width: 384px) {
+  .kerb-ca-pill--hero .kerb-ca-value { font-size: 12px; max-width: 21ch }
+}
+
 .kerb-ca-pill--menu {
   width: 100%;
   justify-content: center;
