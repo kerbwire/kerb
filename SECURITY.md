@@ -1,0 +1,26 @@
+# Reporting a security issue in Kerb
+
+Report suspected vulnerabilities directly to a Kerbwire owner through an established private channel. Keep exploit details and incident evidence out of issues, commits and pull requests. Before launch, assign a primary and backup responder and confirm how to reach them.
+
+Include the affected version or `/v1/health` commit, what you observed, and why it matters. Redact RPC URLs, account credentials, session data and any signed-but-unbroadcast material. Kerb staff will never need your seed phrase or private key. Do not test against user wallets, move funds or modify production data to demonstrate an issue.
+
+If a production credential has leaked, notify the operator privately and rotate it promptly. If settlement or the transaction builder may be affected, the operator should pause new builds, preserve recovery by original transaction hash, and follow the [recovery runbook](docs/DEPLOY.md).
+
+## Kerb authorities
+
+Assign a primary operator and backup for each operational role before deployment.
+
+| Authority | Holder and allowed operations |
+| --- | --- |
+| User wallet | User only: signs the declaration, exact Permit2 permissions and swaps. Kerb cannot move or recover user funds. |
+| Approval records | Scope approver signs and retains the originals. The on-call operator records or revokes approved region hashes. The application does not grant approval. |
+| Operator ingress and `ADMIN_TOKEN` | On-call operator and backup: pause, unpause and manage approval records. Use named logins at private ingress and reconcile its logs with the application audit log, which records `admin`. Rotate the token on handoff. |
+| Deployment and edge configuration | Release operator pins the image and configures edge, DB, RPC and routing; a second person reviews the digest, geography and activation. Neither role can sign user transactions. |
+| Receipt signing and fee wallet | API/worker identity signs receipts with the designated KMS key. The team's receive-only multisig controls collected fees. Neither authority can sign a user's swap. |
+| Monitoring | On-call operator and backup. Separate read-only DB identity for status, history timestamps and audit action names; no wallet, receipt key, admin token or approval originals. The webhook credential is independent and scoped to incident delivery. |
+
+## Accepted product limits
+
+- An acknowledged preview is an estimate, not an independent valuation. Upstream feed, token restrictions, liquidity, stale or absent reference marks and chain reorganization can change the outcome. Minimum output and exact-input protections do not guarantee a fair price, execution or finality.
+- A pause stops new build preparation, not already signed transactions or token allowances. User keys stay in the wallet. Recovery follows an existing hash; it must not issue a new swap.
+- The off-chain API trusts the authenticated edge for geography, the operator for signed scope, and the receipt key for evidence. Use a separate private operator ingress and review authorities as in the release runbook.
