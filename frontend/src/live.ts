@@ -1,10 +1,17 @@
-import type { Asset, Board } from '../../src/client';
+import type { Board } from '../../src/client';
+import { cleanSymbol } from '../../src/markets/model.ts';
 
 export type TrackedBuild = { id: string; txHash?: string; approvalHash?: string; pending?: 'approval' | 'swap' };
 
-export function findAsset(assets: Asset[], ticker: string | null) {
-  const key = ticker?.trim().toUpperCase();
-  return key ? assets.find(asset => asset.ticker.toUpperCase() === key) : undefined;
+// Match exact catalog data even when the slower price board hasn't arrived.
+export function findAsset<T extends { ticker: string; name?: string; listings?: { symbol: string }[] }>(
+  assets: T[], term: string | null,
+): T | undefined {
+  const key = cleanSymbol(term ?? '');
+  if (!key) return;
+  return assets.find(asset => asset.ticker.toUpperCase() === key)
+    ?? assets.find(asset => asset.name?.toUpperCase() === key ||
+      asset.listings?.some(listing => listing.symbol.toUpperCase() === key));
 }
 
 export function boardRow(board: Board | null, ticker: string) {

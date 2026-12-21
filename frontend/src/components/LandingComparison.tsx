@@ -12,25 +12,78 @@ export function IssuerLine() {
   </div>;
 }
 
+const REFRESH_MS = 45_000;
+
+export function isStaleBoard(asOf: string, now = Date.now()) {
+  const age = now - Date.parse(asOf);
+  return !Number.isFinite(age) || age >= 2 * REFRESH_MS;
+}
+
 export function useLandingBoard() {
   const [board, setBoard] = useState<Board | null>();
   const [attempt, setAttempt] = useState(0);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const timer = window.setTimeout(() => {
-      createKerbClient().board().then(
-        data => { if (active) setBoard(data.rows.length ? data : null) },
-        () => { if (active) setBoard(null) },
-      );
-    }, 0);
-    return () => { active = false; window.clearTimeout(timer) };
+    let request: AbortController | undefined;
+    let timer: number;
+
+    async function load() {
+      if (!active || document.hidden || request) return;
+      const controller = new AbortController();
+      request = controller;
+      setRefreshing(true);
+      const timeout = window.setTimeout(() => controller.abort(), REFRESH_MS);
+      try {
+        const boundedFetch = Object.assign(
+          (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, signal: controller.signal }),
+          { preconnect: fetch.preconnect },
+        );
+        const data = await createKerbClient('', boundedFetch).board();
+        if (!data.rows.length || !Number.isFinite(Date.parse(data.asOf))) throw new Error('Missing board data');
+        if (active) {
+          setBoard(data);
+          setRefreshFailed(false);
+        }
+      } catch {
+        if (active) {
+          setBoard(previous => previous ?? null);
+          setRefreshFailed(true);
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        request = undefined;
+        if (active) {
+          setRefreshing(false);
+          if (!document.hidden) timer = window.setTimeout(load, REFRESH_MS);
+        }
+      }
+    }
+
+    function onVisibility() {
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(load, 0);
+    }
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      request?.abort();
+    };
   }, [attempt]);
 
-  return { board, retry() { setBoard(undefined); setAttempt(i => i + 1) } };
+  return { board, refreshing, refreshFailed, retry() { setAttempt(i => i + 1) } };
 }
 
-type Props = ReturnType<typeof useLandingBoard> & {
+type Props = {
+  board: Board | null | undefined;
+  retry: () => void;
+  refreshing?: boolean;
+  refreshFailed?: boolean;
   selection: string;
   select: (ticker: string) => void;
 };
@@ -42,8 +95,20 @@ function amount(value: string | null, places: number, prefix = '') {
   return prefix + decimal(n.gt(0) && new Decimal(rounded).isZero() ? n.toSignificantDigits(3).toFixed() : rounded);
 }
 
-export function LandingComparison({ board, selection, select, retry }: Props) {
+export function LandingComparison({ board, selection, select, retry, refreshing, refreshFailed }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!board) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setTimeout(tick, Math.max(0, Date.parse(board.asOf) + 2 * REFRESH_MS - Date.now()));
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [board]);
   const row = board?.rows.find(r => r.ticker === selection) ?? board?.rows[0];
   const quick = board?.rows.filter(r => ['AAPL', 'NVDA', 'TSLA'].includes(r.ticker)) ?? [];
   const count = row?.listings.length;
@@ -53,8 +118,8 @@ export function LandingComparison({ board, selection, select, retry }: Props) {
     {!board || !row ? <>
       <h2>Compare issuers.</h2>
       <div className="comparison-actions">
-        <span role="status">{board === undefined ? 'Loading prices…' : 'Prices are temporarily unavailable.'}</span>
-        {board === null && <button onClick={retry}>Try again</button>}
+        <span role="status">{board === undefined || refreshing ? 'Loading prices…' : 'Prices are temporarily unavailable.'}</span>
+        {board === null && !refreshing && <button onClick={retry}>Try again</button>}
         <a href="/dashboard">Explore markets</a>
       </div>
     </> : <>
@@ -79,7 +144,11 @@ export function LandingComparison({ board, selection, select, retry }: Props) {
         <span>Robinhood Chain</span>
         <time dateTime={board.asOf}>As of {new Date(board.asOf).toLocaleString()}</time>
       </div>
-      {unavailable ? <div className="comparison-actions"><span role="status">Prices unavailable for {row.ticker}.</span><button onClick={retry}>Try again</button></div> :
+      {!unavailable && (refreshFailed || isStaleBoard(board.asOf, now)) && <div className="comparison-actions">
+        <span role="status">Last known prices. {refreshing ? 'Refreshing…' : refreshFailed ? 'Update failed.' : 'Prices may be stale.'}</span>
+        <button disabled={refreshing} onClick={retry}>Refresh prices</button>
+      </div>}
+      {unavailable ? <div className="comparison-actions"><span role="status">Prices unavailable for {row.ticker}.</span><button disabled={refreshing} onClick={retry}>Try again</button></div> :
         <table aria-label={row.ticker + ' issuer prices'}>
           <thead><tr><th>Issuer</th><th>Token</th><th>Shares per token</th><th>Price per share</th></tr></thead>
           <tbody>{row.listings.map(listing => {

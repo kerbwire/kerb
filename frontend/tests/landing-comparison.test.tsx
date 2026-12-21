@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Board, BoardListing } from '../../src/client';
-import { LandingComparison } from '../src/components/LandingComparison';
+import { isStaleBoard, LandingComparison } from '../src/components/LandingComparison';
+import { findAsset } from '../src/live';
 
 const listing: BoardListing = {
   listingId: 'rh', symbol: 'TSLA', issuer: 'robinhood', sharesPerToken: '1.0012345',
@@ -38,4 +39,30 @@ test('distinguishes loading and failed requests from absent or blocked prices', 
     expect(html).not.toContain('$232.085');
     expect(html).not.toContain('$0.000');
   }
+});
+
+test('exact names and issuer symbols resolve against the catalog without prices', () => {
+  const apple = { ticker: 'AAPL', name: 'Apple', listings: [{ symbol: 'AAPL' }, { symbol: 'AAPLon' }] };
+  for (const term of [' Apple ', 'apple', 'AAPL', '$aapl', 'aaplon', '$AAPLon']) {
+    expect(findAsset([apple], term)).toBe(apple);
+  }
+  for (const term of ['App', 'Apple Inc', '', null]) expect(findAsset([apple], term)).toBeUndefined();
+  const exact = { ...apple, ticker: 'APPLE', name: 'Another stock' };
+  expect(findAsset([apple, exact], 'APPLE')).toBe(exact);
+});
+
+test('old snapshots and failed refreshes label retained prices and allow a retry', () => {
+  const now = Date.parse(board.asOf);
+  expect(isStaleBoard(board.asOf, now + 89_999)).toBe(false);
+  expect(isStaleBoard(board.asOf, now + 90_000)).toBe(true);
+  expect(isStaleBoard('invalid', now)).toBe(true);
+  const fresh = { ...board, asOf: new Date().toISOString() };
+  expect(render(fresh)).not.toContain('Last known prices');
+  expect(render({ ...board, asOf: new Date(Date.now() - 100_000).toISOString() })).toContain('Prices may be stale.');
+  const failure = renderToStaticMarkup(
+    <LandingComparison board={fresh} selection="TSLA" select={() => {}} retry={() => {}} refreshFailed />
+  );
+  expect(failure).toContain('Update failed.');
+  expect(failure).toContain('$232.085');
+  expect(failure).toContain('Refresh prices');
 });

@@ -79,7 +79,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  };
  const universe = allAssets(assets || []);
  const canonical = query ? resolveMarket(query,(assets||[]).map(a=>a.ticker)) : assets?.[0]?.ticker;
- const candidate = assets ? findAsset(universe,canonical??null) : undefined;
+ const candidate = assets ? findAsset(universe, canonical ?? query) : undefined;
  const invalidReview = review === 'invalid' || (draft && assets && (candidate?.ticker !== draft.ticker || !candidate.listings.some(l=>l.issuer===draft.issuer && l.address.toLowerCase()===draft.token.toLowerCase())));
  const asset = invalidReview ? undefined : candidate, ticker = asset?.ticker || '';
  const extra = extraAssets.find(a=>a.ticker===ticker);
