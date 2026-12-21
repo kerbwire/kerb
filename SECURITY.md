@@ -19,6 +19,11 @@ Assign a primary operator and backup for each operational role before deployment
 | Receipt signing and fee wallet | API/worker identity signs receipts with the designated KMS key. The team's receive-only multisig controls collected fees. Neither authority can sign a user's swap. |
 | Monitoring | On-call operator and backup. Separate read-only DB identity for status, history timestamps and audit action names; no wallet, receipt key, admin token or approval originals. The webhook credential is independent and scoped to incident delivery. |
 
+## Review history
+
+- 21 December 2026 · Internal, AI-assisted review of [the comparison snapshot](https://github.com/kerbwire/kerb-audit/tree/28f9c52f654a118da7a829f4f9d9481a128dc36a). A clean rebuild matched the public HTML and entry scripts and styles. The dashboard, market API and read-only agent responses were checked against the same client. The service reported trading disabled and no receipt signer. Local tests used simulated accounts.
+- This review did not establish production signing access, trading approval, customer usage or the deployed server image digest. No external security audit is claimed. [Review instructions](docs/AUDIT.md) describe how to reproduce the source checks.
+
 ## Accepted product limits
 
 - An acknowledged preview is an estimate, not an independent valuation. Upstream feed, token restrictions, liquidity, stale or absent reference marks and chain reorganization can change the outcome. Minimum output and exact-input protections do not guarantee a fair price, execution or finality.

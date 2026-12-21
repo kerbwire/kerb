@@ -159,7 +159,7 @@ export function createApp() {
         text += decoder.decode(chunk.value, { stream: true });
       }
       text += decoder.decode();
-      c.req.raw = new Request(c.req.raw, { body: text });
+      c.req.raw = new Request(c.req.raw, { method: 'POST', body: text });
     }
     await next();
   });

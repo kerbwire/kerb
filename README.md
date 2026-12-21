@@ -6,7 +6,8 @@
 
 <p align="center">
   Kerb compares tokenized stocks across issuers in underlying shares.<br>
-  The public site is comparison-only. Approved trading installations support wallet signing on Robinhood Chain.
+  The public site is comparison-only. Trading is disabled as of 21 December 2026.<br>
+  Wallet signing requires a separate, approved trading deployment.
 </p>
 
 <p align="center">
@@ -28,6 +29,8 @@ Two issuers track the same stock. A token from A represents half a share. A toke
 Real quotes also depend on order size, available liquidity, fees and gas. When Kerb cannot price gas, it labels the missing cost and ranks routes by execution price alone. Issuer rights, redemption rules and transfer restrictions can differ even when the math matches. [Inspect the issuer data →](src/passport/issuers.ts)
 
 ## Follow a quote
+
+[Integration addresses and build settings](docs/DEPLOYMENTS.md) · Robinhood Chain examples on the explorer include [Universal Router](https://robin.etherscan.io/address/0x204FAca1764B154221e35c0d20aBb3c525710498) and [Permit2](https://robin.etherscan.io/address/0x000000000022D473030F116dDEE9F6B43aC78BA3).
 
 The [public audit mirror](https://github.com/kerbwire/kerb-audit) contains selected source snapshots. Each row below pairs a question with the code that answers it and a test you can run independently.
 

@@ -134,17 +134,21 @@ async function main() {
   for (const [name, a] of Object.entries(ADDR)) {
     if (name === 'ondoSharesOracleEth' || name === 'ondoSharesOracleBsc') continue;
     const code = await rhc.getCode({ address: a });
-    code && code.length > 2 ? ok(`${name} has code`) : fail(`${name} ${a} has no code`);
+    if (code && code.length > 2) ok(`${name} has code`);
+    else fail(`${name} ${a} has no code`);
   }
   const ethCode = await eth.getCode({ address: ADDR.ondoSharesOracleEth });
-  ethCode && ethCode.length > 2 ? ok('ondo shares oracle (Ethereum) has code') : fail('ondo oracle missing on Ethereum');
+  if (ethCode && ethCode.length > 2) ok('ondo shares oracle (Ethereum) has code');
+  else fail('ondo oracle missing on Ethereum');
   const bscCode = await bsc.getCode({ address: ADDR.ondoSharesOracleBsc });
-  bscCode && bscCode.length > 2 ? ok('ondo shares oracle (BNB) has code') : fail('ondo oracle missing on BNB');
+  if (bscCode && bscCode.length > 2) ok('ondo shares oracle (BNB) has code');
+  else fail('ondo oracle missing on BNB');
   const [usdgSym, usdgDec] = await Promise.all([
     rhc.readContract({ address: ADDR.usdg, abi: erc20Abi, functionName: 'symbol' }),
     rhc.readContract({ address: ADDR.usdg, abi: erc20Abi, functionName: 'decimals' }),
   ]);
-  usdgSym === 'USDG' && usdgDec === 6 ? ok('USDG symbol/decimals') : fail(`USDG reads ${usdgSym}/${usdgDec}`);
+  if (usdgSym === 'USDG' && usdgDec === 6) ok('USDG symbol/decimals');
+  else fail(`USDG reads ${usdgSym}/${usdgDec}`);
 
   const rhAssets: any[] = (await (await fetch('https://api.robinhood.com/rhj/assets')).json()).assets;
   const tickers: TickerEntry[] = [];
@@ -164,19 +168,23 @@ async function main() {
       rhc.readContract({ address: rhToken, abi: erc20Abi, functionName: 'decimals' }),
       rhc.readContract({ address: rhToken, abi: rhStockTokenAbi, functionName: 'uiMultiplier' }).catch(() => null),
     ]);
-    sym === ticker ? ok(`RH token symbol ${sym} at ${rhToken}`) : fail(`RH token symbol ${sym} != ${ticker}`);
-    dec === 18 ? ok('RH decimals 18') : fail(`RH decimals ${dec}`);
+    if (sym === ticker) ok(`RH token symbol ${sym} at ${rhToken}`);
+    else fail(`RH token symbol ${sym} != ${ticker}`);
+    if (dec === 18) ok('RH decimals 18');
+    else fail(`RH decimals ${dec}`);
     if (ui === null) fail('uiMultiplier() unreadable');
     else {
       const onchain = formatUnits(ui, 18);
       const api = asset.currentMultiplier;
-      Math.abs(Number(onchain) / Number(api) - 1) < 1e-9 ? ok(`uiMultiplier ${onchain} matches API`) : fail(`uiMultiplier ${onchain} vs API ${api}`);
+      if (Math.abs(Number(onchain) / Number(api) - 1) < 1e-9) ok(`uiMultiplier ${onchain} matches API`);
+      else fail(`uiMultiplier ${onchain} vs API ${api}`);
     }
     const [desc, rd] = await Promise.all([
       rhc.readContract({ address: seed.chainlink, abi: chainlinkAbi, functionName: 'description' }),
       rhc.readContract({ address: seed.chainlink, abi: chainlinkAbi, functionName: 'latestRoundData' }),
     ]);
-    desc.includes(ticker) ? ok(`Chainlink feed "${desc}" ${formatUnits(rd[1], 8)}`) : fail(`Chainlink feed description ${desc}`);
+    if (desc.includes(ticker)) ok(`Chainlink feed "${desc}" ${formatUnits(rd[1], 8)}`);
+    else fail(`Chainlink feed description ${desc}`);
 
     // Ondo listing (optional)
     let ondoListing: Listing | null = null;
@@ -185,7 +193,8 @@ async function main() {
       const ondoSym = await rhc.readContract({ address: ondoRhc, abi: erc20Abi, functionName: 'symbol' });
       const ondoDec = await rhc.readContract({ address: ondoRhc, abi: erc20Abi, functionName: 'decimals' });
       const compliance = await rhc.readContract({ address: ondoRhc, abi: ondoGmTokenAbi, functionName: 'compliance' });
-      ondoSym === `${ticker}on` ? ok(`Ondo token ${ondoSym} at ${ondoRhc}`) : fail(`Ondo symbol ${ondoSym}`);
+      if (ondoSym === `${ticker}on`) ok(`Ondo token ${ondoSym} at ${ondoRhc}`);
+      else fail(`Ondo symbol ${ondoSym}`);
       const ondoBsc = seed.ondoBsc ? getAddress(seed.ondoBsc) : null;
       let sWad: bigint | null = null;
       let conversionVerified = false;
