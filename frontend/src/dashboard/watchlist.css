@@ -28,12 +28,18 @@
 .watch-focus h2,.watch-tools h2 { font: 600 24px/1.3 'Plus Jakarta Sans', sans-serif; letter-spacing: -.035em }
 .watch-focus>span:nth-child(3) { color: var(--soft); font-size: 18px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .watch-prices .desk-cta { position: absolute; top: 1px; right: 0; min-width: 200px; gap: .25em }
-.watch-chart-head { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; margin-top: 43px }
+.watch-chart-head { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; margin-top: 38px }
 .watch-chart-head h3 { font-size: 20px; font-weight: 500; letter-spacing: -.04em; color: var(--ink) }
+.watch-chart-head>span { order: 1 }
 .watch-chart-head>span>span:first-child { padding-inline: 8px }
+@media (min-width: 1221px) {
+  .watch-chart-head { display: grid; grid-template-columns: auto 294px minmax(0,285px) }
+  .watch-chart-head>span { text-align: right }
+}
 .watch-no-chart { min-height: 270px; display: flex; align-items: center; justify-content: center; font-size: 15px; gap: 12px; color: var(--dim) }
+.watch-chart-head + .watch-no-chart { min-height: calc(clamp(185px,100dvh - 574px,400px) + 205px) }
 .watch-chart { --history-ink: var(--ink); --history-rule: #2c3530; --history-muted: var(--soft); --history-sage: var(--teal); position: relative }
-.watch-chart .price-history-legend { padding-top: 28px; margin-bottom: 0; gap: 0; color: var(--soft) }
+.watch-chart .price-history-legend { padding-top: 23px; margin-bottom: 0; gap: 0; color: var(--soft) }
 .watch-chart .price-history-legend>div { width: 29%; display: grid; gap: 3px }
 .watch-chart .price-history-legend dt { font-size: 15px; gap: 9px }
 .watch-chart .price-history-legend svg { width: 24px }
@@ -45,12 +51,21 @@
 .watch-chart .price-history-x { grid-column: 1; font-size: 13px; margin-top: 6px; color: var(--dim); font-weight: 400 }
 .watch-chart .price-history-plot { grid-column: 1; grid-row: 1; height: clamp(185px,100dvh - 574px,400px) }
 .watch-chart .price-history-grid { stroke-dasharray: 3 4 }
-.watch-chart .price-history-timestamp { position: absolute; right: 0; bottom: -25px; font-size: 12px }
-.watch-chart .price-history-timestamp[data-inspecting=false] { display: none }
-.watch-chart:not(:focus-within,:hover) .price-history-cursor { display: none }
+.watch-chart:has([data-inspecting=false]) .price-history-cursor { display: none }
 .kerb-desk .watch-chart-note { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 14px; letter-spacing: -.01em }
+@media (min-width: 801px) {
+  .watch-chart .price-history-timestamp { position: absolute; right: 0; top: calc(100% + 33px); font-size: 13px; line-height: 21px; color: var(--dim) }
+  .watch-chart + .watch-chart-note { padding-right: 150px }
+}
 @media (hover:hover) {
   .watch-row[data-active=false]:hover { background: #121a15 }
+}
+@media (min-width: 801px) and (max-width: 1220px) {
+  .watch-chart-head { margin-top: 25px; row-gap: 9px }
+  .watch-chart-head .history-ranges { order: 2; width: 100% }
+  .watch-chart .price-history-legend { padding-top: 14px }
+  .watch-chart .price-history-plot { height: clamp(170px,100dvh - 594px,380px) }
+  .watch-chart-head + .watch-no-chart { min-height: calc(clamp(170px,100dvh - 594px,380px) + 185px) }
 }
 @media (max-width: 1150px) {
   .desk-watch { grid-template-columns: minmax(302px,35%) minmax(0,1fr); column-gap: 2.5% }
@@ -75,9 +90,10 @@
   .watch-focus h2 { font-size: 20px }
   .watch-focus .watch-mobile { margin-left: auto; font-size: 22px }
   .watch-focus .watch-mobile small { font-size: 14px }
-  .watch-chart-head { font-size: 13px; margin-top: 8px; font-weight: 400 }
+  .watch-chart-head { font-size: 13px; margin-top: 8px; font-weight: 400; gap: 4px }
+  .watch-chart-head>span { order: 0 }
   .watch-chart { display: flex; flex-direction: column-reverse }
-  .watch-chart .price-history-chart { margin: 12px 0 14px; gap: 0 8px }
+  .watch-chart .price-history-chart { margin: 4px 0 14px; gap: 0 8px }
   .watch-chart .price-history-plot { height: clamp(130px,36vw,240px) }
   .watch-chart .price-history-y,.watch-chart .price-history-x { font-size: 11px }
   .watch-chart .price-history-y span:nth-child(even) { display: none }
@@ -88,10 +104,13 @@
   .watch-chart .price-history-legend svg { width: 15px }
   .watch-chart .price-history-legend dd { display: none; font-size: 14px }
   .watch-chart:has([data-inspecting=true]) dd { display: block }
-  .watch-chart .price-history-timestamp { position: static; text-align: right; margin-top: 6px }
+  .watch-prices { scroll-margin-top: 16px }
+  .watch-chart .price-history-timestamp { position: absolute; right: 0; top: calc(100% + 9px); font-size: 12px; color: var(--dim) }
   .kerb-desk .watch-chart-note { font-size: 12px; padding: 9px 0 14px }
+  .watch-chart + .watch-chart-note { padding-right: 134px }
   .watch-prices .desk-cta { position: static; display: flex; width: 100%; min-height: 42px; font-size: 14px }
   .watch-no-chart { min-height: 150px }
+  .watch-chart-head + .watch-no-chart { min-height: calc(clamp(130px,36vw,240px) + 94px) }
   .watch-library { padding: 16px 0 0; border: 0 }
   .watch-tools { align-items: center; gap: 7px }
   .watch-tools h2 { font-size: 16px; margin-right: auto }

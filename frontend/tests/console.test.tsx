@@ -9,6 +9,7 @@ import { ComparisonAnalysis } from '../src/dashboard/ComparisonAnalysis';
 import { networkCost, shortValue } from '../src/dashboard/OfferLine';
 import { SelectedOffer } from '../src/dashboard/SelectedOffer';
 import { WatchPlot } from '../src/dashboard/PriceHistory';
+import { historyWindow, recordedWindow, ranges, HistoryRanges } from '../src/dashboard/HistoryRanges';
 import { Receipts } from '../src/dashboard/RecentActivity';
 
 const config = { mode: 'data', routingEnabled: false, receiptSigner: null } as ApiConfig;
@@ -93,9 +94,60 @@ test('watch chart exposes the current bucket and keeps a gap between missing sam
     points:[point(0),point(5),point(235),point(240)] };
   const html = render(<WatchPlot history={history}/>);
   expect(html).toContain('Inspect price history');
+  expect(html).toContain('Last sample 04:00 UTC');
+  expect(render(<WatchPlot history={{...history,points:[point(235)]}}/>)).toContain('Last sample 03:55 UTC');
   expect(html).toContain('$123.46');
   expect(html).toContain('M0.000 50.000L2.083 50.000M97.917 50.000L100.000 50.000');
   expect(render(<WatchPlot history={{...history,points:[]}}/>)).toContain('No price samples');
+});
+
+test('watchlist connects consecutive ten-minute snapshots and breaks on a missed quote or recording', () => {
+  const point = (minutes: number, reference: string | null = '100') => ({
+    t:new Date(minutes * 60000).toISOString(), session:'open', reference, listings:[],
+  });
+  const history: PremiumHistory = {
+    ticker:'NVDA', interval:'1m', from:point(0).t, to:point(60).t,
+    points:[point(0), point(10), point(15,null), point(20), point(30), point(50), point(59)],
+  };
+  const html = render(<WatchPlot history={history}/>);
+  const trace = html.match(/<path class="price-history-series price-history-reference" d="([^"]+)"/)?.[1];
+  expect(trace).toBe('M0.000 50.000L16.667 50.000M33.333 50.000L50.000 50.000M83.333 50.000L98.333 50.000');
+  expect(html).toContain('Last sample 00:59 UTC');
+});
+
+test('price ranges use UTC calendar boundaries and mark a single selected control', () => {
+  expect(Object.keys(ranges)).toEqual(['1H','4H','1D','1W','1M','3M','1Y']);
+  const leap = Date.parse('2024-02-29T08:10:15Z');
+  const march = Date.parse('2024-03-31T08:10:15Z');
+  expect(historyWindow('1H',march).from).toBe('2024-03-31T07:10:15.000Z');
+  expect(historyWindow('4H',march).from).toBe('2024-03-31T04:10:15.000Z');
+  expect(historyWindow('1D',march)).toEqual({interval:'1m', from:'2024-03-30T08:10:15.000Z'});
+  expect(historyWindow('1W',march)).toEqual({interval:'1h', from:'2024-03-24T08:10:15.000Z'});
+  expect(historyWindow('1M',march)).toEqual({interval:'1d', from:'2024-02-29T08:10:15.000Z'});
+  expect(historyWindow('3M',march).from).toBe('2023-12-31T08:10:15.000Z');
+  expect(historyWindow('1Y',leap)).toEqual({interval:'1d', from:'2023-02-28T08:10:15.000Z'});
+  const html = render(<HistoryRanges range="1Y" select={noop}/>);
+  expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  expect(html).toContain('aria-pressed="true">1Y');
+});
+
+test('long ranges disclose available history, retain timestamps and use calendar labels', () => {
+  const point = (t: string) => ({reference:'125.17',session:'regular',listings:[],t});
+  const history: PremiumHistory = {ticker:'NVDA', interval:'1d',
+    from:'2025-12-21T00:00:00Z', to:'2026-12-21T00:00:00Z',
+    points:[point('2026-12-20T00:00:00Z'), point('2026-11-04T00:00:00Z')]};
+  const { data, since } = recordedWindow(history);
+  expect(since).toBe('Since Nov 4, 2026');
+  expect(data.from).toBe('2026-11-04T00:00:00.000Z');
+  expect(data.points).toBe(history.points);
+  expect(data.to).toBe(history.to);
+  const html = render(<WatchPlot history={data}/>);
+  expect(html).toContain('Nov 4');
+  expect(html).toContain('Dec 20 daily avg');
+  expect(html).not.toMatch(/<path class="price-history-series/);
+  expect(recordedWindow(data).since).toBe('');
+  expect(recordedWindow({...history,points:[]}).since).toBe('');
+  expect(recordedWindow({...history,interval:'1m'}).data.from).toBe(history.from);
 });
 
 test('receipts start empty, keep approvals separate and use local references in data mode', () => {

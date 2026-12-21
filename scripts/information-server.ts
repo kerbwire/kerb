@@ -18,6 +18,7 @@ if (!config.DATA_ONLY || config.ROUTING_ENABLED || config.TESTER_MODE || !config
 const { createApp } = await import('../src/api/app');
 const { db } = await import('../src/db/db');
 const { runRecorder } = await import('../src/history/recorder');
+const { INFORMATION_HISTORY_DAYS } = await import('../src/history/history');
 const database = await db();
 await database.query('SELECT ts, symbol, ticker, session, shares_per_token FROM premium_obs LIMIT 0');
 const app = createApp();
@@ -29,7 +30,7 @@ const server = Bun.serve({
 console.log('Kerb information service ready');
 const lifetime = new AbortController();
 const recorder = process.env.RUN_RECORDER === 'false' ? undefined :
-  runRecorder(lifetime.signal, Math.max(30, Number(process.env.RECORDER_INTERVAL_S ?? 600)) * 1000);
+  runRecorder(lifetime.signal, Math.max(30, Number(process.env.RECORDER_INTERVAL_S ?? 600)) * 1000, INFORMATION_HISTORY_DAYS);
 process.once('SIGTERM', async () => {
   lifetime.abort();
   await server.stop();

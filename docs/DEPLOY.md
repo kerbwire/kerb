@@ -114,6 +114,8 @@ The registry retains the project catalog, not a promise of market liquidity. `DA
 
 For a low-volume comparison site, use `RECORDER_INTERVAL_S=600` for ten-minute chart samples. A finer chart interval can contain empty buckets. The visitor board still refreshes on demand with a 30-second cache.
 
+The information service keeps 370 days of market observations for the one-year chart. The chart labels the first available date when recorded history is shorter. The trading service keeps its existing 180-day default. Use a single recorder per database to keep the retention policy consistent.
+
 The optional `scripts/information-server.ts` entry point serves the comparison site and read-only MCP on one public port. Build with the public snapshot revision as `KERB_COMMIT`. Set the container command to `bun --no-env-file scripts/information-server.ts`. Check `/v1/health` before cutover and confirm the release revision, assets, config, market JSON, history and tool list afterwards.
 
 Cloudflare manages regional access. For authenticated proxy operation, configure the same confidential `EDGE_ORIGIN_TOKEN` at the proxy and service as described in section 1. Only authenticated requests can supply country metadata. Health checks require no token. Without that setting, the data-only site accepts direct public requests and ignores visitor-supplied location headers. It does no local IP geolocation. Verify origin protection before relying on proxy rules.

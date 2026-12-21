@@ -17,7 +17,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export async function runRecorder(signal?: AbortSignal, everyMs = 60_000): Promise<void> {
+export async function runRecorder(signal?: AbortSignal, everyMs = 60_000, retainDays?: number): Promise<void> {
   const period = Number.isFinite(everyMs) && everyMs > 0 ? everyMs : 60_000;
   let lastPrune = 0;
   while (!signal?.aborted) {
@@ -30,7 +30,7 @@ export async function runRecorder(signal?: AbortSignal, everyMs = 60_000): Promi
     }
     if (Date.now() - lastPrune >= DAY_MS) {
       try {
-        const n = await pruneHistory();
+        const n = await pruneHistory(retainDays);
         if (n) console.log(`[history] pruned ${n} observations`);
         lastPrune = Date.now();
       } catch {

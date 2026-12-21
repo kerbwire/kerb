@@ -159,7 +159,7 @@ export interface KerbClient {
   /** Read issuer token passports and the reference share price for a ticker. */
   passports(ticker: string): Promise<PassportsResponse>;
   /** Read stored premium history for a ticker. */
-  history(ticker: string, options?: { interval: PremiumHistory['interval']; from: string }): Promise<PremiumHistory>;
+  history(ticker: string, options?: { interval: PremiumHistory['interval']; from: string }, signal?: AbortSignal): Promise<PremiumHistory>;
   /** Read estimated liquidity depth at USD sizes for a ticker. */
   depth(ticker: string): Promise<Depth>;
   /** Read corporate actions, optionally filtered by ticker. */
@@ -249,7 +249,7 @@ export function createKerbClient(baseUrl = '', fetchImpl: typeof fetch = fetch):
       return result;
     },
     passports: (ticker: string) => request(`/v1/tickers/${path(ticker)}/passports`, passportsSchema),
-    history: (ticker, options) => request(`/v1/history/${path(ticker)}${options ? `?${new URLSearchParams(options)}` : ''}`, historySchema),
+    history: (ticker, options, signal) => request(`/v1/history/${path(ticker)}${options ? `?${new URLSearchParams(options)}` : ''}`, historySchema, { signal }),
     depth: (ticker: string) => request(`/v1/depth/${path(ticker)}`, depthSchema),
     corporateActions: (ticker?: string) => request(`/v1/corporate-actions${ticker ? `?${new URLSearchParams({ ticker })}` : ''}`, corporateActionsSchema),
   };
