@@ -1,6 +1,6 @@
 # Reporting a security issue in Kerb
 
-Report suspected vulnerabilities directly to a Kerbwire owner through an established private channel. Keep exploit details and incident evidence out of issues, commits and pull requests. Before launch, assign a primary and backup responder and confirm how to reach them.
+Use [GitHub’s private vulnerability report form](https://github.com/kerbwire/kerb-audit/security/advisories/new). Include a minimal reproduction with synthetic data, the public snapshot commit, the expected behavior and the observed impact. Keep sensitive findings out of public issues, commits and pull requests.
 
 Include the affected version or `/v1/health` commit, what you observed, and why it matters. Redact RPC URLs, account credentials, session data and any signed-but-unbroadcast material. Kerb staff will never need your seed phrase or private key. Do not test against user wallets, move funds or modify production data to demonstrate an issue.
 
