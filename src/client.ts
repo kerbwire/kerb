@@ -1,6 +1,6 @@
 import { getAddress, isAddress, keccak256, toHex, verifyMessage, type Address, type Hex } from 'viem';
-import { marketsSchema, type Markets } from './markets/model';
-export type { Markets, Offer } from './markets/model';
+import { marketsSchema, referenceCatalogSchema, type ReferenceCatalog, type Markets } from './markets/model';
+export type { Markets, Offer, ReferenceCatalog, ReferencePrice } from './markets/model';
 import { z } from 'zod';
 
 const text = z.string();
@@ -134,6 +134,8 @@ export interface KerbClient {
   health(): Promise<Health>;
   /** List enabled underlying assets and issuer listings. */
   assets(): Promise<{ tickers: Asset[] }>;
+  /** Public comparison deployments only. Additional underlying shares without issuer routes. */
+  referenceCatalog(signal?: AbortSignal): Promise<ReferenceCatalog>;
   /** Read the cross-issuer comparison board. */
   board(): Promise<Board>;
   /** Non-executable comparisons on other networks. Use the canonical ticker. */
@@ -211,6 +213,7 @@ export function createKerbClient(baseUrl = '', fetchImpl: typeof fetch = fetch):
     config: () => request('/v1/config', configSchema),
     health: () => request('/v1/health', healthSchema),
     assets: () => request('/v1/assets', z.object({ tickers: z.array(assetSchema) })),
+    referenceCatalog: (signal) => request('/v1/reference-catalog', referenceCatalogSchema, { signal }),
     markets: async ({ ticker, amount, side }, signal) => {
       const result = await request('/v1/markets?' + new URLSearchParams({ ticker, amount, side }), marketsSchema, { signal });
       if (result.ticker.toUpperCase() !== ticker.toUpperCase() || result.amount !== amount || result.side !== side)

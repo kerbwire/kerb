@@ -7,6 +7,7 @@ import { AssetLogo } from '../components/AssetLogo';
 import { Dialog } from '../components/ui/dialog';
 import { decimal } from '../live';
 import { compactDecimal } from './presentation';
+import { isReference } from './references';
 
 const client = createKerbClient();
 export const allAssets = (stocks: Asset[]): Asset[] => [
@@ -18,7 +19,7 @@ export function matchesAsset(asset: Asset, term: string) {
   return (
     !key ||
     (asset.ticker + ' ' + asset.name).toUpperCase().includes(key) ||
-    resolveMarket(key, [asset.ticker]) === asset.ticker
+    (isReference(asset) ? asset.isin === key : resolveMarket(key, [asset.ticker]) === asset.ticker)
   );
 }
 
@@ -159,7 +160,7 @@ export function CompareControls(p: ControlsProps) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && rows.length) choose(rows[0].ticker);
+                if (e.key === 'Enter' && rows.length) choose((rows.find(a => a.ticker.toUpperCase() === cleanSymbol(search)) ?? rows[0]).ticker);
               }}
             />
           </label>
@@ -175,7 +176,7 @@ export function CompareControls(p: ControlsProps) {
               <button key={a.ticker} onClick={() => choose(a.ticker)}>
                 <AssetLogo ticker={a.ticker} />
                 <b>{a.ticker}</b>
-                <span>{a.name}</span>
+                <span>{isReference(a) ? 'Reference only · ' : ''}{a.name}</span>
               </button>
             ))}
             {!rows.length && <p>{category === 'Saved' ? 'No matching saved assets.' : 'No matching assets.'}</p>}
