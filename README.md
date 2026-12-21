@@ -7,6 +7,7 @@
 <p align="center">
   Compare Robinhood Stock Tokens and Ondo tokens by the cost of one underlying share.<br>
   Eligible users can review a swap in the dashboard and sign it in their own wallet.<br>
+  <strong>CA:</strong> <code>0xA5c0e877356Dc378D15DfA859305bc285F3da855</code><br>
   Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.
 </p>
 
