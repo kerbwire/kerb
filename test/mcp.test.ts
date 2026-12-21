@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { z } from 'zod';
+import pkg from '../package.json';
 import { setEnvForTests } from '../src/config/env';
 
 let active = true;
@@ -94,6 +95,9 @@ describe('mcp server', () => {
     expect(r.headers.get('mcp-session-id')).toBeNull(); // stateless
     const j = await r.json();
     expect(j.result.serverInfo.name).toBe('kerb');
+    expect(j.result.serverInfo.version).toBe(pkg.version);
+    expect(j.result.instructions).toContain('Robinhood Stock Tokens');
+    expect(j.result.instructions).toContain('No affiliation or endorsement is implied.');
     expect(j.result.capabilities.tools).toBeDefined();
     expect(j.result.instructions).toContain('per underlying share');
   });

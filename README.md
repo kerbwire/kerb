@@ -5,7 +5,8 @@
 <h3 align="center">What does one share actually cost?</h3>
 
 <p align="center">
-  Kerb compares tokenized stocks across issuers in underlying shares.<br>
+  Compare Robinhood Stock Tokens and Ondo tokens by the cost of one underlying share.<br>
+  Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.<br>
   <a href="https://kerb-production-b740.up.railway.app/dashboard/compare?ticker=AAPL">Compare Apple prices</a> without connecting a wallet.<br>
   <strong>View only.</strong> Trading and receipt signing are disabled on the public site.
 </p>

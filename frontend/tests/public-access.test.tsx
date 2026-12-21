@@ -54,6 +54,9 @@ test('public metadata and footer describe quote comparison without promising exe
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const footer = renderToStaticMarkup(<Footer />);
   expect(html).toContain('view only');
+  expect(html).toContain('Stock Tokens');
+  expect(homeMarkup().split('</form>')[1]).toContain('Kerb is independent of Robinhood Markets, Inc.');
+  expect(footer).toContain('No affiliation or endorsement is implied.');
   expect(footer).toContain('View only');
   expect(html + footer).not.toMatch(/you sign\.|wallet-signed routing|built around your signature/i);
 });
