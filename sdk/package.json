@@ -1,0 +1,19 @@
+{
+  "name": "@kerb-rh/sdk",
+  "version": "0.1.0",
+  "description": "Typed HTTP client for Kerb market comparisons and user-reviewed wallet flows",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": ["dist", "README.md", "LICENSE"],
+  "exports": {
+    ".": {
+      "types": "./dist/sdk/index.d.ts",
+      "import": "./dist/sdk/index.js"
+    }
+  },
+  "types": "./dist/sdk/index.d.ts",
+  "dependencies": {
+    "viem": "2.57.16",
+    "zod": "4.6.7"
+  }
+}

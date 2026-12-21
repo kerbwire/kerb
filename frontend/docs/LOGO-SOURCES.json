@@ -1,0 +1,93 @@
+{
+  "reviewDate": "2026-12-15",
+  "marketTokenList": "https://github.com/ondoprotocol/ondo-global-markets-token-list/blob/main/tokenlist.json",
+  "assets": [
+    {"filename":"markets/aapl.png","identity":"AAPL underlying","source":"https://cdn.ondo.finance/tokens/logos/aaplon_160x160.png","bytes":4128,"sha256":"916ecedbb00d88220132678f34e8af02135f1905259a9b12e80677ddd4a6e3ea"},
+    {"filename":"markets/amzn.png","identity":"AMZN underlying","source":"https://cdn.ondo.finance/tokens/logos/amznon_160x160.png","bytes":4958,"sha256":"a7a79eb0dabc646d2b547da6e4d71d6d0decc1184fa32629363d0d34d11e5441"},
+    {"filename":"markets/coin.png","identity":"COIN underlying","source":"https://cdn.ondo.finance/tokens/logos/coinon_160x160.png","bytes":4725,"sha256":"9f48eaeb53e213a81532e9c88f52501a54a51e6ac522dec04e4b1694e8561ef2"},
+    {"filename":"markets/crcl.png","identity":"CRCL underlying","source":"https://cdn.ondo.finance/tokens/logos/crclon_160x160.png","bytes":5635,"sha256":"6f8821ff86eb82d03a9b99f50fb2fea60d7d27b04f923c267d06608de7099ed0"},
+    {"filename":"markets/gme.png","identity":"GME underlying","source":"https://cdn.ondo.finance/tokens/logos/gmeon_160x160.png","bytes":4152,"sha256":"86a5b36ef33bc6361aab4d2949bb149530b6cad96fcc5f8e7db32285c6d8a124"},
+    {"filename":"markets/googl.png","identity":"GOOGL underlying","source":"https://cdn.ondo.finance/tokens/logos/googlon_160x160.png","bytes":5260,"sha256":"2cbcd62ad80a8667cd5262501c1b55e2c3eed9139e85f6d404030aa26804d7f0"},
+    {"filename":"markets/meta.png","identity":"META underlying","source":"https://cdn.ondo.finance/tokens/logos/metaon_160x160.png","bytes":5267,"sha256":"eb2e6043b4edb2386dde1773fabe6fda85f194407308ea53280d736dcf3c2ffa"},
+    {"filename":"markets/msft.png","identity":"MSFT underlying","source":"https://cdn.ondo.finance/tokens/logos/msfton_160x160.png","bytes":3347,"sha256":"bcbfca5825308c79fa4bf2169157ffed6bbc693c87c6bdaacf02c14fb6213f12"},
+    {"filename":"markets/mstr.png","identity":"MSTR underlying","source":"https://cdn.ondo.finance/tokens/logos/mstron_160x160.png","bytes":3775,"sha256":"ee1d3da683ea692b1d08aed2c0d618a5a19dc5535b63b02f3dbe46af266f7d26"},
+    {"filename":"markets/nvda.png","identity":"NVDA underlying","source":"https://cdn.ondo.finance/tokens/logos/nvdaon_160x160.png","bytes":5398,"sha256":"e54227adbec6c9e112dca2684893d03068c2dbcd292545a3f46e0345d0041027"},
+    {"filename":"markets/pltr.png","identity":"PLTR underlying","source":"https://cdn.ondo.finance/tokens/logos/pltron_160x160.png","bytes":4901,"sha256":"299a70ace33071e79556c3bfb62bc54d21194abb2c470c7b270c096f7c65158d"},
+    {"filename":"markets/qqq.png","identity":"QQQ underlying","source":"https://cdn.ondo.finance/tokens/logos/qqqon_160x160.png","bytes":6312,"sha256":"e79b0ec12b5f125da7a15a72b775c984f20333da9e8a85dbfcd263c61f193370"},
+    {"filename":"markets/spcx.png","identity":"SPCX underlying","source":"https://cdn.ondo.finance/tokens/logos/spcxon_160x160.png","bytes":4252,"sha256":"1bdacb283d83305fa2c02d8aff28cf12c14f13c22b7b30c9694e92c2a3dedc23"},
+    {"filename":"markets/spy.png","identity":"SPY underlying","source":"https://cdn.ondo.finance/tokens/logos/spyon_160x160.png","bytes":5121,"sha256":"9576557984368265464dfbf5897055533ec619e9b730361236445ac1d0212203"},
+    {"filename":"markets/tsla.png","identity":"TSLA underlying","source":"https://cdn.ondo.finance/tokens/logos/tslaon_160x160.png","bytes":4823,"sha256":"558445d6e83a2dd0bdb44d44a7b484fe7a9b636c0de5f6cc64b88699c01dcdc1"},
+    {
+      "filename": "paxg.svg",
+      "identity": "PAXG token",
+      "source": "https://framerusercontent.com/images/tDnEbOiSG9e3gOPyJTfNKARM7kg.svg",
+      "method": "Official favicon linked by paxg.com, itself linked by paxos.com/assets/paxg",
+      "bytes": 14667,
+      "sha256": "388a31c3ca66ec8434602a9e983b341f83465bb1a5ab82049c02ea7c0b56d495"
+    },
+    {
+      "filename": "xaut.svg",
+      "identity": "XAUT token",
+      "source": "https://gold.tether.to/favicon.svg",
+      "method": "Official favicon",
+      "bytes": 1434,
+      "sha256": "d77122a3d04fee641ec5ce131d9ac390bdb0ee1247d002e75df7081aadd6c2d0"
+    },
+    {
+      "filename": "syrupusdc.svg",
+      "identity": "syrupUSDC vault token",
+      "source": "https://maple.finance/",
+      "method": "Exact inline SVG from navbar-syrup-usdc; separate from governance token",
+      "bytes": 1838,
+      "sha256": "7f1f1b9b31536fcf55de5c4e2013f76bc1450127ee3a03e3750672596aff933a"
+    },
+    {
+      "filename": "maple.svg",
+      "identity": "Maple issuer",
+      "source": "https://maple.finance/favicon.svg",
+      "method": "Official favicon",
+      "bytes": 690,
+      "sha256": "1d3435a080f5c5dcb921f2481c1fdb070db3c2767ad0c9fc91c863988cb19a74"
+    },
+    {
+      "filename": "robinhood.png",
+      "identity": "Robinhood issuer",
+      "source": "https://robinhood.com/us/en/rh_favicon_152.png?v=2024",
+      "method": "Official favicon",
+      "bytes": 2555,
+      "sha256": "274ddce8e6fcec2a48dc88b290b91f79e178cb34b1b3d0360b33db882399fd69"
+    },
+    {
+      "filename": "ondo.svg",
+      "identity": "Ondo issuer",
+      "source": "https://ondo.finance/icon.svg?8db0fc230e9baadd",
+      "method": "Official homepage icon",
+      "bytes": 1513,
+      "sha256": "aee4dfdd0bd7a132576c9210c43c2d94270543815ab2240ee68cf68a39630a56"
+    },
+    {
+      "filename": "xstocks.svg",
+      "identity": "xStocks issuer family",
+      "source": "https://xstocks.com/images/brand-kit/xstocks-mark-color.svg",
+      "method": "Official brand kit color mark",
+      "bytes": 898,
+      "sha256": "f297830ba63025dc493325dee3c5b2a556d142b03676abe0db2192df90817b58"
+    },
+    {
+      "filename": "xstocks-white.svg",
+      "identity": "xStocks issuer family (dark UI variant)",
+      "source": "https://xstocks.com/images/brand-kit/xstocks-mark-white.svg",
+      "method": "Official brand kit white variant",
+      "bytes": 661,
+      "sha256": "50e0ebd5b3ca70d259ad9d628cddf25d559c48f3f06aae7405c422d2b607786b"
+    },
+    {
+      "filename": "dinari.png",
+      "identity": "Dinari issuer",
+      "source": "https://cdn.prod.website-files.com/656fd13bce08f2dc3bc50573/658f2bb531d16c0a01a69f99_dinari-icon-256.png",
+      "method": "Official homepage apple-touch icon",
+      "bytes": 2993,
+      "sha256": "fd9d4b86da3dedcd923a2dcc13afd4f185e3f9de3113fa071283e2143cca620e"
+    }
+  ]
+}

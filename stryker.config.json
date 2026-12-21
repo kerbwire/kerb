@@ -1,0 +1,10 @@
+{
+  "mutate": ["src/normalize/units.ts", "src/build/encode.ts", "src/build/validate.ts"],
+  "testRunner": "command",
+  "coverageAnalysis": "off",
+  "commandRunner": {
+    "command": "bun --no-env-file test test/units.test.ts test/validate.test.ts test/wallet.test.ts"
+  },
+  "reporters": ["clear-text", "json"],
+  "ignorePatterns": ["**/tsconfig*.json", ".env*", ".data", ".pgdata", "frontend/dist", "frontend/design", "frontend/public", "frontend/verification"]
+}

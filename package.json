@@ -1,0 +1,32 @@
+{
+  "name": "kerb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/api/server.ts",
+    "start": "bun src/api/server.ts",
+    "worker": "bun src/worker.ts",
+    "verify:chain": "bun scripts/verify-chain.ts",
+    "db:migrate": "bun scripts/migrate.ts",
+    "sdk:pack": "node sdk/build.mjs && cd sdk && npm pack --ignore-scripts",
+    "web:build": "pnpm --dir frontend build",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "frontend:dev": "pnpm --dir frontend dev"
+  },
+  "dependencies": {
+    "@aws-sdk/client-kms": "3.1161.0",
+    "@electric-sql/pglite": "0.5.15",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "decimal.js": "10.6.0",
+    "hono": "4.13.16",
+    "postgres": "4.0.0",
+    "viem": "2.57.16",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "7.0.2"
+  }
+}

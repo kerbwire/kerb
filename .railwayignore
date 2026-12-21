@@ -1,0 +1,21 @@
+# Never upload local secrets, local data or scratch work
+.env
+.env.*
+!.env.example
+.data
+.pgdata
+scratch
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/docs
+frontend/design
+frontend/verification
+.claude
+*.log
+.factory
+.codex
+coverage
+reports
+*.pem
+*.key

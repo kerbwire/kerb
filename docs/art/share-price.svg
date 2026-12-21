@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 304" width="960" height="304" role="img" aria-labelledby="title desc">
+<title id="title">Two quotes for one underlying share</title>
+<desc id="desc">A costs 60 dollars per half-share token or 120 dollars per share. B costs 110 dollars for a whole share. B is ten dollars less per share before fees.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2=".3"><stop stop-color="#0c0e0e"/><stop offset="1" stop-color="#101c1b"/></linearGradient>
+  <linearGradient id="mint" x2=".7" y2="1"><stop stop-color="#f5fcf2"/><stop offset=".45" stop-color="#9fdfcf"/><stop offset="1" stop-color="#559887"/></linearGradient>
+  <linearGradient id="cream" x2=".85" y2="1"><stop stop-color="#fffef5"/><stop offset=".53" stop-color="#f4e5d1"/><stop offset="1" stop-color="#b39d89"/></linearGradient>
+  <pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#091211" opacity=".32" stroke-width="1.6"/></pattern>
+  <style>
+    text{font-family:Arial,Helvetica,sans-serif;fill:#f7f4ef;font-variant-numeric:tabular-nums}
+    .label{font-family:'Courier New',monospace;font-weight:bold;font-size:18px;letter-spacing:1.4px;fill:#b6c2bf}
+    .num{font-size:39px;font-weight:600;letter-spacing:-1.2px}
+    .math{font-size:24px;fill:#afbab7}
+    .good{fill:#a4edda}
+    .trace{stroke-dasharray:18 560;stroke-linecap:round;animation:trace 4.8s linear infinite}
+    @keyframes trace{from{stroke-dashoffset:36}to{stroke-dashoffset:-542}}
+    @media (prefers-reduced-motion:reduce){.trace{animation:none;stroke:none}}
+  </style>
+</defs>
+<rect width="960" height="304" rx="20" fill="url(#bg)"/>
+<path d="M30 66H930M30 181H930" stroke="#32413f"/>
+<g class="label">
+  <text class="label" x="36" y="42">ISSUER</text>
+  <text class="label" x="206" y="42">USD / TOKEN</text>
+  <text class="label" x="430" y="42">SHARES / TOKEN</text>
+  <text class="label" x="756" y="42">USD / SHARE</text>
+</g>
+<circle cx="62" cy="124" r="25" fill="#2e302e" stroke="#988f81"/>
+<path d="M62 99a25 25 0 0 0 0 50Z" fill="url(#cream)"/>
+<path d="M62 99a25 25 0 0 1 0 50Z" fill="url(#grain)"/>
+<circle cx="62" cy="240" r="25" fill="url(#mint)"/>
+<circle cx="62" cy="240" r="18" stroke="#294c45" stroke-opacity=".4" fill="none"/>
+<g class="num"><text x="106" y="138">A</text><text x="213" y="138">$60</text><text x="483" y="138">0.50</text><text x="756" y="138">$120</text>
+<text x="106" y="254">B</text><text x="213" y="254">$110</text><text x="483" y="254">1.00</text><text x="756" y="254" class="good">$110</text></g>
+<path d="M723 204H918Q927 204 927 213V266Q927 275 918 275H723Q714 275 714 266V213Q714 204 723 204Z" fill="#9ce8ce" fill-opacity=".055" stroke="#61978b"/>
+<path class="trace" d="M723 204H918Q927 204 927 213V266Q927 275 918 275H723Q714 275 714 266V213Q714 204 723 204Z" fill="none" stroke="#bcffed" stroke-width="2.5"/>
+<g><text x="375" y="133" class="math">÷</text><text x="375" y="249" class="math">÷</text><text x="652" y="133" class="math">=</text><text x="652" y="249" class="math">=</text></g>
+<path d="M870 239l8 8 16-18" fill="none" stroke="#a4edda" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

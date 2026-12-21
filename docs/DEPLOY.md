@@ -1,0 +1,109 @@
+# Kerb release and recovery
+
+The public launch is **data-only**: `DATA_ONLY=true`, `ROUTING_ENABLED=false`, `TESTER_MODE=false`. It does not require a receipt signer or fee wallet. Opening trading is a separate decision; the operator records the scope and SHA-256 of the team's written approvals at launch (§4). A successful build, quote or simulation does not authorize a trade.
+
+## 1. Prepare each environment
+
+- Use managed Postgres with backups and point-in-time recovery. Set an explicit `DATABASE_URL`. Keep public data, staging and closed trade tests on separate databases and credentials. Migrations run transactionally on startup before the listener opens.
+- Use dRPC as the single RPC provider. Supply dedicated network-specific endpoints via `RHC_RPC_URL` for Robinhood Chain and `BSC_RPC_URL`/`ETH_RPC_URL` for Ondo oracle reads and cross-checks. Set usage alerts; the public defaults are for local testing. Never expose authenticated URLs to browsers or put them in monitor labels. Kerb advertises only the public dRPC Robinhood Chain URL to wallets.
+- Set `NODE_ENV=production`, `TRUST_GEO_HEADER=true` and independent, random `EDGE_ORIGIN_TOKEN` and `ADMIN_TOKEN` in the secret store (`openssl rand -hex 32` for each). Configure the origin token only on the origin and the trusted proxy. Issue operator credentials through the private ingress, not the public site.
+- Keep the application port private and reachable only by the proxy. On **every** forwarded request discard visitor-supplied `x-kerb-origin-token`, `cf-connecting-ip` and `GEO_HEADER` (default `cf-ipcountry`). Set the shared token, verified visitor IP and country from the edge's own connection metadata, never from `X-Forwarded-For` supplied by a visitor. Use TLS. For a Cloudflare setup use its verified visitor metadata and a private tunnel or locked-down origin; don't use a publicly reachable alternate origin hostname.
+- Disable edge caching on `/v1`, `/mcp`, `/admin` and descendants. Deny public `/admin` access at the proxy; a separate VPN or access-controlled ingress can reach `/admin` and still needs the bearer token. Reject bodies over 64 KiB, bound body-read/idle time and rate-limit market reads at the edge. The app's trading limits are per process, not shared across replicas.
+- Probe `GET /v1/health` for liveness without secrets. The endpoint avoids RPC, KMS and DB calls. Use `/v1/config`, `/v1/eligibility` and `/v1/history/TSLA` through the edge to check readiness.
+
+Assign the holders in the [authority matrix](../SECURITY.md#kerb-authorities) before granting any operator or deployment access.
+
+## 2. Build and identify one candidate (no CI required)
+
+From a checkout of the release commit (Bun 1.4.5, Node 24, pnpm 11.25.0):
+
+```bash
+bun --no-env-file install --frozen-lockfile --ignore-scripts
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+bun --no-env-file test
+bun run typecheck
+pnpm --dir frontend test
+bun --no-env-file test ./frontend/tests/*.test.ts ./frontend/tests/*.test.tsx
+pnpm --dir frontend build
+bun --no-env-file scripts/postgres-smoke.ts "$LOCAL_PG_URL"    # disposable loopback Postgres only
+DATA_ONLY=true bun --no-env-file scripts/verify-chain.ts --check    # live reads, no edits
+DATA_ONLY=false KERB_FEE_BPS=0 bun --no-env-file scripts/simulate-mainnet.ts  # eth_call, no sends
+```
+
+Export only the required read-only RPC settings. If activating trading with a fee, also simulate with the exact approved fee bps and recipient. Inspect desktop/mobile at a staged `/dashboard/compare?ticker=TSLA`; a successful build alone does not verify the app renders. Stop on failures. The data launch requires the catalog and current registry checks; before opening trading, retain successful simulation evidence for all enabled paths and follow §4.
+
+Build from a committed tree, not a working directory that might contain secrets or unstaged changes. Set `KERB_IMAGE_REPO` to a local or approved registry repository:
+
+```bash
+bash scripts/release.sh build "$KERB_IMAGE_REPO" HEAD
+```
+
+This builds `linux/amd64` from `git archive`, checks the embedded SHA and effective non-root user, and prints the local image ID without publishing. If you received a source tarball instead of a clone, unpack it into an empty directory and run `docker buildx build --platform linux/amd64 --load --build-arg KERB_COMMIT="$sha" -t "$KERB_IMAGE_REPO:$sha" .` with the full SHA from the handoff.
+
+When authorized to publish, push the explicit `$KERB_IMAGE_REPO:$sha` and obtain its manifest digest with `docker buildx imagetools inspect "$KERB_IMAGE_REPO:$sha"`. Record the full commit, platform and pushed digest. Deploy **`KERB_IMAGE_REPO@sha256:…`**, not from a mutable branch, upload or tag. Compare the running artifact digest in the host's deployment record (including the platform manifest if applicable) with the pushed digest. The health SHA checks which source the image claims; it does not replace the independent digest check.
+
+Keep a release record outside published assets: scope and commit/tag, image and digest, profile/regions and approved gate IDs, expected signer and fee settings if used, owner/backup contacts, previous compatible digest, and links to current checks and restore/alert evidence. Do not include secret values.
+
+The container serves only compiled frontend assets and the API. Do not publish the source checkout, docs, design handoff or `.env`. Keep UI/API same-origin.
+
+## 3. Launch the information site
+
+For Docker on a single host, preload the Linux image by manifest digest, place it on the private database network, and start the data profile:
+
+```bash
+bash scripts/release.sh start "$IMAGE_BY_DIGEST" "$sha" "$ORIGIN_ENV_FILE" "$DB_NETWORK" 8787
+```
+
+For a local rehearsal, use the full `sha256:…` image ID from `build`. The secret directory and env file should be accessible only to the release operator; let Docker read the file, don't source it. The command sets the data-only flags and binds the origin to `127.0.0.1`. It refuses a mutable or mismatched image, enables restart after a successful startup probe, and removes only its own failed container. For replacement, stage on a different port, verify from the intended ingress, and switch that ingress to the verified port. Never point it straight at the Docker network or expose the origin.
+
+1. Open only the proxy hostname after staging. Without its token the private origin must refuse everything except health. On the public hostname confirm `/admin` is denied and the three trade settings match §1.
+2. Run `bun --no-env-file scripts/verify-release.ts "$PUBLIC_ORIGIN" "$sha" "$EXPECTED_COUNTRY"` from the same release checkout. Use the actual two-letter country of the smoke runner. It checks the fingerprint, profile, chain, router, Permit2, USDG, full catalog, edge geography and a DB-backed read. Test known/unknown country handling on staging through trusted proxy fixtures, not by trusting a country header sent by an internet client.
+3. Load the comparison, fetch a `$1` TSLA buy quote, and confirm live prices or clearly explained refusals, no wallet action and no fee/signing key advertised. Confirm the expected issuers are quoteable when upstreams are healthy and that premium history gets a fresh point within three recorder intervals. Limit each service to one recorder (`RUN_RECORDER=false` on replicas that do not record).
+4. Assign a release operator and backup on-call. Record commit/digest, environment profile, smoke outputs, backup/restore result and prior rollback digest. Complete the alert drill below before publishing the URL.
+
+### Alerting and delivery drill
+
+Run `bun --no-env-file scripts/monitor.ts` under supervision outside the API process, with restart and an independent check for a missing monitor process. Inject `KERB_MONITOR_ORIGIN` (the trusted edge URL), `KERB_MONITOR_COMMIT` (full SHA), `KERB_MONITOR_DB_URL` (read-only identity), and `KERB_MONITOR_WEBHOOK` (HTTPS incident receiver that accepts JSON and returns 2xx after accepting the notification). Do not place secrets in the command line or publish the webhook URL.
+
+Grant the dedicated monitor role only database `CONNECT`, schema access and the necessary columns. In the selected database, after migrations:
+
+```sql
+GRANT USAGE ON SCHEMA public TO kerb_monitor;
+GRANT SELECT (status, created_at) ON public.submissions TO kerb_monitor;
+GRANT SELECT (ticker, ts) ON public.premium_obs TO kerb_monitor;
+GRANT SELECT (id, action) ON public.audit_log TO kerb_monitor;
+```
+
+The monitor polls every minute. Alert on three consecutive failures of liveness/commit or DB access, a pending submission older than ten minutes, a TSLA recorder point older than three minutes or unavailable, and a missing TSLA reference or one older than 15 minutes during scheduled US market hours. TSLA is a canary, not an all-listings check. Use `KERB_MONITOR_EXPECT_HISTORY=false` only on a staging database or a deployment intentionally without a recorder. Pause, unpause and gate changes are posted without actor, reason or user data. Alerts retry if not accepted; review `audit_log` after monitor downtime, since its cursor is in memory.
+The recorder freshness check uses PostgreSQL's clock, not the monitor host's clock.
+
+1. Run `bun --no-env-file scripts/monitor.ts --test-delivery` and verify that the primary and backup receive the test incident. A 2xx alone does not prove the page reached a person.
+2. Run `bun --no-env-file scripts/monitor.ts --once`; match the delivered probe result to the selected release. On disposable staging, pause and resume, age a recorder point or pending record, and verify delivered alert and recovery. Never create a pending trade or modify history on production for a drill.
+3. Configure separate provider alarms for DB storage (80%) and backups, RPC budget/availability, quote refusals and sign-in or role changes at the operator ingress and KMS. The app has no custody or keeper wallet to monitor. On a trade-safety incident, the on-call uses the pause and recovery steps in §5.
+
+## 4. Activate trading only after approval is registered
+
+1. Keep the originals outside the repo and never upload them to the public frontend or API. Verify the team's written approval covers the intended regions, mode, issuers and fee policy. Confirm who can revoke it and when a new version is needed. With routing disabled or paused, record the hash and exact approved regions through the authenticated operator ingress:
+
+   ```bash
+   # Inject ADMIN_TOKEN from the secret store; use the operator ingress as KERB_API_URL.
+   bun --no-env-file scripts/admin.ts gate:add --regions "$APPROVED_REGIONS" --opinion "$SIGNED_OPINION" --signed-by "$APPROVER_ROLE"
+   bun --no-env-file scripts/admin.ts gate:list
+   ```
+
+   Record returned gate IDs with the signed documents. The API refuses excluded/unknown regions. A row is not a replacement for the original approval or the wallet declaration.
+
+2. A separate closed test uses `DATA_ONLY=false`, `TESTER_MODE=true`, `KERB_FEE_BPS=0`, no fee recipient and `RUN_RECORDER=false`. Assign only approved tester wallet/region pairs and use a separate receipt key. The trusted edge must report the tester's registered country. Public trading uses `TESTER_MODE=false`, `RECEIPT_SIGNER=kms`, `RECEIPT_KMS_KEY_ID`, `AWS_REGION`, and an independently verified receive-only fee wallet if fees are enabled. Restrict the service identity to `kms:GetPublicKey`/`kms:Sign` on that receipt key; it never holds user funds.
+3. Verify missing gate, excluded/unknown geography, missing or mismatched tester, missing declaration, pause and revocation in staging before activation. After successful simulations and operator approval, set `ROUTING_ENABLED=true`; use `bun --no-env-file scripts/verify-release.ts "$TRADE_ORIGIN" "$sha" "$EXPECTED_COUNTRY" trade "$EXPECTED_SIGNER" "$APPROVED_FEE_BPS" "$APPROVED_FEE_RECIPIENT"` (omit recipient for zero fees). For the closed profile use `"$TEST_ORIGIN" "$sha" - closed-test "$EXPECTED_TEST_SIGNER"` and separately check an approved wallet from its registered country. Obtain expected signer addresses independently of the API.
+4. Follow [the acceptance checklist](ACCEPTANCE.md) within the approved test scope. Check exact token/amount/recipient/fee/minimum, final wallet simulation, canonical transaction, reconciliation and signed receipt. Verify affected listings/directions rather than extrapolating from TSLA. Two confirmations are not finality. Build recovery IDs do not prove settlement.
+
+## 5. Pause, roll back or restore
+
+- **Stop new trades:** `bun --no-env-file scripts/admin.ts pause "reason"`. Confirm a build is refused and config shows routing off. If operator ingress fails, turn `ROUTING_ENABLED=false` and redeploy, or block new build/refresh/finalize at the proxy. Leave status, receipt recovery and the worker running so original wallet hashes reconcile. An already signed or submitted transaction cannot be cancelled by Kerb. Resume only after investigating; use `unpause` once authorized.
+- **Withdraw approval:** `bun --no-env-file scripts/admin.ts gate:revoke "$GATE_ID"`. An unknown or already revoked ID returns `LEGAL_GATE_NOT_FOUND`; inspect `gate:list` instead of blindly retrying. Check no other active approval covers the withdrawn region. Pause first if the affected scope is uncertain. Register replacement approvals separately.
+- **Roll back:** preserve the current DB and record the failure/transaction hashes. Pin the prior known-good image digest **only if** it is compatible with the current schema and trusted ingress; otherwise use an already staged safe data-only image or take the service offline. Do not roll back migrations or overwrite the primary DB to roll back code. Recheck §3 before reopening traffic.
+- **Restore drill:** take an encrypted backup through the provider or `PGSERVICE=kerb-primary pg_dump --format=custom --file "$BACKUP"`. Test it in a new, empty, isolated database with `PGSERVICE=kerb-restore pg_restore --exit-on-error --no-owner --no-privileges "$BACKUP"` (the restore service must name the scratch database). Keep routing, worker and recorder off. Compare migrations, settings, legal-gate and receipt counts and open a known receipt; check through a staged API. Record backup timestamp and actual restore duration, then remove the isolated copy according to the retention policy. Before a real cutover, determine which submissions arrived after the restore point and recover by their original hashes; never re-send trades from restored state.
+
+## Registry maintenance
+
+The registry retains the project catalog, not a promise of market liquidity. `DATA_ONLY=true bun --no-env-file scripts/verify-chain.ts --output /tmp/kerb-registry.json` generates a review candidate; inspect the changes before replacing the committed file. Routes whose applicable $5 price-impact probe cannot be verified are refused at quote and build re-quote time. A smaller trade that cannot use the probe still needs an executable quote and exact minimum protection.

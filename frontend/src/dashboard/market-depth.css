@@ -1,0 +1,176 @@
+.market-depth {
+  --depth-buy: #c5d6bf;
+  --depth-sell: #8da19c;
+  --depth-surface: #101710;
+  --depth-guide: #a6b4a830;
+  min-inline-size: 0;
+}
+
+.market-depth-key,
+.market-depth-legend {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.market-depth-key {
+  justify-content: space-between;
+  margin-block-end: 8px;
+}
+
+.market-depth .market-depth-key p,
+.market-depth .market-depth-name,
+.market-depth .market-depth-status {
+  margin: 0;
+}
+
+.market-depth-legend {
+  font-size: 12px;
+}
+
+.market-depth-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.market-depth-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  align-items: start;
+}
+
+.market-depth-listing {
+  min-inline-size: 0;
+  padding: 10px 12px;
+  border: 1px solid #ffffff12;
+  border-radius: 9px;
+  background: var(--depth-surface);
+}
+
+.market-depth-name strong {
+  font-weight: 500;
+  color: #e8eee6;
+  overflow-wrap: anywhere;
+}
+
+.market-depth-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  margin-block: 12px 2px;
+  color: #a6b4a8;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.market-depth-range {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: end;
+}
+
+.market-depth-range span:first-child {
+  transform: translateY(-50%);
+}
+
+.market-depth-range span + span {
+  transform: translateY(50%);
+}
+
+.market-depth-plot {
+  position: relative;
+  block-size: 64px;
+}
+
+.market-depth-plot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-block: 1px solid var(--depth-guide);
+}
+
+.market-depth-chart.is-flat .market-depth-plot {
+  block-size: 32px;
+}
+
+.market-depth-chart.is-flat .market-depth-plot::before {
+  inset-block-start: 50%;
+  inset-block-end: auto;
+  border-block-end: 0;
+}
+
+.market-depth-chart.is-flat .market-depth-range {
+  justify-content: center;
+}
+
+.market-depth-chart.is-flat .market-depth-range span {
+  transform: none;
+}
+
+.market-depth-plot svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.market-depth-sizes {
+  display: grid;
+  grid-column: 2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.market-depth-line.is-buy {
+  stroke: var(--depth-buy);
+  stroke-width: 1.5px;
+}
+
+.market-depth-line.is-sell {
+  stroke: var(--depth-sell);
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 3;
+}
+
+.market-depth-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--depth-buy);
+}
+
+.market-depth-mark.is-sell {
+  inline-size: 10px;
+  block-size: 10px;
+  border: 1.5px solid var(--depth-sell);
+  background: var(--depth-surface);
+}
+
+.market-depth-plot .market-depth-mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.market-depth .market-depth-caption {
+  margin: 8px 0 0;
+}
+
+.market-depth .market-depth-details {
+  margin-block-start: 6px;
+}
+
+.market-depth-details summary {
+  min-block-size: 32px;
+  padding-block: 6px;
+}
+
+.market-depth-details .market-table-scroll:focus-visible {
+  outline-offset: 2px;
+}

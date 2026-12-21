@@ -1,0 +1,6 @@
+[install]
+minimumReleaseAge = 259200 # seconds (72 hours)
+
+[test]
+preload = ["./test/setup.ts"]
+root = "./test"

@@ -1,0 +1,99 @@
+<p align="center">
+  <img src="docs/art/kerb.png" alt="Kerb Agents — Every issuer. One ticker. You sign." width="100%">
+</p>
+
+<h3 align="center">What does one share actually cost?</h3>
+
+<p align="center">
+  Kerb compares tokenized stocks across issuers in underlying shares.<br>
+  On Robinhood Chain, you can review the route and sign in your own wallet.
+</p>
+
+<p align="center">
+  <a href="#follow-a-quote"><strong>Trace a quote</strong></a> &nbsp; · &nbsp;
+  <a href="#run-it-locally"><strong>Run locally</strong></a> &nbsp; · &nbsp;
+  <a href="docs/AUDIT.md"><strong>Audit guide</strong></a> &nbsp; · &nbsp;
+  <a href="sdk/README.md"><strong>SDK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/kerbwire/kerb-audit/security/advisories/new"><strong>Report privately</strong></a>
+</p>
+
+## The $60 token costs more
+
+Two issuers track the same stock. A token from A represents half a share. A token from B represents a whole share. Which costs less for the same exposure?
+
+<a href="scripts/share-example.ts"><img width="100%" src="docs/art/share-price.svg" alt="A costs $60 divided by 0.50, or $120 per share. B costs $110 divided by 1.00, or $110 per share."></a>
+
+**B costs $10 less per share.** These illustrative prices exclude fees and gas. [Run the example](scripts/share-example.ts) with the same conversion function Kerb uses for quotes.
+
+Real quotes also depend on order size, available liquidity, fees and gas. When Kerb cannot price gas, it labels the missing cost and ranks routes by execution price alone. Issuer rights, redemption rules and transfer restrictions can differ even when the math matches. [Inspect the issuer data →](src/passport/issuers.ts)
+
+## Follow a quote
+
+The [public audit mirror](https://github.com/kerbwire/kerb-audit) contains selected source snapshots. Each row below pairs a question with the code that answers it and a test you can run independently.
+
+| Question | Implementation | Tests |
+| :--- | :--- | :--- |
+| How does one token become shares? | [Issuer reads](src/issuers/conversions.ts) · [Unit math](src/normalize/units.ts) | [Rounding and conversions](test/units.test.ts) |
+| Which routes qualify for comparison? | [Quote engine](src/quote/engine.ts) · [Route plans](src/venues/plan.ts) | [Price and impact limits](test/quote-safety.test.ts) |
+| What stops a trade when approval expires? | [Eligibility checks](src/eligibility/gate.ts) | [Access and pause controls](test/gate.test.ts) |
+| Can the wallet receive a different swap? | [Calldata checks](src/build/validate.ts) · [Wallet](frontend/src/wallet.ts) | [Payloads](test/validate.test.ts) · [Wallet review](test/wallet.test.ts) |
+| What if the submission disappears? | [Tracker](src/tracker/tracker.ts) · [Receipt signer](src/receipts/signer.ts) | [Recovery](test/tracker-recovery.test.ts) · [Receipts](test/receipts.test.ts) |
+
+> [!IMPORTANT]
+> Local runs start in data-only mode. Trading requires an approved deployment and wallet confirmation. A passing test suite cannot establish that a live deployment runs this revision or that a market is safe to trade.
+
+## Run it locally
+
+Use **Bun 1.4.5**, **Node.js 24** and **pnpm 11.25.0**. From a clean checkout, install the locked dependencies and reproduce the example without a wallet.
+
+```sh
+bun --no-env-file install --frozen-lockfile --ignore-scripts
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+bun --no-env-file scripts/share-example.ts
+```
+
+<details>
+<summary><strong>Run the backend, wallet and interface checks</strong></summary>
+
+```sh
+git rev-parse HEAD
+bun --no-env-file run typecheck
+bun --no-env-file test
+pnpm --dir frontend test
+bun --no-env-file test ./frontend/tests/*.test.ts ./frontend/tests/*.test.tsx
+pnpm --dir frontend build
+```
+
+The monitoring tests open a temporary loopback port. See [Audit guide](docs/AUDIT.md) for scope, limitations and reporting.
+
+</details>
+
+<details>
+<summary><strong>Open the comparison dashboard</strong></summary>
+
+```sh
+pnpm --dir frontend build
+DATA_ONLY=true ROUTING_ENABLED=false DATABASE_URL=pglite:./.data/kerb bun --no-env-file src/api/server.ts
+```
+
+Open [Compare TSLA](http://127.0.0.1:8787/dashboard/compare?ticker=TSLA). Kerb stores local history under `.data/kerb`. Live prices require access to external providers. The [health endpoint](http://127.0.0.1:8787/v1/health) works without a price feed.
+
+</details>
+
+## Where the quote can go
+
+**Robinhood Chain** · The [registry](src/config/registry.rhc.json) lists 26 tokens covering 15 tickers. Eleven have both Robinhood and Ondo listings. Eligible installations can prepare swaps using USDG through Uniswap v3 and v4.
+
+**Ethereum and Solana** · [Additional markets](docs/MARKETS.md) supply comparison prices only. Kerb does not bridge funds between networks.
+
+**Apps and agents** · The [TypeScript SDK](sdk/README.md) surfaces partial results when providers fail. [Read-only MCP tools](docs/MARKETS.md#agent-examples) can open an issuer-specific review link. They cannot sign or broadcast a trade.
+
+---
+
+<p align="center">
+  <a href="docs/DEVELOPMENT.md">Developer guide</a> &nbsp; · &nbsp;
+  <a href="docs/ACCEPTANCE.md">Release checks</a> &nbsp; · &nbsp;
+  <a href="SECURITY.md">Security</a> &nbsp; · &nbsp;
+  <a href="LICENSE">Proprietary license</a> &nbsp; · &nbsp;
+  <a href="frontend/licenses/README.md">Third-party notices</a>
+</p>
