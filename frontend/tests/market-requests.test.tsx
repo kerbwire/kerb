@@ -37,12 +37,16 @@ test('a failed config request is retryable and never cached as a successful read
   expect(calls).toBe(2);
 });
 
-test('only native comparisons need the issuer board during a direct ticker lookup', () => {
+test('single-symbol views skip the full board unless a trading deployment needs native prices', () => {
   expect(needsIssuerBoard('/compare', '', null, [], [], true)).toBeFalse();
   for (const symbol of ['', 'AMD', 'AMAT', 'UNKNOWN', 'XAU', 'USDY']) {
     expect(needsIssuerBoard('/compare', symbol, native, [], directory, false)).toBeFalse();
   }
-  expect(needsIssuerBoard('/compare', 'AAPL', native, [], directory, false)).toBeTrue();
+  for (const mode of [undefined, 'data'] as const) {
+    expect(needsIssuerBoard('/compare', 'AAPL', native, [], directory, false, mode)).toBeFalse();
+  }
+  expect(needsIssuerBoard('/compare', 'AAPL', native, [], directory, false, 'trade')).toBeTrue();
+  expect(needsIssuerBoard('/compare', 'XAU', native, [], directory, false, 'trade')).toBeFalse();
   expect(needsIssuerBoard('', '', native, [], directory, false)).toBeTrue();
   expect(needsIssuerBoard('/receipts', 'AAPL', native, [], directory, false)).toBeFalse();
 });

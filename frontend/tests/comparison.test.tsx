@@ -107,7 +107,8 @@ describe('route comparison', () => {
     expect(watchlist).not.toContain('Reference price unavailable');
     const settled = renderToStaticMarkup(<Watchlist {...props} boardLoading={false} />);
     expect(settled).toContain('Reference price unavailable');
-    const board: Board = { asOf: '2026-01-02T00:00:00Z', probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: '2026-01-02T00:00:00Z', staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
+    const fresh = new Date().toISOString();
+    const board: Board = { asOf: fresh, probeUsd: '100', note: '', rows: [{ ticker: 'TSLA', name: 'Tesla', reference: { source: 'robinhood_rhj', basis: 'per_share', bid: '100', ask: '102', mid: '101', generatedAt: fresh, staleSeconds: 10 }, listings: [], crossIssuerBuyGapBps: null, error: null }] };
     const sourced = renderToStaticMarkup(<Watchlist {...props} board={board} />);
     expect(sourced).toContain('$101');
     expect(sourced).toContain('Robinhood reference price');

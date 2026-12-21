@@ -21,6 +21,9 @@ test('the public hero states access before search, and the closing copy stays ac
   const hero = html.split('<form')[0];
   expect(hero.includes('The public dashboard is view only.')).toBe(true);
   expect(hero.includes('You sign.')).toBe(false);
+  expect(hero).toContain('Compare Stock Tokens by price per share.');
+  expect(hero).not.toContain('gold and credit across chains');
+  expect(html).toContain('Gold and credit need Ethereum quotes, which can be temporarily unavailable.');
   expect(html.includes('Trading is disabled on the public dashboard.')).toBe(true);
   expect(html.includes('Public trading is disabled')).toBe(true);
   expect(html.includes('track your trades')).toBe(false);
@@ -55,6 +58,7 @@ test('public metadata and footer describe quote comparison without promising exe
   const footer = renderToStaticMarkup(<Footer />);
   expect(html).toContain('view only');
   expect(html).toContain('Stock Tokens');
+  expect(html).not.toContain('gold and credit across issuers');
   expect(homeMarkup().split('</form>')[1]).toContain('Kerb is independent of Robinhood Markets, Inc.');
   expect(footer).toContain('No affiliation or endorsement is implied.');
   expect(footer).toContain('View only');

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createKerbClient, type Asset, type ReferenceCatalog, type ReferencePrice } from '../../../src/client';
-import { cleanSymbol, REFERENCE_STALE_MS } from '../../../src/markets/model';
+import { oldPrice } from './priceAvailability';
+import { cleanSymbol } from '../../../src/markets/model';
 
 export type { ReferencePrice };
 export type ReferenceAsset = Asset & { referenceOnly: true; listings: [] };
@@ -90,7 +91,7 @@ export function useReferenceCatalog(enabled: boolean) {
     for (const row of data?.tickers ?? []) {
       const p = row.price;
       prices[row.ticker] = p && {
-        ...p, stale: failed || p.stale || time - Date.parse(p.generatedAt) >= REFERENCE_STALE_MS,
+        ...p, stale: failed || p.stale || oldPrice(p.generatedAt, time),
       };
     }
     return { prices, refresh, pending: enabled && pending, failed: enabled && failed };

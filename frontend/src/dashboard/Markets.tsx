@@ -77,6 +77,7 @@ type ControlsProps = {
   refresh: () => void;
   error: string;
   reference?: string;
+  priceStatus?: 'Stale' | 'Halted' | 'Unavailable' | null;
 };
 
 export function CompareControls(p: ControlsProps) {
@@ -133,10 +134,11 @@ export function CompareControls(p: ControlsProps) {
               onClick={() => { setSearch(''); setCategory('All'); setOpen(true); }}>
               <AssetLogo ticker={p.asset.ticker} /><span>{p.asset.ticker}</span><ChevronDown size={20}/>
             </button>
-            {p.reference && <span title={'$' + p.reference}>${shortValue(p.reference,2,2)} reference</span>}
+            {!p.priceStatus && p.reference && <span title={'$' + p.reference}>${shortValue(p.reference,2,2)} reference</span>}
           </div>
         </div>
         {p.error ? <p id="amount-error" className="field-error" role="alert">{p.error}</p> :
+          p.priceStatus ? <p className="deal-hint" role="status">Reference price {p.priceStatus.toLowerCase()}.</p> :
           <p className="deal-hint">Each offer uses the full amount.</p>}
       </div>
       <Dialog

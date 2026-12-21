@@ -37,6 +37,7 @@ export function ComparisonAnalysis({
   loading,
   error,
   priceLoading = false,
+  statusAnnounced = false,
   expired = false,
   other,
   side,
@@ -50,6 +51,7 @@ export function ComparisonAnalysis({
   loading: boolean;
   error: string;
   priceLoading?: boolean;
+  statusAnnounced?: boolean;
   expired?: boolean;
   other?: Omit<ComponentProps<typeof OtherRows>, 'cost'>;
   side?: Quote['side'];
@@ -75,6 +77,9 @@ export function ComparisonAnalysis({
     ...offers.map(o => o.address === other?.active)];
   const count = selected.length;
   const pending = loading || other?.loading;
+  const noPrices = !pending && !!other?.data && !prices.length && !routes.length &&
+    offers.every(o => !o.result);
+  const missing = 'No current price for ' + asset.ticker + '. Try refreshing in a moment.';
   const showRef = reference && stocks;
   return (
     <section className="desk-analysis" aria-label="Issuer offers" aria-busy={!!pending}>
@@ -129,25 +134,26 @@ export function ComparisonAnalysis({
           </div>}
           {other && offers.length > 0 && <OtherRows {...other} cost={cost}/>}
         </div> : <div className="deal-loading" role="status">
-          {pending ? 'Loading live routes…' : !stocks && other?.failed ? 'Other markets unavailable. Try refreshing.' :
+          {pending ? 'Loading live routes…' : noPrices ? missing : !stocks && other?.failed ? 'Other markets unavailable. Try refreshing.' :
             quote || error || other?.data ? 'No routes available for this amount.' : 'Enter an amount to compare quotes.'}
         </div>}
       </div>
       <div className="deal-note">
-        {stocks && <span className="sr-only">{showRef ?
+        {stocks && !statusAnnounced && <span className="sr-only">{showRef ?
           referencePriceLabel(reference.source) + ' · $' + decimal(reference.mid) + ' · ' + relativeAge(reference.generatedAt)
           : priceLoading ? 'Loading prices…' : 'Reference price unavailable'}</span>}
         {count > 0 && pending && <p role="status" className="sr-only">{quote ? 'Refreshing quote…' : 'Loading live routes…'}</p>}
         {quote && error && !loading && <p role="status">Refresh failed. Try refreshing the quote.</p>}
         {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
-        {stocks && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
+        {stocks && !noPrices && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
         {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}
       {wide && (
         <p className="spread-warning" role="status">
           Prices differ by more than 3%. Check liquidity and fees before comparing these estimates.
         </p>
       )}
-      {other && (
+      {noPrices && count > 0 && <p role="status">{missing}</p>}
+      {other && prices.length > 0 && (
         <p className="analysis-note">
           Venue fees included. Network fees are separate.
         </p>

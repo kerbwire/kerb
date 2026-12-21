@@ -22,7 +22,8 @@ import { type WalletSession } from './wallet';
 import { type WalletLifecycle, type WalletView } from './wallet-lifecycle';
 import { WalletControl } from './components/WalletControl';
 import { AssetLogo, IssuerLogo } from './components/AssetLogo';
-import { isStaleBoard, useLandingBoard as useMarketBoard } from './components/LandingComparison';
+import { oldPrice, referenceStatus, useBoardClock } from './dashboard/priceAvailability';
+import { useLandingBoard as useMarketBoard } from './components/LandingComparison';
 import { ConsoleHeader, ConsoleFooter } from './dashboard/ConsoleFrame';
 import { Button } from './components/ui/button';
 import { readLocal, saveLocal, readTrackedBuilds, updateTrackedBuildLocked, isTransactionHash } from './storage';
@@ -103,12 +104,14 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const referenceAsset = !candidate && !invalidReview && !draft && assets ? findReference(references, query) : undefined;
  const invalidQuery = !!assets && !!query && !asset && !referenceAsset;
  const waitingForReferences = !config ? !configError : hasCatalog && !catalog.data && !catalog.feed.failed;
- const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences);
- const {board: liveBoard, refreshFailed} = useMarketBoard(showIssuerBoard);
+ const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences, config?.mode);
+ const {board: liveBoard, refreshFailed, retry: refreshBoard, refreshing: boardRefreshing} = useMarketBoard(showIssuerBoard);
  const board = liveBoard ?? null;
- const boardLoading = liveBoard === undefined;
- const boardError = board && (isStaleBoard(board.asOf) || refreshFailed)
-   ? 'Showing the last available snapshot.' : refreshFailed ? 'Reference prices are temporarily unavailable.' : '';
+ const boardNow = useBoardClock(board);
+ const boardLoading = showIssuerBoard && liveBoard === undefined;
+ const boardError = board && (oldPrice(board.asOf, boardNow) || refreshFailed)
+   ? 'Robinhood Chain prices are out of date.' : refreshFailed ? 'Robinhood Chain prices unavailable.' : '';
+ const directoryBoard = { board, boardError, boardLoading, refreshBoard, boardRefreshing };
  const sellTarget = side === 'sell' && maxSell && maxSell.wallet === wallet && maxSell.ticker === ticker ? asset?.listings.find(listing => listing.listingId === maxSell.listingId) : undefined;
  const sellSeed = sellTarget ? maxSell?.seed : null;
  const quoteAmount = maxSell && !sellTarget ? '' : amount;
@@ -121,7 +124,13 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const selectedId = quoteState?.key === quoteKey ? quoteState.selectedId : '';
  const requestRef = useRef({ key: quoteKey, refresh: quoteRefresh, page, wallet }); requestRef.current = { key: quoteKey, refresh: quoteRefresh, page, wallet };
  const selectRoute = (id: string) => setQuoteState(state => state && state.key === quoteKey ? { ...state, selectedId: id, chooseAgain: false, unavailableIssuer: undefined } : state);
- const reference = quote?.reference ?? boardRow(board, ticker)?.reference ?? null;
+ const currentRow = boardRow(board, ticker);
+ const reference = quote?.reference ?? currentRow?.reference ?? null;
+ const waitingForPrice = !reference && (boardLoading || quoting);
+ const priceStatus = referenceStatus(reference, quote?.reference ? quote.routes : currentRow?.listings ?? [], boardNow,
+   quote?.reference ? !!quoteError : !!boardError);
+ const displayReference = priceStatus ? null : reference;
+ const displayedStatus = extra || invalidAmount || waitingForPrice ? null : priceStatus;
  const external = useOtherMarkets(ticker,side,quoteAmount,quoteRefresh,page==='/compare' && !!ticker && !invalidAmount && !sellTarget);
  const picked = choice?.key===ticker && !sellTarget ? choice.address : '';
  const outside = external.data?.offers.find(o=>o.address===picked) ?? (extra && !picked ? external.data?.offers.find(o=>o.result) : undefined);
@@ -254,7 +263,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
     <div className="desk-alerts">
      {configError && <p role="alert">{configError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
      {notice && <p className="notice" role="alert">{notice}</p>}
-     {page === '/compare' && !!ticker && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload market</Button></p>}
+     {page === '/compare' && !!ticker && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={refreshBoard} disabled={boardRefreshing}>Refresh prices</Button></p>}
      {page === '/compare' && tracked.some(r => r.pending) && <p className="notice" role="alert">A wallet request is unresolved. <a href="/dashboard/receipts">Check it in Receipts</a> before sending again.</p>}
      {page === '/receipts' && !activeId && recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
      {page === '/receipts' && tracked.filter(r => r.pending).map(r => <PendingRecovery
@@ -263,20 +272,20 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        }}/>)}
     </div>
     {page === '/receipts' ? <Receipts tracked={tracked} assets={assets} config={config} onOpen={openTrade} latest={record}
-      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={directory} loadingReferences={waitingForReferences} board={board} boardError={boardError} boardLoading={boardLoading} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
+      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={directory} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
       referenceAsset ? <ReferenceDetail key={referenceAsset.ticker} asset={referenceAsset} saved={watch.includes(referenceAsset.ticker)} toggleWatch={toggleWatch} /> :
       invalidQuery && waitingForReferences ? <div role="status" className="empty-state layer-frame">Checking the market directory…</div> :
       invalidQuery && catalog.feed.failed ? <div role="status" className="empty-state layer-frame"><h2>Reference prices unavailable.</h2><button className="desk-outline" onClick={catalog.feed.refresh}>Retry</button></div> :
       invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers</a></Button></div> : asset ? <>
      {draft && <p className="draft-notice" role="status"><strong>Original draft</strong> {draft.side === 'buy' ? 'Buy with ' + draft.amount + ' USDG' : 'Sell ' + draft.amount + ' shares'} · {draft.ticker} · {issuerName(draft.issuer)}. Check the latest price and fees. Nothing was sent.</p>}
      <div className="deal-flow">
-     <CompareControls reference={reference?.mid} asset={asset} assets={directory} watch={watch} onStar={toggleWatch}
+     <CompareControls reference={displayReference?.mid} priceStatus={displayedStatus} asset={asset} assets={directory} watch={watch} onStar={toggleWatch}
       onPick={t=>{setChoice(null);setMaxSell(null);setMore(false);setTab('Issuers');navigate('/dashboard/compare?ticker='+encodeURIComponent(t))}}
       side={side} onSide={s=>{setChoice(null);setMaxSell(null);setAmount(s==='sell'?'1':buyDefault);setSide(s)}}
       amount={quoteAmount} unit={unit} onAmount={value=>{setMaxSell(current=>current?{...current,seed:null}:null);setAmount(value)}}
       loading={quoting||external.loading} refresh={refreshQuotes} error={amountError}/>
-      <ComparisonAnalysis asset={asset} quote={quote} reference={reference} selectedId={comparing?'':selectedId}
-       onSelect={id=>{setChoice(null);selectRoute(id)}} loading={quoting} error={quoteError?.message || ''} priceLoading={boardLoading} expired={expired}
+      <ComparisonAnalysis asset={asset} quote={quote} reference={displayReference} selectedId={comparing?'':selectedId}
+       onSelect={id=>{setChoice(null);selectRoute(id)}} loading={quoting} error={quoteError?.message || ''} priceLoading={waitingForPrice} statusAnnounced={!!displayedStatus} expired={expired}
        other={{...external,active:outside?.address??picked,pick:address=>setChoice({key:ticker,address}),now}} side={side} unit={unit} />
      </div>
      {quoteError && !quoteError.field && !quoteOpen && !quote && <p role="alert" className="field-error">{quoteError.message}</p>}
@@ -323,7 +332,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         <div className="issuer-labels"><span>Issuer / token</span><span>Network</span><span>Routes</span><span /></div>
         {asset.listings.map(l => { const routes = quote?.routes.filter(r => r.listingId === l.listingId) || []; return <div className="issuer-row" key={l.listingId}><span className="issuer-identity"><IssuerLogo issuer={issuerName(l.issuer)} /><span><strong>{issuerName(l.issuer)}</strong><small>{l.symbol}</small></span></span><span className="chain-tag">Robinhood Chain</span><span className="shares-value">{quoting ? 'Checking…' : quote ? routes.length : '—'}{!l.verified && <small>Token conversion not verified</small>}</span></div> })}
        </> : tab === 'Reference marks' ? <div className="marks-list">
-        {reference ? <div><div><strong>{referencePriceLabel(reference.source)}</strong><span>USD per underlying share · {age(reference.generatedAt)}</span></div><strong>${decimal(reference.mid)}</strong></div> : boardLoading ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</p> : <p>Reference price unavailable.</p>}
+        {displayReference ? <div><div><strong>{referencePriceLabel(displayReference.source)}</strong><span>USD per underlying share · {age(displayReference.generatedAt)}</span></div><strong>${decimal(displayReference.mid)}</strong></div> : waitingForPrice ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</p> : <p>Reference price {priceStatus?.toLowerCase()}.</p>}
         {quote?.chainlink.map(m => { const symbol = asset.listings.find(l => l.listingId === m.listingId)?.symbol; return <div key={m.listingId}><div><strong>{symbol ? `Chainlink · ${symbol}` : 'Chainlink'}</strong><span>USD per token · {age(m.updatedAt)}</span></div><strong>${decimal(m.price)}</strong></div> })}
        </div> : <div className="rules-list">{!currentDetails ? <p>Loading issuer details…</p> : <><PassportFacts passports={currentDetails.passports} /><div><strong>Eligibility</strong><span>{config?.mode === 'data' ? 'Trading is unavailable.' : eligibilityMessage(eligibility, eligibilityError, !!config?.routingEnabled, !!wallet)}</span></div></>}</div>}
         {currentDetails && <MarketContext chart={chart} depth={currentDetails.depth} actions={currentDetails.actions} />}
