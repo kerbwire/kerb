@@ -1,6 +1,8 @@
 # Stage 1: route verification (4 Nov 2026)
 
-Everything below was read from live Robinhood Chain mainnet (chain ID 4663), Ethereum mainnet, Robinhood's public token API, or the deployers' own docs. Re-run it any time:
+These historical results describe the November 4 snapshot. Recheck all addresses, routes and liquidity before use.
+
+The data was read from live Robinhood Chain mainnet (chain ID 4663), Ethereum mainnet, Robinhood's public token API, or the deployers' own docs. Re-run it any time:
 
 ```bash
 bun scripts/verify-chain.ts --check     # verify the committed registry still holds
@@ -42,16 +44,16 @@ The live simulation ran **16/16 routes successfully**: buy and sell for every ex
 
 Per-ticker token and pool addresses are in [`src/config/registry.rhc.json`](../src/config/registry.rhc.json).
 
-## Corrections to the original specs
+## Verification notes
 
-- **Several addresses in `Kerb_Backend.md` were wrong.** Its [ORD] list mapped META to AMZN's address, among other errors, and three of its five Chainlink feed addresses don't match Chainlink's official list. Kerb now takes token addresses only from Robinhood's `/rhj/assets` API, cross-checked against `symbol()` and `uiMultiplier()` on chain.
+- **Address verification.** Cross-check ticker mappings and oracle addresses before use. Kerb now takes token addresses only from Robinhood's `/rhj/assets` API, cross-checked against `symbol()` and `uiMultiplier()` on chain.
 - **The full Robinhood token list is available.** `GET api.robinhood.com/rhj/assets` returns all 203 tokens, with multiplier, status and per-session trading flags, and needs no key.
 - **Robinhood's API gives multiplier-adjusted prices.** `/rhj/prices/{sym}` returns underlying bid/ask per *share* plus `tokenBid`/`tokenAsk` per *token*. The ratio between them is the multiplier, which makes a good cross-check.
-- **Ondo's conversion is now known.** The shares-per-token value is `getSValue(ethereumTokenAddress)` on Ethereum. The token contract on Robinhood Chain has no such function. Kerb assumes each bridged token on Robinhood Chain has the same sValue as the Ethereum original (see the action items).
+- **Ondo's conversion is now known.** The shares-per-token value is `getSValue(ethereumTokenAddress)` on Ethereum. The token contract on Robinhood Chain has no such function. Kerb assumes each bridged token on Robinhood Chain has the same sValue as the Ethereum original.
 - **Ondo tokens enforce a compliance check on transfers** (`compliance()` on the GMToken implementation). Kerb simulates every build from the user's own address, so a refused recipient appears as a clean simulation failure before anything is signed.
 - **Universal Router 2.1.2 changed the input layouts.** `V3_SWAP_EXACT_IN` and the v4 `ExactInputParams` now carry a `minHopPriceX36` array. Older SDK encodings would revert.
-- **Many pools are junk.** There are launchpad pools with 50–99% fees, broken prices and unreviewed hooks. Kerb routes only hookless USDG pools with fees of 1% or less that were within 3% of the reference price at verification time. The one exception is the Ondo StablePair hook, used for the Ondo hop. Every quote re-checks the price against the live reference.
+- **Pool selection.** There are launchpad pools with 50–99% fees, broken prices and unreviewed hooks. Kerb routes only hookless USDG pools with fees of 1% or less that were within 3% of the reference price at verification time. The one exception is the Ondo StablePair hook, used for the Ondo hop. Every quote re-checks the price against the live reference.
 
 ## Liquidity snapshot (USDG, at a $100 probe, 4 Nov 2026)
 
-The best hookless pool per ticker was within 1–36 bps of Robinhood's per-token ask: AAPL v3 0.05% (−1 bps), NVDA v4 0.01% (5), TSLA v3 0.05% (36), SPY v4 0.01% (1), QQQ v3 0.05% (7). At $500, the Ondo QQQ route already exceeds the 100 bps impact cap and is refused. That's the system working as designed.
+The best hookless pool per ticker was within 1–36 bps of Robinhood's per-token ask: AAPL v3 0.05% (−1 bps), NVDA v4 0.01% (5), TSLA v3 0.05% (36), SPY v4 0.01% (1), QQQ v3 0.05% (7). At $500, the Ondo QQQ route already exceeds the 100 bps impact cap and is refused.
