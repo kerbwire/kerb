@@ -42,3 +42,7 @@ export DATA_ONLY=true ROUTING_ENABLED=false
 bun --no-env-file scripts/verify-chain.ts --check
 DATABASE_URL=pglite:./scratch/live/preview-db RECORDER_INTERVAL_S=180 RUN_WORKER=false bun --no-env-file src/api/server.ts
 ```
+
+### Information service freshness
+
+The comparison-only profile groups Ondo conversion reads across enabled listings once per network. It shares those results for up to 25 seconds from request start, including any failures. Unavailable or nonpositive primary data, a failed configured cross-check, or conflicting values leave the affected listing unavailable. The conversion timestamp reflects when the shared read began. Trading and fresh build validation continue to use direct reads.
