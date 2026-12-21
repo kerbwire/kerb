@@ -1,10 +1,12 @@
 # Kerb releases
 
+For the running service, start with [live status](docs/AUDIT.md#check-live-trading) and the [deployment record](docs/evidence/README.md#mainnet-trading). These notes group source changes by version. The exact deployed build can differ from a tag or the tip of this repository.
+
 ## v0.3.0 · 2026-12-21 · Live trading & hardening
 
 - Added social preview and crawl assets (`og-image.png`, `robots.txt`, `sitemap.xml`, Open Graph and Twitter card metadata) and updated package version to `0.3.0`.
 
-- Activated live non-custodial trading on [`https://trade.kerbfi.com`](https://trade.kerbfi.com) (`mode: "trade"`, `routingEnabled: true`, `fee.bps: 0`, `rulesVersion: "kerb-geo-2026-12-21"`) behind Cloudflare WAF/origin authentication with isolated least-privilege Neon roles (`scripts/trade-roles.sql`), idle monitoring (`scripts/monitor.ts`), and the isolated Cloudflare Worker receipt signer (`0x037595694273771780a245b85E746738109735c2`).
+- Enabled non-custodial Robinhood Chain trading for eligible users on the [trading service](https://trade.kerbfi.com/v1/config) with separate database roles and a Worker receipt signer. The [operator guide](docs/DEPLOY.md) describes monitoring and recovery procedures.
 - Added main-dashboard trading integration (`CUSTOMER_ORIGIN_ENABLED`) allowing `https://kerbfi.com` and `https://www.kerbfi.com` to call scoped customer trade and receipt recovery endpoints on `https://trade.kerbfi.com` with strict two-origin CORS and no credentials or redirects.
 - Refreshed the Robinhood Chain registry (`src/config/registry.rhc.json` and `docs/DEPLOYMENTS.md`) at block `143,539,857` (`2026-12-21T18:51:57.641Z`).
 - Added reproducible `GET /v1/stats` trade counters (`recentTxHashes` and `recentReceipts`) and enabled `tx_hash` lookup on `GET /v1/receipts/:id`.

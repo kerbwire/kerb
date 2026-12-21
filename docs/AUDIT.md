@@ -1,10 +1,24 @@
-# Reviewing a Kerb snapshot
+# Audit Kerb
 
-The [public mirror](https://github.com/kerbwire/kerb) publishes snapshots selected by maintainers. Each publication contains the application, SDK, SQL migrations, build inputs, tests and supporting documentation. Private development history, publishing automation and original design masters stay outside the mirror.
+[Open the dashboard](https://kerbfi.com/dashboard/compare) · [Deployment record](evidence/README.md#mainnet-trading) · [Control and access](CONTROLS.md) · [Release history](../CHANGELOG.md)
 
-Start from a public commit and record its ID. Use `git diff <earlier-commit> HEAD` between releases. A snapshot identifies the source you reviewed. Matching that source to a production service requires independent evidence about the build, deployed image and runtime configuration.
+## Check live trading
 
-[Release and dependency evidence](evidence/README.md) · [Who controls releases](CONTROLS.md) · [Changes by version](../CHANGELOG.md)
+Start with the public configuration links below. No wallet, funded transaction or private credentials are required. Record the time of your review because the operator can pause trading after a deployment.
+
+| Question | Source | Interpretation |
+| --- | --- | --- |
+| Can the main dashboard connect to trading? | [kerbfi.com](https://kerbfi.com/v1/config) and [www](https://www.kerbfi.com/v1/config) | `customerTrading: true` enables the dashboard connection. The same response shows `mode: "data"` and `routingEnabled: false` because orders go to a separate host. |
+| Is public routing enabled? | [Trading configuration](https://trade.kerbfi.com/v1/config) | Look for chain `4663`, `mode: "trade"`, `routingEnabled: true` and `testerMode: false`. If routing is false here, report it as disabled. An unavailable response leaves the status unconfirmed. |
+| Who can use it? | [Customer selection](../frontend/src/customer.ts) · [Eligibility](../src/eligibility/gate.ts) · [Market coverage](MARKETS.md) | Each request still depends on eligibility and an available route. Reference-only stocks and other chains have no executable offer. |
+| What has settled? | [Trading statistics](https://trade.kerbfi.com/v1/stats) · [Counter logic](../src/db/repo.ts) | Read `settledTrades` and `distinctWallets` on the trading host. The data host returns zeros by design. One wallet does not necessarily represent one customer. |
+| What code is running? | [Website health](https://kerbfi.com/v1/health) · [Trading health](https://trade.kerbfi.com/v1/health) · [Source mapping](evidence/README.md#mainnet-trading) | Record both commit stamps, server and browser digests, and build times. The version label alone can cover multiple builds. |
+
+A working price quote does not establish a completed swap. For a published receipt, compare the chain transaction and token transfers with the reviewed terms, inspect its status and verify the signature against the recorded signer. The counters include settlements with discrepancies. Keep private customer details out of reports. See [settlement verification](DEPLOY.md#independent-first-settlement-check).
+
+## Identify the snapshot
+
+The [public mirror](https://github.com/kerbwire/kerb) publishes checked source separately from deployment. Use the [observed public revision](evidence/README.md#mainnet-trading) for the dated production review. Earlier releases and the local setup describe comparison mode. A release link identifies a tagged snapshot. The service can change without a new tag.
 
 ## Reproduce the checks
 

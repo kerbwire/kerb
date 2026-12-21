@@ -1,6 +1,6 @@
 # Who controls Kerb?
 
-The [comparison service](https://kerbfi.com/dashboard) compares prices without a wallet; it cannot sign receipts or move a visitor's funds. Non-custodial Robinhood Chain trading runs on the separate [trading service](https://trade.kerbfi.com) (`mode: "trade"`, `routingEnabled: true`, `0` Kerb execution fee, region-gated under `kerb-geo-2026-12-21`), and can be accessed directly from `kerbfi.com` / `www.kerbfi.com` when `CUSTOMER_ORIGIN_ENABLED=true`. Anyone can check live [service mode](https://trade.kerbfi.com/v1/health), [configuration and receipt signer](https://trade.kerbfi.com/v1/config), and [reproducible trade counters](https://trade.kerbfi.com/v1/stats).
+On 21 December 2026, the [main dashboard](https://kerbfi.com/dashboard/compare) enabled access to [Robinhood Chain trading](https://trade.kerbfi.com/v1/config) for eligible users. The comparison process serves price data. The separate trading process prepares orders and signs receipts. The user signs transactions in their wallet. [Check the two services](AUDIT.md#check-live-trading) or read the [deployment record](evidence/README.md#mainnet-trading).
 
 ## Release authority
 

@@ -1,6 +1,8 @@
 # Kerb release and recovery
 
-The public release uses **data-only** mode with `DATA_ONLY=true`, `ROUTING_ENABLED=false`, `TESTER_MODE=false`. It does not require a receipt signer or fee wallet. Opening trading is a separate decision; the operator records the scope and SHA-256 of the team's written approvals at launch (§4). A successful build, quote or simulation does not authorize a trade.
+Production uses two services. The [main website](https://kerbfi.com/v1/config) serves data and connects the dashboard to the [trading API](https://trade.kerbfi.com/v1/config) for eligible users. Read the [live status guide](AUDIT.md#check-live-trading) and [dated record](evidence/README.md#mainnet-trading) before comparing deployments.
+
+The comparison process keeps `DATA_ONLY=true`, `ROUTING_ENABLED=false` and `TESTER_MODE=false`. Both services opt into the dashboard connection through `CUSTOMER_ORIGIN_ENABLED=true`. The trading service retains independent routing, pause, eligibility and receipt controls. Follow the approval and activation procedure in section 4 for a new deployment.
 
 ## 1. Prepare each environment
 

@@ -1,6 +1,8 @@
 # Release acceptance
 
-## Data-only checks
+Use the [live status guide](AUDIT.md#check-live-trading) to review production. The checks below cover separate deployment profiles and controlled acceptance work.
+
+## Local data-only checks
 
 Follow the [local setup](../README.md#run-it-locally) in a fresh checkout. Compare quotes for both TSLA issuers and reload a saved watchlist item. Confirm that trade actions are unavailable. Restart the service and verify persistence with [the database lifecycle tests](../test/db-lifecycle.test.ts).
 
