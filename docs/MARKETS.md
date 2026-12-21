@@ -1,0 +1,44 @@
+# Live comparison
+
+Open [/dashboard/compare?ticker=NVDA](http://127.0.0.1:8787/dashboard/compare?ticker=NVDA). Start with the asset, side and amount. Select an issuer to inspect token units, fees and access. Open market details for Robinhood Chain history, depth and controls. A scenario is explanatory text only. It cannot change the network country, grant access, issue a declaration or send an order.
+
+## Data sources
+
+- The existing USDC-independent Robinhood Chain quote uses USDG and Uniswap. Only that path ever creates a reviewable route. The dashboard starts with 1,000 in information mode and 1 in trading mode.
+- GET `/v1/markets?ticker=NVDA&side=buy&amount=1000` adds USDC-based quotes. Prices assume one dollar per stablecoin and exclude gas from the comparable amounts. Venue fees are already reflected in output. Gas is separate and may be unknown. The venues can observe different blocks and times. A gap above 3% is flagged in the interface for review. External quotes expire after 30 seconds and never enter build storage.
+- [xStocks issuer registry](https://api.xstocks.fi/api/v2/public/assets/NVDAx) supplies the Solana mint. Match the underlying ISIN to the enabled registry. Read Token-2022 ownership, identity, pause and effective [scaled UI multiplier](https://docs.xstocks.fi/developers/multipliers) on the mint and apply once. [Jupiter order](https://developers.jup.ag/docs/api-reference/swap/order) is queried without a wallet. No transaction is requested or forwarded. Optional server settings are SOLANA_RPC_URL and JUPITER_API_KEY.
+- [Ondo's published addresses](https://docs.ondo.finance/addresses) provide the stock contract pairs in src/markets/pins.json, pinned on 20 December 2026. Compare the underlying ISIN and symbol to the existing registry. COIN is omitted on Ethereum due to an inconsistent ISIN. Verify Ethereum token symbol and decimals and read the BNB synthetic shares oracle for the same instrument. Prices use KyberSwap's Ethereum route summary. No bridging or execution is enabled.
+- XAU compares PAXG and XAUt per troy ounce. syrupUSDC is a Maple vault share and USDY is an Ondo yield token. They are separate instruments. Credit prices represent secondary market quotes, not a redemption value or yield forecast. An unavailable source returns a null result, never a simulated price.
+
+## Release checks
+
+Keep DATA_ONLY=true and ROUTING_ENABLED=false for a comparison deployment. Before any release, review data redistribution terms, provider quotas, market availability and the placement of financial promotions. Use dedicated endpoints for production. Keep the origin private and overwrite all location and origin authentication headers at the trusted edge. Configure the real jurisdiction approvals in accordance with [the release guide](DEPLOY.md). No jurisdiction is preapproved by this change.
+
+The server requires a known country from the trusted edge, an active routing approval covering that country, no applicable issuer exclusion, a matching signed declaration, routing switches and a working signer. Tester wallets also require a matching edge location outside the offline tests. The existing shared exclusion set applies conservatively to both Robinhood Chain issuers. Approval is checked again when refreshing and finalizing a build. Historical transaction reporting remains available after routing is paused. The country signal does not verify residency, legal status, beneficial ownership or identity. Where additional checks are needed, leave routing off until they are in place. These controls only apply to Kerb.
+
+## Agent examples
+
+Send these tool calls through the same Kerb MCP endpoint as the other read-only tools.
+
+```json
+{"name":"kerb_compare_markets","arguments":{"ticker":"NVDA","side":"buy","amount":"1000"}}
+```
+
+```json
+{"name":"kerb_prepare_review","arguments":{"ticker":"NVDA","side":"buy","amount":"250","issuer":"ondo"}}
+```
+
+Use the explicitly requested issuer, either robinhood or ondo. Resolve reviewPath against your trusted Kerb origin. The link includes the amount, asset, side, issuer and token address in the URL, which may be saved in browser history. It carries no wallet identity, stored quote ID, signing data or access grant. Kerb checks the listing and fetches a fresh price when the user opens it. Quotes can change. Review links work in data mode, where no transaction can be built. Only the normal wallet flow on an approved trading installation can continue past review.
+
+## Reproduce the local data preview
+
+Public RPC endpoints may throttle requests. For the local check the following process-only settings worked with the server and the read-only registry check. Use dedicated endpoints before launch.
+
+```sh
+export RHC_RPC_URL=https://rpc.mainnet.chain.robinhood.com
+export BSC_RPC_URL=https://bsc-dataseed.bnbchain.org
+export ETH_RPC_URL=https://ethereum-rpc.publicnode.com
+export DATA_ONLY=true ROUTING_ENABLED=false
+bun --no-env-file scripts/verify-chain.ts --check
+DATABASE_URL=pglite:./scratch/live/preview-db RECORDER_INTERVAL_S=180 RUN_WORKER=false bun --no-env-file src/api/server.ts
+```
