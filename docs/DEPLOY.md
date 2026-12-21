@@ -11,6 +11,8 @@ The public release uses **data-only** mode with `DATA_ONLY=true`, `ROUTING_ENABL
 - Disable edge caching on `/v1`, `/mcp`, `/admin` and descendants. Deny public `/admin` access at the proxy; a separate VPN or access-controlled ingress can reach `/admin` and still needs the bearer token. Reject bodies over 64 KiB, bound body-read/idle time and rate-limit market reads at the edge. The app's trading limits are per process, not shared across replicas.
 - Probe `GET /v1/health` for liveness without secrets. The endpoint avoids RPC, KMS and DB calls. Use `/v1/config`, `/v1/eligibility` and `/v1/history/TSLA` through the edge to check readiness.
 
+For a single trading API instance running its own confirmation worker, set `SINGLE_PROCESS_TRACKING=true` and `RUN_WORKER=true`. The worker checks Postgres at startup, wakes on submissions and manual rechecks, and schedules the next durable retry using the database clock. An empty queue gets a safety sweep every 15 minutes. Keep the default short poll for multiple writers, overlapping replicas or a separate worker. Keep only one writer active across deployment handovers. The separate monitor and history recorder have their own schedules. A database polled every minute cannot scale to zero. Budget for those reads separately before choosing a free tier.
+
 Assign the holders in the [authority matrix](../SECURITY.md#kerb-authorities) before granting any operator or deployment access.
 
 ## 2. Build and identify a candidate
@@ -79,9 +81,29 @@ The recorder freshness check uses PostgreSQL's clock, not the monitor host's clo
 
 1. Run `bun --no-env-file scripts/monitor.ts --test-delivery` and verify that the primary and backup receive the test incident. A 2xx alone does not prove the page reached a person.
 2. Run `bun --no-env-file scripts/monitor.ts --once`; match the delivered probe result to the selected release. On disposable staging, pause and resume, age a recorder point or pending record, and verify delivered alert and recovery. Never create a pending trade or modify history on production for a drill.
-3. Configure separate provider alarms for DB storage (80%) and backups, RPC budget/availability, quote refusals and sign-in or role changes at the operator ingress and KMS. The app has no custody or keeper wallet to monitor. On a trade-safety incident, the on-call uses the pause and recovery steps in §5.
+3. Configure separate provider alarms for DB storage (80%) and backups, RPC budget/availability, quote refusals and sign-in or role changes at the operator ingress and managed signer. The app has no custody or keeper wallet to monitor. On a trade-safety incident, the on-call uses the pause and recovery steps in §5.
 
 ## 4. Activate trading only after approval is registered
+
+### Locked trading checks
+
+Keep the comparison service separate. Prepare a private, single-instance trading service from the approved source using the Dockerfile, a full 40-character `KERB_COMMIT` build argument, `/v1/health` for liveness and no public origin. Start with routing disabled. Supply the production settings listed here and in §1 through secret storage. Use a separate database with recovery enabled. For Neon, use a direct TLS connection with `sslmode=verify-full`. Never supply a tester key to a public trading deployment.
+
+- Start with `NODE_ENV=production`, `DATA_ONLY=false`, `TESTER_MODE=false`, `ROUTING_ENABLED=false`, `TRUST_GEO_HEADER=true`, an explicitly configured managed signer and an explicitly chosen fee. Use distinct operator and origin credentials.
+- Run `bun --no-env-file scripts/trade-preflight.ts` for an offline configuration check. Add `--rpc` to perform one read-only chain ID check per network, even if other settings are still missing. It never requests wallet access. A passing network ID does not test method permissions, state overrides or capacity. The Robinhood Chain endpoint must also support the contract, gas, block, storage, nonce and receipt reads used by the app.
+- With the signer configured, run the challenge below and verify the locked service through its trusted ingress with `bun --no-env-file scripts/verify-release.ts "$TRADE_ORIGIN" "$sha" "$EXPECTED_COUNTRY" trade-locked "$EXPECTED_SIGNER" "$APPROVED_FEE_BPS" "$APPROVED_FEE_RECIPIENT"`. Omit the recipient argument for zero fees. This checks the locked service before routing is enabled. Use the live `trade` check only from an approved location after activation. It must confirm that the service is unpaused and approval covers the actual country.
+- Run `bun --no-env-file scripts/verify-chain.ts --check` and `bun --no-env-file scripts/simulate-mainnet.ts` on the approved build before opening routes. Stop on a failed registry check. Record the results privately.
+
+### Managed receipt signer options
+
+Choose one production signer. Do not reuse a tester account, customer wallet or fee recipient. Keep secrets outside the checkout and frontend. The comparison deployment needs neither signer.
+
+- **AWS KMS** uses `RECEIPT_SIGNER=kms`, `RECEIPT_KMS_KEY_ID` and `AWS_REGION`. Restrict the service identity to `kms:GetPublicKey` and `kms:Sign` on one ECC_SECG_P256K1 signing key.
+- **Circle** is an opt-in integration requiring an independent live challenge before use. Use a dedicated, empty Circle developer entity, one EVM externally owned account and no other wallets or services. Set `RECEIPT_SIGNER=circle` and supply `CIRCLE_RECEIPT_API_KEY`, `CIRCLE_RECEIPT_ENTITY_SECRET` (64 hexadecimal characters), `CIRCLE_RECEIPT_WALLET_ID` (UUID) and `CIRCLE_RECEIPT_ADDRESS` (independently recorded public address). Production requires a live key. Use a separate test entity and test credentials for local development. Never fund the signer. The credential pair can have broader provider powers than the two operations Kerb calls. Keep recovery materials with the designated operator, separate from the service. Review the provider terms, account permissions, costs and restrictions before enabling this profile.
+
+Kerb fetches the [Circle entity public key](https://developers.circle.com/wallets/dev-controlled/entity-secret-management) and requests only [EIP-191 message signatures](https://developers.circle.com/api-reference/wallets/developer-controlled-wallets/sign-message) over 32-byte receipt digests or random challenges. No customer wallet, order, transaction or receipt body is sent to Circle. Each signature must verify locally against the configured signer and exact bytes. Eligibility checks share a successful availability check for at most one minute. Every new receipt still requires its own verified signature. An outage can delay a receipt after settlement. Keep tracking the original hash and never rebroadcast to obtain a receipt. Do not enable trades based only on an offline test or a configured address.
+
+### Operator activation
 
 1. Keep the originals outside the repo and never upload them to the public frontend or API. Verify the team's written approval covers the intended regions, mode, issuers and fee policy. Confirm who can revoke it and when a new version is needed. With routing disabled or paused, record the hash and exact approved regions through the authenticated operator ingress:
 
@@ -93,8 +115,8 @@ The recorder freshness check uses PostgreSQL's clock, not the monitor host's clo
 
    Record returned gate IDs with the signed documents. The API refuses excluded/unknown regions. A row is not a replacement for the original approval or the wallet declaration.
 
-2. A separate closed test uses `DATA_ONLY=false`, `TESTER_MODE=true`, `KERB_FEE_BPS=0`, no fee recipient and `RUN_RECORDER=false`. Assign only approved tester wallet/region pairs and use a separate receipt key. The trusted edge must report the tester's registered country. Public trading uses `TESTER_MODE=false`, `RECEIPT_SIGNER=kms`, `RECEIPT_KMS_KEY_ID`, `AWS_REGION`, and an independently verified receive-only fee wallet if fees are enabled. Restrict the service identity to `kms:GetPublicKey`/`kms:Sign` on that receipt key; it never holds user funds.
-   Before enabling routing, run `bun --no-env-file scripts/check-receipt-signer.ts "$EXPECTED_SIGNER"` in the private production trading environment. Use the independently recorded public signer address. The check makes one KMS challenge signature after matching the address. It sends no transaction and stores no receipt.
+2. A separate closed test uses `DATA_ONLY=false`, `TESTER_MODE=true`, `KERB_FEE_BPS=0`, no fee recipient and `RUN_RECORDER=false`. Assign only approved tester wallet/region pairs and use a separate receipt key. The trusted edge must report the tester's registered country. Public trading uses `TESTER_MODE=false`, a managed signer as described above and an independently verified receive-only fee wallet if fees are enabled.
+   Before enabling routing, run `bun --no-env-file scripts/check-receipt-signer.ts "$EXPECTED_SIGNER"` in the private production trading environment. Use the independently recorded public signer address. The check makes one managed challenge signature after matching the address. It sends no transaction and stores no receipt.
 
 3. Verify missing gate, excluded/unknown geography, missing or mismatched tester, missing declaration, pause and revocation in staging before activation. After successful simulations and operator approval, set `ROUTING_ENABLED=true`; use `bun --no-env-file scripts/verify-release.ts "$TRADE_ORIGIN" "$sha" "$EXPECTED_COUNTRY" trade "$EXPECTED_SIGNER" "$APPROVED_FEE_BPS" "$APPROVED_FEE_RECIPIENT"` (omit recipient for zero fees). For the closed profile use `"$TEST_ORIGIN" "$sha" - closed-test "$EXPECTED_TEST_SIGNER"` and separately check an approved wallet from its registered country. Obtain expected signer addresses independently of the API.
 4. Follow [the acceptance checklist](ACCEPTANCE.md) within the approved test scope. Check exact token/amount/recipient/fee/minimum, final wallet simulation, canonical transaction, reconciliation and signed receipt. Verify affected listings/directions rather than extrapolating from TSLA. Two confirmations are not finality. Build recovery IDs do not prove settlement.

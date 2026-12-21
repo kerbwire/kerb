@@ -1,3 +1,4 @@
+import { matchesTradeState } from './trade-preflight';
 import { AssertionError, ok as check } from 'node:assert/strict';
 import { getAddress, isAddress } from 'viem';
 import { ApiError, createKerbClient, type AssetListing } from '../src/client';
@@ -8,14 +9,15 @@ const [url, commit, country, profile = 'data', signer, fee = '0', recipient, ext
 const feeBps = Number(fee);
 const data = profile === 'data';
 const tester = profile === 'closed-test';
+const locked = profile === 'trade-locked';
 let step = 'Arguments';
 try {
   check(url && commit && /^[0-9a-f]{40}$/.test(commit) && country && (tester ? country === '-' : /^[A-Z]{2}$/.test(country)),
-    'Usage: verify-release.ts ORIGIN COMMIT COUNTRY [data|closed-test|trade [SIGNER [FEE_BPS [FEE_RECIPIENT]]]] (use - for closed-test country)');
-  check(data || tester || profile === 'trade', 'Unknown release profile');
+    'Usage: verify-release.ts ORIGIN COMMIT COUNTRY [data|closed-test|trade-locked|trade [SIGNER [FEE_BPS [FEE_RECIPIENT]]]] (use - for closed-test country)');
+  check(data || tester || locked || profile === 'trade', 'Unknown release profile');
   check(!extra && (data ? !signer : signer && isAddress(signer) && signer.toLowerCase() !== ZERO_ADDRESS),
     'Set the independently known receipt signer for trade profiles only');
-  check(/^(?:0|[1-9]\d?|100)$/.test(fee) && (!feeBps || profile === 'trade') &&
+  check(/^(?:0|[1-9]\d?|100)$/.test(fee) && (!feeBps || locked || profile === 'trade') &&
     (feeBps === 0 ? !recipient : recipient && isAddress(recipient) && recipient.toLowerCase() !== ZERO_ADDRESS),
     'Fee must match the approved profile: 0 or, for trade, 1–100 bps with a recipient');
   const origin = new URL(url);
@@ -46,7 +48,11 @@ try {
 
   step = '/v1/eligibility';
   const eligibility = await client.eligibility();
-  check(eligibility.routingEnabled === !data && config.routingEnabled === (!data && !eligibility.paused), 'Routing status does not match the profile');
+  if (locked || profile === 'trade') {
+    check(matchesTradeState(locked, config.routingEnabled, eligibility), 'Trading profile, region approval or routing state mismatch');
+  } else {
+    check(eligibility.routingEnabled === !data && config.routingEnabled === (!data && !eligibility.paused), 'Routing status does not match the profile');
+  }
   check(eligibility.testerMode === tester, 'Eligibility tester mode mismatch');
   if (tester) check(!eligibility.canTrade && !eligibility.testerApproved, 'Anonymous requests must not pass the tester gate');
   else check(eligibility.country === country && eligibility.regionKnown, 'Trusted edge country does not match the expected country');

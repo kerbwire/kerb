@@ -104,20 +104,21 @@ async function readOndo(l: { ondoOracleAssetBsc: Address; ondoOracleAsset: Addre
   let paused = Boolean(bscPaused);
   // Cross-check against Ondo's Ethereum oracle where it carries the asset. A disagreement means one read is wrong.
   let source = 'bsc:SyntheticSharesOracle.getSValue()';
+  let secondaryPaused = false;
   if (l.ondoOracleAsset) {
     const eth = await ethClient().readContract({
       address: ADDR.ondoSharesOracleEth, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [l.ondoOracleAsset],
     }).catch(() => null);
     if (eth) {
       if (eth[0] !== s) throw new NormalizationError('SVALUE_SOURCES_DISAGREE', `BNB ${s} vs Ethereum ${eth[0]}`);
-      paused = paused || Boolean(eth[1]);
+      secondaryPaused = Boolean(eth[1]);
       source += ' (matches Ethereum)';
     }
   }
   return {
     sharesPerToken: sharesPerTokenFromWad(s),
     pending: null,
-    paused,
+    paused: paused || secondaryPaused,
     source,
     readAt: new Date().toISOString(),
     normalizationVersion: NORMALIZATION_VERSION,

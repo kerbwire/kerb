@@ -34,9 +34,11 @@ export async function isPaused(): Promise<boolean> {
   return (await getSetting<{ paused: boolean }>('execution'))?.paused === true;
 }
 
-export async function configuredReceiptSigner(): Promise<Address> {
+export async function configuredReceiptSigner(checkAvailability = false): Promise<Address> {
   try {
-    return await receiptSigner().address();
+    const signer = receiptSigner();
+    if (checkAvailability) await signer.ensureAvailable?.();
+    return await signer.address();
   } catch {
     throw new GateError('RECEIPT_SIGNER_UNAVAILABLE', 'Receipt signing is unavailable; trading cannot proceed.', 503);
   }
@@ -122,7 +124,7 @@ export async function checkExecutionGate(input: GateInput): Promise<GateResult> 
     if (err instanceof AttestationError) throw new GateError(err.code, err.message, 401);
     throw err;
   }
-  await configuredReceiptSigner();
+  await configuredReceiptSigner(true);
   await recordAttestation({ hash, wallet: input.wallet, country, nonce: msg.nonce, expiresAt: new Date(Number(msg.expiresAt) * 1000).toISOString() });
 
   const snapshot = keccak256(toHex(JSON.stringify({ RULES_VERSION, country, attestation: hash, gates: gates.map((g) => g.id).sort() })));

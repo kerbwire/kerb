@@ -178,12 +178,21 @@ export async function claimSubmissionRecheck(id: string, attempts: number): Prom
   );
   return rows.length > 0;
 }
+const trackable = `(s.status = 'pending' OR (s.status IN ('confirmed', 'reverted') AND NOT EXISTS
+  (SELECT 1 FROM receipts r WHERE r.build_id = s.build_id)))`;
+
 export async function duePendingSubmissions(limit = 25): Promise<SubmissionRow[]> {
   return (await db()).query<SubmissionRow>(
     `SELECT s.*, s.block_number::text AS block_number FROM submissions s WHERE s.next_check_at <= now()
-     AND (s.status = 'pending' OR (s.status IN ('confirmed', 'reverted') AND NOT EXISTS
-       (SELECT 1 FROM receipts r WHERE r.build_id = s.build_id)))
-     ORDER BY s.next_check_at LIMIT $1`, [limit]);
+     AND ${trackable} ORDER BY s.next_check_at LIMIT $1`, [limit]);
+}
+
+// Use the database clock. A future retry, including a missing receipt, must survive restarts.
+export async function nextSubmissionDelayMs(): Promise<number> {
+  const [row] = await (await db()).query<{ delay: number }>(
+    `SELECT greatest(0, least(900000, ceil(extract(epoch FROM (s.next_check_at - now())) * 1000)))::int AS delay
+     FROM submissions s WHERE ${trackable} ORDER BY s.next_check_at LIMIT 1`);
+  return row?.delay ?? 900_000;
 }
 export async function updateSubmission(id: string, patch: { status?: string; detail?: string | null; block_number?: bigint | null; reconciliation?: unknown; delayMs?: number; txNonce?: number; wallet?: string; expectedAttempts?: number; settlementEvidence?: string; pause?: boolean }): Promise<boolean> {
   const database = await db();
@@ -236,6 +245,50 @@ export async function saveReceipt(r: { id: string; buildId: string; txHash: stri
 }
 export async function getReceipt(id: string) {
   return (await (await db()).query('SELECT * FROM receipts WHERE id = $1 OR build_id = $1', [id]))[0] ?? null;
+}
+
+export interface TradeStats {
+  settledTrades: number;
+  distinctWallets: number;
+  volumeUsdg: string;
+  firstBlock: string | null;
+  latestBlock: string | null;
+  latestReceiptAt: string | null;
+  recentTxHashes: string[];
+}
+
+export async function getTradeStats(): Promise<TradeStats> {
+  const database = await db();
+  const [summary] = await database.query<{
+    settled_trades: string;
+    distinct_wallets: string;
+    volume_usdg: string;
+    first_block: string | null;
+    latest_block: string | null;
+    latest_receipt_at: string | null;
+  }>(`SELECT
+        count(*)::text AS settled_trades,
+        count(DISTINCT lower(body->>'wallet'))::text AS distinct_wallets,
+        COALESCE(sum(CASE WHEN (body->>'usdg') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (body->>'usdg')::numeric ELSE 0 END), 0)::text AS volume_usdg,
+        min(CASE WHEN (body->>'blockNumber') ~ '^[0-9]+$' THEN (body->>'blockNumber')::bigint END)::text AS first_block,
+        max(CASE WHEN (body->>'blockNumber') ~ '^[0-9]+$' THEN (body->>'blockNumber')::bigint END)::text AS latest_block,
+        max(created_at)::text AS latest_receipt_at
+      FROM receipts
+      WHERE body->>'status' IN ('settled', 'settled_with_discrepancy')`);
+  const recent = await database.query<{ tx_hash: string }>(
+    `SELECT tx_hash FROM receipts
+     WHERE body->>'status' IN ('settled', 'settled_with_discrepancy')
+     ORDER BY created_at DESC LIMIT 10`,
+  );
+  return {
+    settledTrades: Number(summary?.settled_trades ?? 0),
+    distinctWallets: Number(summary?.distinct_wallets ?? 0),
+    volumeUsdg: summary?.volume_usdg ?? '0',
+    firstBlock: summary?.first_block ?? null,
+    latestBlock: summary?.latest_block ?? null,
+    latestReceiptAt: summary?.latest_receipt_at ?? null,
+    recentTxHashes: recent.map((r) => r.tx_hash),
+  };
 }
 
 // ---- settings / legal gate / audit

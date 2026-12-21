@@ -15,13 +15,13 @@ export async function checkSigner(signer: ReceiptSigner, expected: string) {
 
 async function main() {
   const config = env();
-  if (config.RECEIPT_SIGNER !== 'kms' || !config.RECEIPT_KMS_KEY_ID || !config.AWS_REGION ||
+  if (config.NODE_ENV !== 'production' || config.RECEIPT_SIGNER === 'env' ||
       config.DATA_ONLY || config.TESTER_MODE || config.ROUTING_ENABLED) throw new Error('Invalid configuration');
   await checkSigner(receiptSigner(), process.argv[2] ?? '');
   console.log('PASS receipt signer address and challenge signature');
 }
 
 if (import.meta.main) main().catch(() => {
-  console.error('Receipt signer check failed. Check the trading profile, disabled routing, expected address and KMS access.');
+  console.error('Receipt signer check failed. Check the trading profile, disabled routing, expected address and managed signer access.');
   process.exitCode = 1;
 });

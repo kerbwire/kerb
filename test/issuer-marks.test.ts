@@ -17,19 +17,20 @@ test('Ondo conversion compares the correct oracles and preserves the primary res
   type OracleClient = { readContract: (args: OracleRead) => Promise<readonly [bigint, boolean]> };
   const bsc = bscClient() as unknown as OracleClient;
   const eth = ethClient() as unknown as OracleClient;
+  let primaryPaused = true, secondaryPaused = false;
   let ethereum: bigint | null = 1_250_000_000_000_000_000n;
   const bscRead = spyOn(bsc, 'readContract').mockImplementation(async ({ address, functionName, args }) => {
     expect(address).toBe(ADDR.ondoSharesOracleBsc);
     expect(functionName).toBe('getSValue');
     expect(args).toEqual([listing.ondoOracleAssetBsc]);
-    return [1_250_000_000_000_000_000n, true];
+    return [1_250_000_000_000_000_000n, primaryPaused];
   });
   const ethRead = spyOn(eth, 'readContract').mockImplementation(async ({ address, functionName, args }) => {
     expect(address).toBe(ADDR.ondoSharesOracleEth);
     expect(functionName).toBe('getSValue');
     expect(args).toEqual([listing.ondoOracleAsset]);
     if (ethereum === null) throw new Error('provider unavailable');
-    return [ethereum, false];
+    return [ethereum, secondaryPaused];
   });
   try {
     const matched = await readConversion(listing, true);
@@ -40,6 +41,12 @@ test('Ondo conversion compares the correct oracles and preserves the primary res
     expect(ethRead.mock.calls[0][0]).toMatchObject({
       address: ADDR.ondoSharesOracleEth, functionName: 'getSValue', args: [listing.ondoOracleAsset],
     });
+
+    primaryPaused = false;
+    secondaryPaused = true;
+    expect((await readConversion(listing, true)).paused).toBe(true);
+    secondaryPaused = false;
+    expect((await readConversion(listing, true)).paused).toBe(false);
 
     ethereum = 1_260_000_000_000_000_000n;
     await expect(readConversion(listing, true)).rejects.toMatchObject({ code: 'SVALUE_SOURCES_DISAGREE' });

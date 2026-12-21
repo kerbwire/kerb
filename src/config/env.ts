@@ -26,11 +26,15 @@ const schema = z.object({
   /** Receive-only fee wallet (brand multisig). Required when KERB_FEE_BPS > 0. */
   KERB_FEE_RECIPIENT: addr.optional(),
 
-  /** Receipt signing key. Dev: a hex private key in env. Prod: set RECEIPT_SIGNER=kms and the AWS KMS key id. */
-  RECEIPT_SIGNER: z.enum(['env', 'kms']).default('env'),
+  /** Receipt signing key. Dev: a hex private key in env. Production: a managed signer only. */
+  RECEIPT_SIGNER: z.enum(['env', 'kms', 'circle']).default('env'),
   RECEIPT_SIGNER_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
   RECEIPT_KMS_KEY_ID: z.string().optional(),
   AWS_REGION: z.string().optional(),
+  CIRCLE_RECEIPT_API_KEY: z.string().optional(),
+  CIRCLE_RECEIPT_ENTITY_SECRET: z.string().optional(),
+  CIRCLE_RECEIPT_WALLET_ID: z.string().optional(),
+  CIRCLE_RECEIPT_ADDRESS: addr.optional(),
 
   /**
    * Data-only product: comparison, board and data endpoints only. Every trading endpoint is removed (404) and the
@@ -88,13 +92,26 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   }
   if (parsed.TESTER_MODE && parsed.DATA_ONLY) throw new Error('TESTER_MODE needs trading on (DATA_ONLY=false)');
   parseTesterWallets(parsed.TESTER_WALLETS); // throws on a malformed or excluded entry
+  if (parsed.RECEIPT_SIGNER === 'circle') {
+    if (parsed.DATA_ONLY || parsed.TESTER_MODE || parsed.RECEIPT_SIGNER_PRIVATE_KEY || parsed.RECEIPT_KMS_KEY_ID) {
+      throw new Error('Use an isolated trading profile for Circle receipts');
+    }
+    const prefix = parsed.NODE_ENV === 'production' ? 'LIVE_API_KEY:' : 'TEST_API_KEY:';
+    if (!parsed.CIRCLE_RECEIPT_API_KEY?.startsWith(prefix) || !/^[A-Z_]+:[^:\s]+:[^:\s]+$/.test(parsed.CIRCLE_RECEIPT_API_KEY) ||
+        !/^[0-9a-f]{64}$/i.test(parsed.CIRCLE_RECEIPT_ENTITY_SECRET ?? '') ||
+        !z.string().uuid().safeParse(parsed.CIRCLE_RECEIPT_WALLET_ID).success ||
+        !parsed.CIRCLE_RECEIPT_ADDRESS || /^0x0{40}$/i.test(parsed.CIRCLE_RECEIPT_ADDRESS) ||
+        parsed.CIRCLE_RECEIPT_ADDRESS === parsed.KERB_FEE_RECIPIENT) {
+      throw new Error('Invalid dedicated Circle receipt configuration');
+    }
+  }
   if (parsed.NODE_ENV === 'production') {
     let databaseUrl: URL;
     try { databaseUrl = new URL(source.DATABASE_URL ?? ''); } catch { throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production'); }
     if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '' || databaseUrl.pathname === '/') {
       throw new Error('DATABASE_URL must be an explicit PostgreSQL URL in production');
     }
-    if (!parsed.DATA_ONLY && !parsed.TESTER_MODE && parsed.RECEIPT_SIGNER === 'env') throw new Error('Use RECEIPT_SIGNER=kms in production');
+    if (!parsed.DATA_ONLY && !parsed.TESTER_MODE && parsed.RECEIPT_SIGNER === 'env') throw new Error('Use RECEIPT_SIGNER=kms or circle in production');
     if (!parsed.DATA_ONLY && parsed.RECEIPT_SIGNER === 'kms' && (!parsed.RECEIPT_KMS_KEY_ID || !parsed.AWS_REGION)) {
       throw new Error('RECEIPT_KMS_KEY_ID and AWS_REGION are required for KMS receipt signing');
     }

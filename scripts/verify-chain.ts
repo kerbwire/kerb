@@ -10,7 +10,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { encodeAbiParameters, getAddress, keccak256, parseAbi, parseUnits, formatUnits, type Address, type Hex } from 'viem';
+import { encodeAbiParameters, getAddress, keccak256, parseAbi, parseUnits, formatUnits, type Address, type Hex, type PublicClient } from 'viem';
 import { assertRobinhoodCanonical } from '../src/chain/canonical';
 import { rhcClient, ethClient, bscClient } from '../src/chain/clients';
 import { ADDR, RHC_CHAIN_ID, V4_DYNAMIC_FEE_FLAG, ZERO_ADDRESS } from '../src/config/constants';
@@ -118,6 +118,25 @@ const stateViewAbi = parseAbi([
   'function getLiquidity(bytes32 poolId) view returns (uint128)',
 ]);
 
+// Registry checks only. The order builder always does its own fresh direct reads.
+export async function oracleSnapshot(client: PublicClient, oracle: Address, assets: Address[]) {
+  const contracts = assets.map(asset => ({
+    address: oracle, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [asset],
+  } as const));
+  const results = await client.multicall({ contracts, allowFailure: true });
+  if (results.length !== assets.length) throw new Error('Incomplete oracle batch');
+  const values = new Map<Address, readonly [bigint, boolean]>();
+  results.forEach((response, index) => {
+    if (response.status === 'success') values.set(getAddress(assets[index]), response.result);
+  });
+  if (!values.size) throw new Error('Oracle snapshot unavailable');
+  return (asset: Address) => {
+    const result = values.get(getAddress(asset));
+    if (!result) throw new Error('No verified oracle result');
+    return result;
+  };
+}
+
 async function main() {
   const rhc = rhcClient();
   const eth = ethClient();
@@ -152,6 +171,13 @@ async function main() {
 
   const rhAssets: any[] = (await (await fetch('https://api.robinhood.com/rhj/assets')).json()).assets;
   const tickers: TickerEntry[] = [];
+
+  const seeds = Object.values(SEED).filter(seed => seed.ondoRhc && seed.ondoEth);
+  const [primary, secondary] = await Promise.all([
+    oracleSnapshot(bsc, ADDR.ondoSharesOracleBsc, seeds.flatMap(seed => seed.ondoBsc ? [seed.ondoBsc] : [])),
+    oracleSnapshot(eth, ADDR.ondoSharesOracleEth, seeds.map(seed => seed.ondoEth!)),
+  ]);
+  ok('Grouped oracle reads returned data on both chains');
 
   for (const [ticker, seed] of Object.entries(SEED)) {
     console.log(`\n${ticker}`);
@@ -205,7 +231,7 @@ async function main() {
       if (ondoBsc && ui !== null && spLiq > 0n) {
         try {
           const result = await verifyOndoConversion(
-            () => bsc.readContract({ address: ADDR.ondoSharesOracleBsc, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoBsc] }),
+            async () => primary(ondoBsc),
             async () => (await rhc.simulateContract({ address: ADDR.v4Quoter, abi: v4QuoterAbi, functionName: 'quoteExactInputSingle', args: [{ poolKey: spKey, zeroForOne: spKey.currency0 === rhToken, exactAmount: 10n ** 17n, hookData: '0x' }] })).result[0],
             ui, ondoDec,
           );
@@ -217,9 +243,12 @@ async function main() {
         fail('Ondo primary conversion or StablePair prerequisites missing');
       }
       try {
-        const [s] = await eth.readContract({ address: ADDR.ondoSharesOracleEth, abi: ondoSharesOracleAbi, functionName: 'getSValue', args: [ondoEth] });
+        const [s, paused] = secondary(ondoEth);
         ethCarries = true;
-        if (sWad !== null && s !== sWad) {
+        if (paused) {
+          conversionVerified = false;
+          fail('Ethereum oracle reports a pause');
+        } else if (sWad !== null && s !== sWad) {
           conversionVerified = false;
           fail('Ondo BNB and Ethereum sValues disagree');
         } else if (sWad !== null) ok('Ethereum oracle agrees');

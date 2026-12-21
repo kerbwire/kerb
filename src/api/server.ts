@@ -41,7 +41,7 @@ if (process.env.RUN_RECORDER !== 'false') {
   work.push(runRecorder(lifetime.signal, (e.RECORDER_INTERVAL_S ?? 60) * 1000));
 }
 if (!e.DATA_ONLY && process.env.RUN_WORKER !== 'false') {
-  work.push(runWorker(lifetime.signal));
+  work.push(runWorker(lifetime.signal, process.env.SINGLE_PROCESS_TRACKING === 'true'));
 }
 process.once('SIGTERM', async () => {
   lifetime.abort();

@@ -787,4 +787,60 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
       expect(rows[0].hash).toBe(`0x${'11'.repeat(32)}`);
     });
   });
+
+  // ---- Reproducible live trade stats endpoint
+  describe('GET /v1/stats reproducible trade metrics', () => {
+    test('returns zeroed counters in data-only mode and aggregates settled receipts in trade mode', async () => {
+      await store.query('DELETE FROM receipts');
+      const app = createApp();
+      setEnvForTests({ DATA_ONLY: 'true', ROUTING_ENABLED: 'false', EDGE_ORIGIN_TOKEN: EDGE_TOKEN });
+      try {
+        const dataRes = await app.fetch(new Request('http://localhost/v1/stats', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } }));
+        expect(dataRes.status).toBe(200);
+        const dataBody = await dataRes.json();
+        expect(dataBody.mode).toBe('data');
+        expect(dataBody.settledTrades).toBe(0);
+        expect(dataBody.distinctWallets).toBe(0);
+        expect(dataBody.volumeUsdg).toBe('0');
+        expect(dataBody.recentTxHashes).toEqual([]);
+      } finally {
+        setEnvForTests({});
+      }
+
+      const exp = new Date(Date.now() + 60_000).toISOString();
+      const wallet2 = '0x000000000000000000000000000000000000bEEF';
+      await store.query(`INSERT INTO quotes (id, ticker, side, body, expires_at) VALUES ('q_st1','AAPL','buy','{}'::jsonb,$1)`, [exp]);
+      await store.query(`INSERT INTO builds (id, quote_id, wallet, status, payload_hash, body, expires_at) VALUES ('b_st1','q_st1',$1,'submitted','0x01','{}'::jsonb,$2),('b_st2','q_st1',$3,'submitted','0x02','{}'::jsonb,$2),('b_st3','q_st1',$1,'submitted','0x03','{}'::jsonb,$2)`, [TEST_USER, exp, wallet2]);
+      await store.query(
+        `INSERT INTO receipts (id, build_id, tx_hash, body, body_hash, signer, signature) VALUES
+         ('rc_st1','b_st1',$1,$2::jsonb,'0x1','0x2','0x3'),
+         ('rc_st2','b_st2',$3,$4::jsonb,'0x1','0x2','0x3'),
+         ('rc_st3','b_st3',$5,$6::jsonb,'0x1','0x2','0x3')`,
+        [
+          `0x${'a1'.repeat(32)}`, JSON.stringify({ status: 'settled', wallet: TEST_USER, usdg: '100.500000', blockNumber: '143455900' }),
+          `0x${'b2'.repeat(32)}`, JSON.stringify({ status: 'settled', wallet: wallet2, usdg: '250.250000', blockNumber: '143455960' }),
+          `0x${'c3'.repeat(32)}`, JSON.stringify({ status: 'reverted', wallet: TEST_USER, usdg: '999.000000', blockNumber: '143455970' }),
+        ],
+      );
+
+      setEnvForTests({ DATA_ONLY: 'false', ROUTING_ENABLED: 'true', EDGE_ORIGIN_TOKEN: EDGE_TOKEN });
+      try {
+        const res = await app.fetch(new Request('http://localhost/v1/stats', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } }));
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.mode).toBe('trade');
+        expect(body.chainId).toBe(4663);
+        expect(body.settledTrades).toBe(2);
+        expect(body.distinctWallets).toBe(2);
+        expect(Number(body.volumeUsdg)).toBeCloseTo(350.75, 6);
+        expect(body.firstBlock).toBe('143455900');
+        expect(body.latestBlock).toBe('143455960');
+        expect(body.recentTxHashes).toHaveLength(2);
+        expect(body.recentTxHashes).toContain(`0x${'a1'.repeat(32)}`);
+        expect(body.recentTxHashes).toContain(`0x${'b2'.repeat(32)}`);
+      } finally {
+        setEnvForTests({});
+      }
+    });
+  });
 });

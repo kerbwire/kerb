@@ -16,7 +16,7 @@ Read [current release powers and anonymous holder counts](docs/CONTROLS.md) for 
 | Approval records | Scope approver signs and retains the originals. The on-call operator records or revokes approved region hashes. The application does not grant approval. |
 | Operator ingress and `ADMIN_TOKEN` | On-call operator and backup: pause, unpause and manage approval records. Use named logins at private ingress and reconcile its logs with the application audit log, which records `admin`. Rotate the token on handoff. |
 | Deployment and edge configuration | Release operator pins the image and configures edge, DB, RPC and routing; a second person reviews the digest, geography and activation. Neither role can sign user transactions. |
-| Receipt signing and fee wallet | API/worker identity signs receipts with the designated KMS key. The team's receive-only multisig controls collected fees. Neither authority can sign a user's swap. |
+| Receipt signing and fee wallet | The API and worker use a designated KMS key or a dedicated, unfunded Circle receipt signer. Circle credentials may authorize wider actions within their entity, which must contain no other wallets. The team's receive-only multisig controls collected fees. Neither authority can sign a user's swap. |
 | Monitoring | On-call operator and backup. Separate read-only DB identity for status, history timestamps and audit action names; no wallet, receipt key, admin token or approval originals. The webhook credential is independent and scoped to incident delivery. |
 
 ## Review history

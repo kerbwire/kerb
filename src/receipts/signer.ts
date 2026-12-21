@@ -2,13 +2,15 @@
  * Receipt signing. EIP-191 personal_sign over keccak256(canonical JSON of the receipt body), so anyone can verify
  * with viem.verifyMessage({ address: signer, message: { raw: bodyHash }, signature }).
  *   RECEIPT_SIGNER=env  dev only: hex key in env
+ *   RECEIPT_SIGNER=circle  optional dedicated unfunded Circle EVM EOA
  *   RECEIPT_SIGNER=kms  AWS KMS ECC_SECG_P256K1 key, sign-only, non-exportable (~$1/month + $0.15 per 10k signs)
  */
 import { hashMessage, keccak256, serializeSignature, toHex, type Address, type Hex, recoverAddress, getAddress } from 'viem';
 import { privateKeyToAccount, publicKeyToAddress } from 'viem/accounts';
+import { circleSigner } from './circle';
 import { env } from '../config/env';
 
-export interface ReceiptSigner { address(): Promise<Address>; signHash(bodyHash: Hex): Promise<Hex> }
+export interface ReceiptSigner { ensureAvailable?(): Promise<void>; address(): Promise<Address>; signHash(bodyHash: Hex): Promise<Hex> }
 
 /** RFC 8785-style canonical JSON: sorted keys, no whitespace, bigints as strings. */
 export function canonicalJson(v: unknown): string {
@@ -30,6 +32,11 @@ export function receiptSigner(): ReceiptSigner {
     if (!e.RECEIPT_SIGNER_PRIVATE_KEY) throw new Error('RECEIPT_SIGNER_PRIVATE_KEY missing');
     const acct = privateKeyToAccount(e.RECEIPT_SIGNER_PRIVATE_KEY as Hex);
     signer = { address: async () => acct.address, signHash: (h) => acct.signMessage({ message: { raw: h } }) };
+  } else if (e.RECEIPT_SIGNER === 'circle') {
+    signer = circleSigner({
+      apiKey: e.CIRCLE_RECEIPT_API_KEY!, entitySecret: e.CIRCLE_RECEIPT_ENTITY_SECRET!,
+      walletId: e.CIRCLE_RECEIPT_WALLET_ID!, address: e.CIRCLE_RECEIPT_ADDRESS!,
+    });
   } else {
     signer = kmsSigner(e.RECEIPT_KMS_KEY_ID!, e.AWS_REGION);
   }

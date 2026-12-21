@@ -21,7 +21,7 @@ import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateEr
 import { resolveCountry, testerMode, TesterError } from '../eligibility/testers';
 import { attestationTypedData } from '../eligibility/attestation';
 import { excludedForBuild, RULES_VERSION, SANCTIONED, knownRegion } from '../eligibility/rules';
-import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
+import { activeLegalGates, addLegalGate, audit, getBuild, getQuoteById, getReceipt, getTradeStats, revokeLegalGate, saveBuild, saveQuote, setSetting, submissionsForBuild } from '../db/repo';
 import { publicSubmissionDetail, reportSubmission, SubmitError } from '../tracker/tracker';
 import { rejectKeyMaterial } from './keyguard';
 import { buildCommit, buildEvidence } from './release-commit';
@@ -238,6 +238,27 @@ export function createApp(references = readReferenceCatalog) {
       maxTradeUsd: e.MAX_TRADE_USD, defaultSlippageBps: e.DEFAULT_SLIPPAGE_BPS, quoteTtlMs: QUOTE_TTL_MS,
       receiptSigner: e.DATA_ONLY ? null : await configuredReceiptSigner(),
       rulesVersion: RULES_VERSION, testerMode: testerMode(),
+    });
+  });
+
+  /** GET /v1/stats: reproducible live trade counters backed by settled on-chain receipts. */
+  app.get('/v1/stats', async (c) => {
+    if (!rateLimit(buckets, `stats:${clientIp(c)}`, 30)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
+    const e = env();
+    const stats = e.DATA_ONLY
+      ? { settledTrades: 0, distinctWallets: 0, volumeUsdg: '0', firstBlock: null, latestBlock: null, latestReceiptAt: null, recentTxHashes: [] }
+      : await getTradeStats();
+    return send(c, {
+      chainId: RHC_CHAIN_ID,
+      router: ADDR.universalRouter,
+      usdg: ADDR.usdg,
+      mode: e.DATA_ONLY ? 'data' : 'trade',
+      routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED && !(await isPaused()),
+      ...stats,
+      verification: {
+        explorerBaseUrl: 'https://robin.etherscan.io/tx/',
+        query: 'Filter Robinhood Chain 4663 transactions matching recentTxHashes against Universal Router and verify each signed receipt via /v1/receipts/:id.',
+      },
     });
   });
 

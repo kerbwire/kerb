@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { encodeAbiParameters, getAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { assertRobinhoodCanonical } from '../src/chain/canonical';
 import type { Registry } from '../src/config/registry';
-import { finalizeRegistry, isSanePoolPrice, registryDifferences, verifyOndoConversion } from '../scripts/verify-chain';
+import { oracleSnapshot, finalizeRegistry, isSanePoolPrice, registryDifferences, verifyOndoConversion } from '../scripts/verify-chain';
 
 const token = '0x117cc2133c37B721F49dE2A7a74833232B3B4C0C' as Address;
 const beacon = getAddress('0xe10b6f6B275de231345c20D14Ab812db62151b00');
@@ -127,4 +127,25 @@ describe('registry verification', () => {
     const listing = registry.tickers[0]!.listings[0]!;
     expect(registryDifferences(registry, { ...current, tickers: [{ ...current.tickers[0]!, listings: [{ ...listing, address: foreign }] }] })).toContain('EXAMPLE/robinhood listing changed');
   });
+});
+
+test('registry snapshots retain address alignment, missing responses and pauses in one request', async () => {
+  const addresses = [1, 2, 3].map(n => getAddress('0x' + String(n).padStart(40, '0')));
+  let calls = 0;
+  const client = { multicall: async ({ contracts }: { contracts: {args: Address[]}[] }) => {
+    calls++;
+    expect(contracts.map(c => c.args[0])).toEqual(addresses);
+    return [
+      {status: 'success', result: [1n, false]}, {status: 'failure'}, {status: 'success', result: [3n, true]},
+    ];
+  } } as unknown as PublicClient;
+  const read = await oracleSnapshot(client, addresses[0], addresses);
+  expect(read(addresses[0])).toEqual([1n, false]);
+  expect(() => read(addresses[1])).toThrow();
+  expect(read(addresses[2])).toEqual([3n, true]);
+  expect(calls).toBe(1);
+  for (const rows of [[], addresses.map(() => ({status:'failure'}))]) {
+    const broken = { multicall: async () => rows } as unknown as PublicClient;
+    await expect(oracleSnapshot(broken, addresses[0], addresses)).rejects.toThrow();
+  }
 });

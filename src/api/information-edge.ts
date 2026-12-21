@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { originAuthenticated } from '../eligibility/gate';
 
-const reads = /^\/v1\/(?:health|config|assets|reference-catalog|quote|markets|board|eligibility|corporate-actions|depth\/[\w.-]+|history\/[\w.-]+(?:\/stats)?|tickers\/[\w.-]+\/passports|passports\/[\w.:%-]+)$/;
+const reads = /^\/v1\/(?:health|config|stats|assets|reference-catalog|quote|markets|board|eligibility|corporate-actions|depth\/[\w.-]+|history\/[\w.-]+(?:\/stats)?|tickers\/[\w.-]+\/passports|passports\/[\w.:%-]+)$/;
 const site = /^\/(?:|docs|terms|privacy|dashboard(?:\/(?:compare|receipts|watchlist))?|(?:assets|media|logos|fonts)\/[\w./-]+)$/;
 type Origin = (request: Request) => Response | Promise<Response>;
 

@@ -14,7 +14,8 @@ import { ADDR, RHC_CHAIN_ID } from '../config/constants';
 import { findListing } from '../config/registry';
 import { payloadHash } from '../build/encode';
 import type { BuildRecord } from '../build/builder';
-import { createSubmission, getBuild, duePendingSubmissions, updateSubmission, recheckSubmission, claimSubmissionLookup, claimSubmissionRecheck, saveReceipt, submissionsForBuild, getReceipt, getQuoteById, type SubmissionRow } from '../db/repo';
+import { submissionWake } from './wake';
+import { nextSubmissionDelayMs, createSubmission, getBuild, duePendingSubmissions, updateSubmission, recheckSubmission, claimSubmissionLookup, claimSubmissionRecheck, saveReceipt, submissionsForBuild, getReceipt, getQuoteById, type SubmissionRow } from '../db/repo';
 import { bodyHashOf, receiptSigner } from '../receipts/signer';
 import { Decimal, raw, toShares, sharesPerToken, toTokenAmount } from '../normalize/units';
 import { randomUUID } from 'node:crypto';
@@ -39,6 +40,12 @@ export function publicSubmissionDetail(detail: string | null): string | null {
   return detail;
 }
 
+async function enqueue(...args: Parameters<typeof createSubmission>) {
+  // Wake after commit. A lost acknowledgement also warrants a fresh database read.
+  try { return await createSubmission(...args); }
+  finally { submissionWake.notify(); }
+}
+
 export async function reportSubmission(buildId: string, txHash: Hash): Promise<SubmissionRow> {
   const b = await getBuild(buildId);
   if (!b) throw new SubmitError('BUILD_NOT_FOUND', 'unknown build', 404);
@@ -48,9 +55,11 @@ export async function reportSubmission(buildId: string, txHash: Hash): Promise<S
   if (existing) {
     if (existing.status !== 'pending') return existing;
     try {
-      return await recheckSubmission(existing.id) ?? existing;
+      const rechecked = await recheckSubmission(existing.id);
+      if (rechecked) submissionWake.notify();
+      return rechecked ?? existing;
     } catch (e) {
-      if ((e as Error).message !== 'submission capacity') throw e;
+      if ((e as Error).message !== 'submission capacity') { submissionWake.notify(); throw e; }
       if (!await claimSubmissionLookup(existing.id)) return existing;
       const capacity = new SubmitError('SUBMISSION_CAPACITY', 'too many unverified pending transactions; report the original hash again later', 429);
       let tx;
@@ -61,7 +70,7 @@ export async function reportSubmission(buildId: string, txHash: Hash): Promise<S
       }
       verifyMatchesBuild(tx, b, txHash);
       try {
-        return await createSubmission(buildId, txHash, b.payloadHash, 'transaction matches approved payload; awaiting confirmation', { nonce: tx.nonce, wallet: tx.from });
+        return await enqueue(buildId, txHash, b.payloadHash, 'transaction matches approved payload; awaiting confirmation', { nonce: tx.nonce, wallet: tx.from });
       } catch (err) {
         if ((err as Error).message === 'submission capacity') throw capacity;
         throw err;
@@ -83,7 +92,7 @@ export async function reportSubmission(buildId: string, txHash: Hash): Promise<S
     if (!(e instanceof TransactionNotFoundError)) detail = 'transaction lookup unavailable; payload unverified';
   }
   try {
-    return await createSubmission(buildId, txHash, b.payloadHash, detail, observed);
+    return await enqueue(buildId, txHash, b.payloadHash, detail, observed);
   } catch (e) {
     if ((e as Error).message === 'submission capacity') throw new SubmitError('SUBMISSION_CAPACITY', 'too many pending transactions; report the original hash again later', 429);
     if ((e as Error).message !== 'submission conflict') throw e;
@@ -318,9 +327,14 @@ async function issueReceipt(b: BuildRecord, s: SubmissionRow, rcpt: { blockNumbe
   await saveReceipt({ id: body.receiptId, buildId: b.buildId, txHash: rcpt.transactionHash, body, bodyHash, signer: body.signer, signature, submissionId: s.id, attempts, status: rcpt.status === 'success' ? 'confirmed' : 'reverted' });
 }
 
-export async function runWorker(signal?: AbortSignal) {
+export async function runWorker(signal?: AbortSignal, singleProcess = false) {
   while (!signal?.aborted) {
-    const n = await processPending().catch(() => { console.error('[worker] processing failed'); return 0; });
-    await new Promise((r) => setTimeout(r, n ? 500 : 2_000));
+    const version = submissionWake.snapshot();
+    let delay = 2_000;
+    try {
+      if (await processPending()) delay = 500;
+      else if (singleProcess) delay = Math.max(500, await nextSubmissionDelayMs());
+    } catch { console.error('[worker] processing failed'); }
+    await submissionWake.wait(version, delay, signal);
   }
 }

@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { TransactionNotFoundError, TransactionReceiptNotFoundError, verifyMessage, type Hash, type Hex, type PublicClient } from 'viem';
 import { db, connect, migrate, setDbForTests, type Db } from '../src/db/db';
-import { getBuild, getReceipt, getSubmission, saveBuild, submissionsForBuild, updateSubmission, type SubmissionRow } from '../src/db/repo';
+import { SubmissionWake, submissionWake } from '../src/tracker/wake';
+import { nextSubmissionDelayMs, getBuild, getReceipt, getSubmission, saveBuild, submissionsForBuild, updateSubmission, type SubmissionRow } from '../src/db/repo';
 import { rhcClient, setRhcClientForTests } from '../src/chain/clients';
 import { bodyHashOf, receiptSigner, setReceiptSignerForTests, type ReceiptSigner } from '../src/receipts/signer';
 import { payloadHash } from '../src/build/encode';
-import { processPending, publicSubmissionDetail, reportSubmission } from '../src/tracker/tracker';
+import { runWorker, processPending, publicSubmissionDetail, reportSubmission } from '../src/tracker/tracker';
 import { RHC_CHAIN_ID } from '../src/config/constants';
 import type { BuildRecord } from '../src/build/builder';
 
@@ -82,6 +83,50 @@ async function due() {
 }
 
 describe('durable transaction tracking', () => {
+  test('a wake during a database read is remembered and shutdown cancels an idle wait', async () => {
+    const wake = new SubmissionWake();
+    const version = wake.snapshot();
+    wake.notify();
+    await wake.wait(version, 900_000);
+    const ac = new AbortController();
+    const waiting = wake.wait(wake.snapshot(), 900_000, ac.signal);
+    ac.abort();
+    await waiting;
+    await wake.wait(wake.snapshot(), 900_000, ac.signal);
+    await wake.wait(wake.snapshot(), 1);
+  });
+
+  test('an idle in-process worker wakes on commit and returns to idle after a signed receipt', async () => {
+    expect(await nextSubmissionDelayMs()).toBe(900_000);
+    const { b, hash } = await fixture();
+    const ac = new AbortController();
+    const worker = runWorker(ac.signal, true);
+    try {
+      await Bun.sleep(40);
+      const version = submissionWake.snapshot();
+      await reportSubmission(b.buildId, hash);
+      expect(submissionWake.snapshot()).toBeGreaterThan(version);
+      for (let i = 0; i < 80 && !await getReceipt(b.buildId); i++) await Bun.sleep(10);
+      expect(await getReceipt(b.buildId)).not.toBeNull();
+      expect(await nextSubmissionDelayMs()).toBe(900_000);
+    } finally { ac.abort(); await worker; }
+  });
+
+  test('the next wake follows durable retries, including terminal rows missing their receipt', async () => {
+    const { b, hash } = await fixture();
+    const sub = await reportSubmission(b.buildId, hash);
+    expect(await nextSubmissionDelayMs()).toBe(0);
+    for (const status of ['pending', 'confirmed', 'reverted']) {
+      await store.query(`UPDATE submissions SET status = $1, next_check_at = now() + interval '15 seconds' WHERE id = $2`, [status, sub.id]);
+      const delay = await nextSubmissionDelayMs();
+      expect(delay).toBeGreaterThan(0);
+      expect(delay).toBeLessThanOrEqual(15_000);
+    }
+    await store.query(`UPDATE submissions SET status = 'pending', next_check_at = now() WHERE id = $1`, [sub.id]);
+    await processPending();
+    expect(await getReceipt(b.buildId)).not.toBeNull();
+  });
+
   test('public details remove legacy error suffixes while preserving status details', () => {
     expect(publicSubmissionDetail(null)).toBeNull();
     expect(publicSubmissionDetail('check error; settlement unverified: synthetic provider marker')).toBe('check error; settlement unverified');
