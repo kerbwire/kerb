@@ -929,4 +929,47 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
       }
     });
   });
+
+  describe('prestaged KERB_TOKEN_CA configuration', () => {
+    test('omits tokenCa when unset and exposes checksummed EVM or Solana address on /v1/config when set', async () => {
+      const app = createApp();
+      setEnvForTests({ DATA_ONLY: 'true', ROUTING_ENABLED: 'false', EDGE_ORIGIN_TOKEN: EDGE_TOKEN });
+      try {
+        const emptyRes = await app.request('/v1/config', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } });
+        expect(emptyRes.status).toBe(200);
+        expect((await emptyRes.json()).tokenCa).toBeUndefined();
+      } finally {
+        setEnvForTests({});
+      }
+
+      setEnvForTests({
+        DATA_ONLY: 'true',
+        ROUTING_ENABLED: 'false',
+        EDGE_ORIGIN_TOKEN: EDGE_TOKEN,
+        KERB_TOKEN_CA: '0x111122223333444455556666777788889999aabb',
+      });
+      try {
+        const evmRes = await app.request('/v1/config', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } });
+        expect(evmRes.status).toBe(200);
+        expect((await evmRes.json()).tokenCa).toBe('0x111122223333444455556666777788889999Aabb');
+      } finally {
+        setEnvForTests({});
+      }
+
+      const solMint = 'So11111111111111111111111111111111111111112';
+      setEnvForTests({
+        DATA_ONLY: 'true',
+        ROUTING_ENABLED: 'false',
+        EDGE_ORIGIN_TOKEN: EDGE_TOKEN,
+        KERB_TOKEN_CA: solMint,
+      });
+      try {
+        const solRes = await app.request('/v1/config', { headers: { 'x-kerb-origin-token': EDGE_TOKEN } });
+        expect(solRes.status).toBe(200);
+        expect((await solRes.json()).tokenCa).toBe(solMint);
+      } finally {
+        setEnvForTests({});
+      }
+    });
+  });
 });

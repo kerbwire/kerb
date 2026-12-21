@@ -20,6 +20,7 @@ const simpleReference = z.object({ mid: decimal, bid: decimal, ask: decimal, sta
 
 const configSchema = z.object({
   customerTrading: z.boolean().optional(),
+  tokenCa: text.optional(),
   mode: z.enum(['data', 'trade']), chainId: number, chainName: text, rpcUrl: text,
   paymentToken: z.object({ symbol: text, address, decimals: tokenDecimals }), router: address, permit2: address,
   fee: z.object({ bps: number, recipient: address.nullable(), token: text }), routingEnabled: z.boolean(),

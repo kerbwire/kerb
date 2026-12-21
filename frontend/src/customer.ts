@@ -21,6 +21,7 @@ export function customerSession(origin: string, request: typeof fetch = fetch) {
   let target: KerbClient | undefined;
   let pending: Promise<ApiConfig> | undefined;
   let comparisonOnly = false;
+  let fallbackTokenCa: string | undefined;
 
   async function remoteConfig() {
     const config = await remote.config();
@@ -28,11 +29,12 @@ export function customerSession(origin: string, request: typeof fetch = fetch) {
     if (config.mode !== 'trade' || config.testerMode || !config.receiptSigner) {
       throw new Error('Public trading is unavailable.');
     }
-    return config;
+    return config.tokenCa || !fallbackTokenCa ? config : { ...config, tokenCa: fallbackTokenCa };
   }
 
   async function select() {
     const site = await local.config();
+    fallbackTokenCa = site.tokenCa;
     if (isMainTradingSite(origin) && site.customerTrading === true && site.mode === 'data' &&
         !site.routingEnabled && !site.testerMode && site.chainId === 4663) {
       try {

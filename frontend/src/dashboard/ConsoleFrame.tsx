@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Clock3, Info, LayoutGrid, LockKeyhole, ReceiptText, Star } from 'lucide-react';
 import { Brand, TradingAccessLink } from '../components/shared';
+import { ContractAddress } from '../components/ContractAddress';
 import { SocialLinks } from '../components/SocialLinks';
+import { tradingLink } from '../components/accessMode';
 import type { ApiConfig } from '../../../src/client';
 
 const pages = [
@@ -14,6 +16,8 @@ const pages = [
 export function ConsoleHeader({ page, config, children }: {
   page: string; config: ApiConfig | null; children: ReactNode;
 }) {
+  const hasTokenCa = !!config?.tokenCa?.trim();
+  const hasAccessLink = config?.mode === 'data' && !!tradingLink(config, typeof window === 'undefined' ? '' : window.location.origin);
   return <><header className="desk-header">
     <Brand />
     <nav aria-label="Console navigation" className="desk-nav">
@@ -30,7 +34,12 @@ export function ConsoleHeader({ page, config, children }: {
         </span>}
     </div>
   </header>
-  {config?.mode === 'data' && <TradingAccessLink config={config} />}</>;
+  {(hasTokenCa || hasAccessLink) && (
+    <div className="desk-utility-bar">
+      <ContractAddress config={config} placement="console" />
+      {config?.mode === 'data' && <TradingAccessLink config={config} />}
+    </div>
+  )}</>;
 }
 
 const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });

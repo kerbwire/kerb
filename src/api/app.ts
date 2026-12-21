@@ -263,6 +263,7 @@ export function createApp(references = readReferenceCatalog) {
       fee: { bps: effectiveFeeBps(), recipient: e.DATA_ONLY ? null : e.KERB_FEE_RECIPIENT ?? null, token: 'USDG' },
       routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED && !(await isPaused()),
       ...(e.DATA_ONLY && e.CUSTOMER_ORIGIN_ENABLED ? { customerTrading: true } : {}),
+      ...(e.KERB_TOKEN_CA ? { tokenCa: e.KERB_TOKEN_CA } : {}),
       maxTradeUsd: e.MAX_TRADE_USD, defaultSlippageBps: e.DEFAULT_SLIPPAGE_BPS, quoteTtlMs: QUOTE_TTL_MS,
       receiptSigner: e.DATA_ONLY ? null : await configuredReceiptSigner(),
       rulesVersion: RULES_VERSION, testerMode: testerMode(),

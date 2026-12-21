@@ -46,6 +46,13 @@ const schema = z.object({
    * UI shows no trade actions. No fee wallet or receipt key is needed. Launch mode until trading is legally cleared.
    */
   DATA_ONLY: bool,
+  /** Optional prestaged token contract address (EVM 0x... or Solana Base58). Omitted until set. */
+  KERB_TOKEN_CA: z
+    .string()
+    .trim()
+    .refine((v) => isAddress(v) || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v), 'must be an EVM or Solana contract address')
+    .transform((v) => (isAddress(v) ? getAddress(v) : v))
+    .optional(),
   /** Enable the customer website integration only on the two reviewed services. */
   CUSTOMER_ORIGIN_ENABLED: bool,
   /** Master routing switch. Builds are refused unless true AND an unrevoked legal_gate row covers the caller's region. */

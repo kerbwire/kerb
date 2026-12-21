@@ -1,0 +1,105 @@
+.kerb-ca-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #ffffff26;
+  background: #0d120fd9;
+  backdrop-filter: blur(12px);
+  color: #e4ebe5;
+  font: 500 12px/1 'Inter', sans-serif;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color .16s, background-color .16s, color .16s, transform .14s;
+}
+.kerb-ca-pill:active { transform: scale(.97) }
+.kerb-ca-pill:focus-visible { outline: 2px solid #c5ecd6; outline-offset: 2px }
+.kerb-ca-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: #bcf2d4;
+}
+.kerb-ca-value {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #eef3ef;
+}
+.kerb-ca-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #9db0a3;
+  transition: color .16s;
+}
+.kerb-ca-pill[data-copied="true"] {
+  border-color: #bcf2d480;
+  background: #173022e6;
+}
+.kerb-ca-pill[data-copied="true"] .kerb-ca-value,
+.kerb-ca-pill[data-copied="true"] .kerb-ca-icon {
+  color: #bcf2d4;
+}
+@media (hover: hover) {
+  .kerb-ca-pill:hover {
+    border-color: #bcf2d466;
+    background: #141e18e6;
+  }
+  .kerb-ca-pill:hover .kerb-ca-icon { color: #c5ecd6 }
+}
+
+.kerb-ca-pill--menu {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 12px;
+}
+
+.desk-utility-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-inline: var(--edge);
+  padding: 2px 0 8px;
+}
+.desk-utility-bar > .kerb-access-link {
+  margin-inline: 0;
+  padding: 4px 0;
+  min-height: 36px;
+}
+.kerb-ca-pill--console {
+  min-height: 34px;
+  padding: 0 12px;
+  border-color: #363f39;
+  background: #141b17;
+}
+
+@media (min-width: 1001px) and (max-width: 1280px) {
+  .kerb-ca-pill--landing {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .kerb-ca-pill--landing .kerb-ca-value { font-size: 11px }
+}
+@media (max-width: 1000px) {
+  .kerb-ca-pill--landing { min-height: 34px; padding: 0 10px }
+}
+@media (max-width: 520px) {
+  .kerb-ca-pill--landing { display: none }
+}
+@media (max-width: 800px) {
+  .desk-utility-bar {
+    justify-content: flex-start;
+    padding: 8px 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kerb-ca-pill, .kerb-ca-icon { transition: none }
+  .kerb-ca-pill:active { transform: none }
+}
