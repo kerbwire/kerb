@@ -8,6 +8,8 @@ import { rhStockTokenAbi, ondoSharesOracleAbi } from '../chain/abis';
 import { ADDR } from '../config/constants';
 import type { Listing } from '../config/registry';
 import { Decimal, sharesPerTokenFromWad, type SharesPerToken, NormalizationError } from '../normalize/units';
+import { env } from '../config/env';
+import { indicativeBsc, indicativeEth } from './indicative';
 import { getAsset } from '../marks/robinhood';
 
 export interface ConversionState {
@@ -27,6 +29,20 @@ const cache = new Map<string, { at: number; value: ConversionState }>();
 const TTL_MS = 5_000;
 
 export async function readConversion(l: Listing, fresh = false): Promise<ConversionState> {
+  if (l.conversion === 'ondo_svalue' && !fresh && env().DATA_ONLY) {
+    if (!l.verified) throw new NormalizationError('NORMALIZATION_UNVERIFIED', 'Unverified conversion');
+    const [primary, secondary] = await Promise.all([
+      indicativeBsc(l.ondoOracleAssetBsc),
+      l.ondoOracleAsset ? indicativeEth(l.ondoOracleAsset) : null,
+    ]);
+    const [s, paused] = primary.value;
+    if (secondary && secondary.value[0] !== s) throw new NormalizationError('SVALUE_SOURCES_DISAGREE', 'Conversion sources disagree');
+    return {
+      sharesPerToken: sharesPerTokenFromWad(s), pending: null, paused: paused || !!secondary?.value[1],
+      source: 'bsc:SyntheticSharesOracle.getSValue()' + (secondary ? ' (matches Ethereum)' : ''),
+      readAt: primary.readAt, normalizationVersion: NORMALIZATION_VERSION,
+    };
+  }
   const hit = cache.get(l.address);
   if (!fresh && hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const value = l.conversion === 'erc8056_ui_multiplier' ? await readRobinhood(l.address, fresh) : await readOndo(l);

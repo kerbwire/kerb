@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Address } from 'viem';
 import { erc20Abi, ondoSharesOracleAbi } from '../chain/abis';
 import { ethClient, bscClient } from '../chain/clients';
+import { indicativeBsc } from '../issuers/indicative';
 import { ADDR } from '../config/constants';
 import { env } from '../config/env';
 import { enabledTickers, getTicker } from '../config/registry';
@@ -132,6 +133,17 @@ async function factor(row: Listing) {
     return mintFactor(payload, row.address, row.symbol, Date.now());
   }
   const address = row.address as Address;
+  if (env().DATA_ONLY) {
+    const [[symbol, decimals], primary] = await Promise.all([
+      ethClient().multicall({ allowFailure: false, contracts: [
+        { address, abi: erc20Abi, functionName: 'symbol' },
+        { address, abi: erc20Abi, functionName: 'decimals' },
+      ] }),
+      row.oracle ? indicativeBsc(row.oracle) : null,
+    ]);
+    if (symbol !== row.symbol || decimals !== row.decimals || primary?.value[1]) throw Error('Instrument unavailable');
+    return primary ? sharesPerTokenFromWad(primary.value[0]) : sharesPerToken('1');
+  }
   const [symbol, decimals, oracle] = await Promise.all([
     ethClient().readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
     ethClient().readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
