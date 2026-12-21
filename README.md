@@ -12,12 +12,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kerbwire/kerb-audit/releases/latest"><strong>Latest release</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/kerbwire/kerb/releases/latest"><strong>Latest release</strong></a> &nbsp; · &nbsp;
   <a href="#follow-a-quote"><strong>Trace a quote</strong></a> &nbsp; · &nbsp;
   <a href="#run-it-locally"><strong>Run locally</strong></a> &nbsp; · &nbsp;
   <a href="docs/AUDIT.md"><strong>Audit guide</strong></a> &nbsp; · &nbsp;
   <a href="sdk/README.md"><strong>SDK</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/kerbwire/kerb-audit/security/advisories/new"><strong>Report privately</strong></a>
+  <a href="https://github.com/kerbwire/kerb/security/advisories/new"><strong>Report privately</strong></a>
 </p>
 
 ## Which price am I seeing?
@@ -38,13 +38,13 @@ Real quotes also depend on order size, available liquidity, fees and gas. When K
 
 [Check the site in your browser](https://kerbfi.com/docs#verify) · [Who can change Kerb](docs/CONTROLS.md) · [Published checks](docs/evidence/README.md) · [Reproduce a release](docs/DEPLOY.md#verify-a-tagged-comparison-release)
 
-The team publishes reviewed source snapshots. The early development record was reconstructed after a loss of work. Snapshot dates describe publication, not when the original work began. The reviews are internal. No independent security audit is claimed.
+Kerb began in October 2026. The team reconstructed the [early development record](HISTORY.md) from surviving work. Those author dates mark milestones and source snapshots. Committer dates record the import. The reviews are internal. No independent security audit is claimed.
 
 ## Follow a quote
 
 [Integration addresses and build settings](docs/DEPLOYMENTS.md) · Robinhood Chain examples on the explorer include [Universal Router](https://robin.etherscan.io/address/0x204FAca1764B154221e35c0d20aBb3c525710498) and [Permit2](https://robin.etherscan.io/address/0x000000000022D473030F116dDEE9F6B43aC78BA3).
 
-The [public audit mirror](https://github.com/kerbwire/kerb-audit) contains selected source snapshots. Each row below pairs a question with the code that answers it and a test you can run independently.
+The [source history](https://github.com/kerbwire/kerb/commits/main/) updates after checks pass. A change on main may be ahead of the deployed version. Use a [tagged release](https://github.com/kerbwire/kerb/releases) to verify a specific build. Each row below pairs a question with the code that answers it and a test you can run independently.
 
 | Question | Implementation | Tests |
 | :--- | :--- | :--- |

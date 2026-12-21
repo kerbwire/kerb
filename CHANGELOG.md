@@ -10,7 +10,7 @@
 - Restricted numeric operator settings to documented ranges. Kept the public service in data mode, with routing off, no fee recipient and no receipt signer.
 - Matched the browser notice inventory to the locked dependency versions and added an offline consistency check.
 
-## [v0.1.0](https://github.com/kerbwire/kerb-audit/releases/tag/v0.1.0) · 21 December 2026 UTC
+## [v0.1.0](https://github.com/kerbwire/kerb/releases/tag/v0.1.0) · 21 December 2026 UTC
 
 - First tagged comparison release. Added an external integration address index and linked the public source tree to the active service using the build stamp and server input digest.
 - Added release checks for the tested export and a downloadable record with the public revision, host image digest and browser entry files.

@@ -1,6 +1,6 @@
 # Reporting a security issue in Kerb
 
-Use [GitHub’s private vulnerability report form](https://github.com/kerbwire/kerb-audit/security/advisories/new). Include a minimal reproduction with synthetic data, the public snapshot commit, the expected behavior and the observed impact. Keep sensitive findings out of public issues, commits and pull requests.
+Use [GitHub’s private vulnerability report form](https://github.com/kerbwire/kerb/security/advisories/new). Include a minimal reproduction with synthetic data, the public snapshot commit, the expected behavior and the observed impact. Keep sensitive findings out of public issues, commits and pull requests.
 
 Include the affected version or `/v1/health` commit, what you observed, and why it matters. Redact RPC URLs, account credentials, session data and any signed-but-unbroadcast material. Kerb staff will never need your seed phrase or private key. Do not test against user wallets, move funds or modify production data to demonstrate an issue.
 
@@ -21,9 +21,9 @@ Read [current release powers and anonymous holder counts](docs/CONTROLS.md) for 
 
 ## Review history
 
-- 21 December 2026 · Internal review of [v0.1.0](https://github.com/kerbwire/kerb-audit/releases/tag/v0.1.0). The public source, serving revision and rebuilt browser files agreed. The host supplied the image digest. [Recorded checks and limitations](docs/evidence/README.md) include external source coverage and outstanding operator dependencies.
+- 21 December 2026 · Internal review of [v0.1.0](https://github.com/kerbwire/kerb/releases/tag/v0.1.0). The public source, serving revision and rebuilt browser files agreed. The host supplied the image digest. [Recorded checks and limitations](docs/evidence/README.md) include external source coverage and outstanding operator dependencies.
 
-- 21 December 2026 · Internal, AI-assisted review of [the comparison snapshot](https://github.com/kerbwire/kerb-audit/tree/28f9c52f654a118da7a829f4f9d9481a128dc36a). A clean rebuild matched the public HTML and entry scripts and styles. The dashboard, market API and read-only agent responses were checked against the same client. The service reported trading disabled and no receipt signer. Local tests used simulated accounts.
+- 21 December 2026 · Internal, AI-assisted review of [the comparison snapshot](https://github.com/kerbwire/kerb/tree/28f9c52f654a118da7a829f4f9d9481a128dc36a). A clean rebuild matched the public HTML and entry scripts and styles. The dashboard, market API and read-only agent responses were checked against the same client. The service reported trading disabled and no receipt signer. Local tests used simulated accounts.
 - This review did not establish production signing access, trading approval, customer usage or the deployed server image digest. No external security audit is claimed. [Review instructions](docs/AUDIT.md) describe how to reproduce the source checks.
 
 ## Accepted product limits

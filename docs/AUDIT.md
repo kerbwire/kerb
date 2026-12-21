@@ -1,6 +1,6 @@
 # Reviewing a Kerb snapshot
 
-The [public mirror](https://github.com/kerbwire/kerb-audit) publishes snapshots selected by maintainers. Each publication contains the application, SDK, SQL migrations, build inputs, tests and supporting documentation. Private development history, publishing automation and original design masters stay outside the mirror.
+The [public mirror](https://github.com/kerbwire/kerb) publishes snapshots selected by maintainers. Each publication contains the application, SDK, SQL migrations, build inputs, tests and supporting documentation. Private development history, publishing automation and original design masters stay outside the mirror.
 
 Start from a public commit and record its ID. Use `git diff <earlier-commit> HEAD` between releases. A snapshot identifies the source you reviewed. Matching that source to a production service requires independent evidence about the build, deployed image and runtime configuration.
 
@@ -23,6 +23,6 @@ The [developer guide](DEVELOPMENT.md#reproduce-a-local-audit) includes optional 
 
 ## Report a finding
 
-[Send a private report on GitHub](https://github.com/kerbwire/kerb-audit/security/advisories/new). Include the public commit ID, affected component, expected and observed behavior, impact and a minimal local reproduction using synthetic data. Remove secrets and personal identifiers from attachments.
+[Send a private report on GitHub](https://github.com/kerbwire/kerb/security/advisories/new). Include the public commit ID, affected component, expected and observed behavior, impact and a minimal local reproduction using synthetic data. Remove secrets and personal identifiers from attachments.
 
 Review only local copies within the [applicable terms](../LICENSE). Do not probe live infrastructure, interact with other users' wallets, move funds or post sensitive findings publicly.

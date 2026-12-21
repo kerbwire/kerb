@@ -1,6 +1,6 @@
 import { createKerbClient } from '../../../src/client';
 
-export const mirror = 'https://github.com/kerbwire/kerb-audit';
+export const mirror = 'https://github.com/kerbwire/kerb';
 const site = 'https://kerbfi.com';
 const digestPattern = /^[0-9a-f]{64}$/;
 const limit = 8_000_000;

@@ -56,7 +56,7 @@ const roles: Record<keyof typeof ADDR, [Network, string]> = {
   ondoSharesOracleBsc: ['bnb', 'Ondo share oracle · primary'],
 };
 lines.push('# Integration addresses', '',
-  '[Comparison release ' + release + '](https://github.com/kerbwire/kerb-audit/releases/tag/' + release + ') · [Access and control](CONTROLS.md) · [Source verification results](evidence/README.md). Listing an address here does not verify its code or current administrator.',
+  '[Comparison release ' + release + '](https://github.com/kerbwire/kerb/releases/tag/' + release + ') · [Access and control](CONTROLS.md) · [Source verification results](evidence/README.md). Listing an address here does not verify its code or current administrator.',
   '', 'Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. Ethereum and Solana comparisons use KyberSwap and Jupiter. BNB supplies oracle data.',
   '', 'The user signs wallet actions. Operators control routing and pauses. Fee recipients collect fees and receipt signers attest to records. Their deployment-specific public addresses are reported by `GET /v1/config` when configured. Check them independently. See [authorities](../SECURITY.md#kerb-authorities).',
   '', '## Build and scope', '',

@@ -2,7 +2,7 @@
 
 ## First public comparison release
 
-The [v0.1.0 release](https://github.com/kerbwire/kerb-audit/releases/tag/v0.1.0) links to the [source](https://github.com/kerbwire/kerb-audit/tree/1e7cfc1ec81fa9073d09ffbf83ce43067552a98f), notes and a downloadable verification record. The operator compared a clean rebuild with the running image on 21 December 2026 UTC.
+The [v0.1.0 release](https://github.com/kerbwire/kerb/releases/tag/v0.1.0) links to the [source](https://github.com/kerbwire/kerb/tree/1e7cfc1ec81fa9073d09ffbf83ce43067552a98f), notes and a downloadable verification record. The operator compared a clean rebuild with the running image on 21 December 2026 UTC.
 
 | Check | Result for v0.1.0 |
 | --- | --- |
@@ -15,7 +15,7 @@ The image and package observations above are operator reports. Package names and
 
 ## External integrations
 
-The [address ledger](external-sources-2026-12-21.csv) preserves a 21 December 2026 review of the [v0.1.0 integration inventory](https://github.com/kerbwire/kerb-audit/blob/v0.1.0/docs/DEPLOYMENTS.md). It has a row per unique network and address, with supplemental implementation records kept separate. The source links let reviewers check current records. Current results can differ from the snapshot.
+The [address ledger](external-sources-2026-12-21.csv) preserves a 21 December 2026 review of the [v0.1.0 integration inventory](https://github.com/kerbwire/kerb/blob/v0.1.0/docs/DEPLOYMENTS.md). It has a row per unique network and address, with supplemental implementation records kept separate. The source links let reviewers check current records. Current results can differ from the snapshot.
 
 | Network | Direct entries | Exact runtime or executable | Partial runtime | No record returned | Mint accounts |
 | --- | ---: | ---: | ---: | ---: | ---: |
