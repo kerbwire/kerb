@@ -1,3 +1,4 @@
+import { customerOrigin } from './customer-origin';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { activityHint, monitorAuthorized } from '../db/activity';
@@ -168,6 +169,8 @@ export function createApp(references = readReferenceCatalog) {
     await next();
   });
 
+  app.use('/v1/*', customerOrigin(env));
+
   app.use('/v1/*', async (c, next) => {
     if (c.req.method === 'POST' && c.req.raw.body) {
       const reader = c.req.raw.body.getReader();
@@ -253,6 +256,7 @@ export function createApp(references = readReferenceCatalog) {
       router: ADDR.universalRouter, permit2: ADDR.permit2,
       fee: { bps: effectiveFeeBps(), recipient: e.DATA_ONLY ? null : e.KERB_FEE_RECIPIENT ?? null, token: 'USDG' },
       routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED && !(await isPaused()),
+      ...(e.DATA_ONLY && e.CUSTOMER_ORIGIN_ENABLED ? { customerTrading: true } : {}),
       maxTradeUsd: e.MAX_TRADE_USD, defaultSlippageBps: e.DEFAULT_SLIPPAGE_BPS, quoteTtlMs: QUOTE_TTL_MS,
       receiptSigner: e.DATA_ONLY ? null : await configuredReceiptSigner(),
       rulesVersion: RULES_VERSION, testerMode: testerMode(),

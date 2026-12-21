@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Clock3, Info, LayoutGrid, LockKeyhole, ReceiptText, Star } from 'lucide-react';
-import { Brand } from '../components/shared';
+import { Brand, TradingAccessLink } from '../components/shared';
 import { SocialLinks } from '../components/SocialLinks';
 import type { ApiConfig } from '../../../src/client';
 
@@ -14,7 +14,7 @@ const pages = [
 export function ConsoleHeader({ page, config, children }: {
   page: string; config: ApiConfig | null; children: ReactNode;
 }) {
-  return <header className="desk-header">
+  return <><header className="desk-header">
     <Brand />
     <nav aria-label="Console navigation" className="desk-nav">
       {pages.map(([path, title, Icon]) =>
@@ -29,7 +29,8 @@ export function ConsoleHeader({ page, config, children }: {
           <LockKeyhole size={15} /> {config ? 'View only' : 'Connecting…'}
         </span>}
     </div>
-  </header>;
+  </header>
+  {config?.mode === 'data' && <TradingAccessLink config={config} />}</>;
 }
 
 const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });

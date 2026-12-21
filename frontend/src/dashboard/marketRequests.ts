@@ -1,4 +1,5 @@
-import { createKerbClient, type ApiConfig, type Asset } from '../../../src/client';
+import { customer } from '../customer';
+import { type ApiConfig, type Asset } from '../../../src/client';
 
 // The app shell and dashboard mount together on a direct link. Share only a pending
 // configuration read. A later visit and all transaction-time checks still fetch afresh.
@@ -6,7 +7,7 @@ export function startupConfigReader(load: () => Promise<ApiConfig>) {
   let pending: Promise<ApiConfig> | undefined;
   return () => pending ??= load().finally(() => { pending = undefined; });
 }
-export const readStartupConfig = startupConfigReader(() => createKerbClient().config());
+export const readStartupConfig = startupConfigReader(() => customer.config());
 
 export function needsIssuerBoard(
   page: string, ticker: string, native: Asset[] | null, saved: string[], directory: Asset[], waiting: boolean,

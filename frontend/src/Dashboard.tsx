@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Info, LoaderCircle, ChartNoAxesCombined, ChevronDown } from 'lucide-react';
-import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Quote, type Eligibility, type BuildStatusResponse, type SignedReceipt, type PassportsResponse, type Depth, type CorporateActionsResult } from '../../src/client';
+import { Search, LoaderCircle, ChartNoAxesCombined, ChevronDown } from 'lucide-react';
+import { customer as client, isMainTradingSite } from './customer';
+import { verifyReceipt, type ApiConfig, type Asset, type Quote, type Eligibility, type BuildStatusResponse, type SignedReceipt, type PassportsResponse, type Depth, type CorporateActionsResult } from '../../src/client';
 import { navigate } from './App';
 import { Overview, Watchlist } from './dashboard/Overview';
 import { ReferenceDetail } from './dashboard/ReferenceDetail';
@@ -31,7 +32,6 @@ import { usePriceWindow } from './dashboard/HistoryRanges';
 import { compactDecimal, eligibilityMessage, issuerName, quoteFailure, quoteFlagMessage, quoteRefusalMessage, referencePriceLabel, shareEquivalent, type QuoteFailure } from './dashboard/presentation';
 import { matchingRoute } from './dashboard/quoteRefresh';
 
-const client = createKerbClient();
 type Details = { ticker: string, passports: PassportsResponse | null, depth: Depth | null, actions: CorporateActionsResult | null };
 type MaxSell = { wallet: WalletSession; ticker: string; listingId: string; seed: { amount: string; quote: Quote; limited: boolean; refresh: number } | null };
 export type CompareQuoteState = { key: string, refresh: number, value: Quote | null, selectedId: string, loading: boolean, error: QuoteFailure | null, chooseAgain: boolean, unavailableIssuer?: string };
@@ -90,7 +90,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  };
  const universe = useMemo(() => allAssets(assets || []), [assets]);
  // Never mix reference-only instruments into the assets used by quotes, wallets or receipts.
- const catalog = useReferenceCatalog(config?.mode === 'data' && page !== '/receipts');
+ const hasCatalog = config?.mode === 'data' || (config?.mode === 'trade' && isMainTradingSite());
+ const catalog = useReferenceCatalog(hasCatalog && page !== '/receipts');
  const references = useMemo(() => referenceAssets(universe, catalog.data), [universe, catalog.data]);
  const directory = useMemo(() => [...universe, ...references], [universe, references]);
  const canonical = query ? resolveMarket(query,(assets||[]).map(a=>a.ticker)) : assets?.[0]?.ticker;
@@ -101,7 +102,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const unit = extra?.unit ?? 'share';
  const referenceAsset = !candidate && !invalidReview && !draft && assets ? findReference(references, query) : undefined;
  const invalidQuery = !!assets && !!query && !asset && !referenceAsset;
- const waitingForReferences = !config ? !configError : config.mode === 'data' && !catalog.data && !catalog.feed.failed;
+ const waitingForReferences = !config ? !configError : hasCatalog && !catalog.data && !catalog.feed.failed;
  const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences);
  const {board: liveBoard, refreshFailed} = useMarketBoard(showIssuerBoard);
  const board = liveBoard ?? null;
@@ -282,6 +283,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
      {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p className="notice" role="status">{reselectionMessage(quoteBlocked ? null : quote, unavailableIssuer)}</p>}
      <SelectedOffer route={selected} unavailableIssuer={unavailableIssuer} offer={outside} unit={unit} side={side}
        expired={comparing ? !!outside?.result && !(Date.parse(outside.result.expiresAt) > now) : quoteBlocked}
+       trade={config?.mode === 'trade' ? { eligibility, error: eligibilityError, routingEnabled: config.routingEnabled, external: comparing,
+        wallet: !!wallet, unresolved, reviewAllowed, expired, quoting } : undefined}
        open={quoteOpen} onToggle={() => setQuoteOpen(open => !open)}/>
       <aside id="desk-quote" className="route-panel desk-quote" hidden={!quoteOpen}><div className="panel-heading"><h2>{outside?.issuer??(selected?issuerName(selected.issuer):'Quote details')}</h2></div>
        <Access key={ticker} eligibility={eligibility} external={comparing} error={eligibilityError} trade={config?.mode==='trade'}/>
@@ -303,7 +306,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        {priced?.flags.map(flag => <p className="route-disclaimer" role="status" key={flag}>{quoteFlagMessage(flag)}</p>)}
        {quoteError && !quoteError.field && !quote && <p className="field-error" role="alert">{quoteError.message}</p>}
        {(expired || quoteError?.retry || (quote && quoteError) || eligibilityError) && <Button variant="outline" disabled={buildOpen} onClick={() => { setQuoteRefresh(n => n + 1); setRefresh(n => n + 1) }}>{eligibilityError ? 'Refresh quote and eligibility' : 'Refresh quote'}</Button>}
-       {config?.mode === 'trade' && <>{(!eligibility?.canTrade || !wallet || !config.routingEnabled || eligibilityError) && <div className="eligibility-result refused" role="status"><Info size={14} aria-hidden="true" /><p>{eligibilityMessage(eligibility, eligibilityError, config.routingEnabled, !!wallet)}</p></div>}<Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button></>}
+       {config?.mode === 'trade' && <Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button>}
        {quote && <><div className="dashboard-disclosure market-disclosure">
         {priced && selected && <dl className="quote-details"><div><dt>Quote time</dt><dd>{new Date(quote.createdAt).toLocaleTimeString()}</dd></div><div><dt>Exact estimated output</dt><dd>{exactOutput} {side === 'buy' ? selected.symbol : 'USDG'}</dd></div><div><dt>Minimum received</dt><dd>{side === 'buy' ? `${rawUnits(selected.minOutRaw, selected.decimals)} ${selected.symbol}` : `${decimal(selected.minNetUsd)} USDG`}</dd></div><div><dt>Kerb fee</dt><dd>{decimal(selected.kerbFee.usd)} USDG</dd></div><div><dt>Estimated network fee</dt><dd>{decimal(selected.gas.eth)} ETH{selected.gas.usd !== null && ` · ${decimal(selected.gas.usd)} USD`}</dd></div><div><dt>Route</dt><dd>{selected.routeLabel}</dd></div><div><dt>Price tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div><div><dt>Shares per token</dt><dd>{decimal(selected.sharesPerToken)}</dd></div><div><dt>Quote expires</dt><dd><time dateTime={quote.expiresAt}>{new Date(quote.expiresAt).toLocaleTimeString()}</time></dd></div></dl>}
         {quote.disclosures.map(d => <p key={d}>{d}</p>)}

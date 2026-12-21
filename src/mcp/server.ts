@@ -39,7 +39,7 @@ export const MCP_INSTRUCTIONS = [
   'Use kerb_compare_markets for cross-network comparisons including XAU, USDY and syrupUSDC. Only kerb_prepare_review creates a human review link for an explicitly chosen Robinhood Chain issuer. Never send a transaction.',
   'Stock prices are USD per underlying share, already converted with each issuer token\'s live shares-per-token, so issuers are directly comparable.',
   'Typical flow: kerb_list_assets or kerb_board for an overview, then kerb_best_price for a size-specific comparison, kerb_depth for liquidity, kerb_premium_history / kerb_premium_stats for how premiums behaved over time, kerb_passport for what each token actually is, and kerb_corporate_actions for dividends and splits.',
-  'Different issuers grant different legal rights; a token is not a share. Kerb currently runs as an information service only: it does not trade, and nothing it returns is an offer or investment advice.',
+  'Different issuers grant different legal rights; a token is not a share. This MCP service provides information only. It cannot trade. Nothing it returns is an offer or investment advice.',
 ].join(' ');
 
 // ---------------------------------------------------------------- helpers

@@ -218,3 +218,18 @@
   .deal-source[data-selling=true] .deal-instrument[data-length=long] { font-size: 14px }
   .deal-instrument { gap: 5px; font-size: 25px }
 }
+
+.kerb-desk .offer-access {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 0 2px 14px;
+  font-size: 14px; letter-spacing: -.01em;
+}
+.kerb-desk .offer-access strong { display: inline-flex; align-items: center; gap: 8px }
+.kerb-desk .offer-access[data-ready=true] strong { color: var(--teal) }
+.kerb-desk .offer-access strong > span {
+  padding: 2px 6px; border: 1px solid var(--rule); border-radius: 5px;
+  font-size: 12px; letter-spacing: .04em; color: var(--soft);
+}
+.kerb-desk .offer-access p { margin: 0; overflow-wrap: anywhere }
+@media (max-width:800px) {
+  .kerb-desk .offer-access { align-items: flex-start; flex-direction: column; border-top: 1px solid var(--rule); padding: 14px 0 }
+}

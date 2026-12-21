@@ -175,3 +175,25 @@
 footer>.issuer-note{margin:18px auto}
 .kerb-desk>.issuer-note{padding:10px var(--edge) 17px;color:var(--dim);font-size:12px}
 @media(max-width:700px){.landing-page .hero-copy .issuer-note{font-size:11px;margin-top:12px}}
+
+/* The comparison and trading sites are separate. Keep the destination visible. */
+.kerb-access-link {
+  white-space: nowrap;
+  color: #bcf2d4;
+  font-weight: 600;
+  text-underline-offset: .22em;
+  text-decoration: underline;
+  text-decoration-color: #bcf2d480;
+}
+.kerb-access-link:hover { color: #e8fff1; text-decoration-color: currentColor }
+.kerb-access-link:focus-visible { outline: 2px solid #bcf2d4; outline-offset: 4px; border-radius: 3px }
+.kerb-desk > .kerb-access-link {
+  display: inline-flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin-inline: var(--edge);
+  padding: 8px 0;
+  font-size: 14px;
+  min-height: 42px;
+}

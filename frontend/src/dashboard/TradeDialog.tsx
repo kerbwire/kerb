@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { encodeAbiParameters, getAddress, isAddress, isHash, keccak256, type Hex } from 'viem';
-import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Attestation, type BuildResponse, type BuildStatusResponse, type Quote, type RouteOption, type SignedReceipt, type SubmissionResponse } from '../../../src/client';
+import { customer } from '../customer';
+import { verifyReceipt, type ApiConfig, type Asset, type Attestation, type BuildResponse, type BuildStatusResponse, type Quote, type RouteOption, type SignedReceipt, type SubmissionResponse } from '../../../src/client';
 import { Button } from '../components/ui/button';
 import { Dialog } from '../components/ui/dialog';
 import { decimal, rawUnits } from '../live';
@@ -71,7 +72,7 @@ function reviewAmount(value: string, unit: string) {
 }
 
 export function TradeDialog({ open, onOpenChange, config, assets, quote: initialQuote, route: initialRoute, wallet, onWallet, onConnect, onTracked }: Props) {
-  const api = createKerbClient();
+  const api = customer;
   const [{ quote, route }, setSelection] = useState({ quote: initialQuote, route: initialRoute });
   const [now, setNow] = useState(Date.now);
   const [refreshFailed, setRefreshFailed] = useState(false);

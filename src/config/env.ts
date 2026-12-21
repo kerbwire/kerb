@@ -46,6 +46,8 @@ const schema = z.object({
    * UI shows no trade actions. No fee wallet or receipt key is needed. Launch mode until trading is legally cleared.
    */
   DATA_ONLY: bool,
+  /** Enable the customer website integration only on the two reviewed services. */
+  CUSTOMER_ORIGIN_ENABLED: bool,
   /** Master routing switch. Builds are refused unless true AND an unrevoked legal_gate row covers the caller's region. */
   ROUTING_ENABLED: bool,
   /** Header carrying the caller's ISO country code, set by the edge (Cloudflare: cf-ipcountry). */

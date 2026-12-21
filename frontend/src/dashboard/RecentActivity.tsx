@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, CircleCheck, CircleHelp, CircleX, Clock3, Copy, Receipt, SlidersHorizontal, TriangleAlert } from 'lucide-react';
-import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type BuildStatusResponse, type SignedReceipt } from '../../../src/client';
+import { customer } from '../customer';
+import { verifyReceipt, type ApiConfig, type Asset, type BuildStatusResponse, type SignedReceipt } from '../../../src/client';
 import { AssetLogo } from '../components/AssetLogo';
 import { Dialog } from '../components/ui/dialog';
 import { Filter, SearchBox, utc } from './DirectoryControls';
@@ -9,7 +10,7 @@ import { compactDecimal, issuerName } from './presentation';
 import { settledActivity } from './ReceiptDetails';
 import { matchesReconciledReceipt } from './receiptMatch';
 
-const client = createKerbClient();
+const client = customer;
 const buildLabels = {
   awaiting_approval: 'Waiting for token approval', awaiting_permit: 'Waiting for wallet authorization',
   ready: 'Ready to send', submitted: 'Submitted', expired: 'Trade request expired',
