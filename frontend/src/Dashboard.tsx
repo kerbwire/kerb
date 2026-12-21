@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, Info, LoaderCircle, ChartNoAxesCombined, ChevronDown } from 'lucide-react';
-import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Quote, type Eligibility, type BuildStatusResponse, type SignedReceipt, type PassportsResponse, type PremiumHistory, type Depth, type CorporateActionsResult } from '../../src/client';
+import { createKerbClient, verifyReceipt, type ApiConfig, type Asset, type Quote, type Eligibility, type BuildStatusResponse, type SignedReceipt, type PassportsResponse, type Depth, type CorporateActionsResult } from '../../src/client';
 import { navigate } from './App';
 import { Overview, Watchlist } from './dashboard/Overview';
 import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } from './dashboard/Markets';
@@ -23,6 +23,7 @@ import { Button } from './components/ui/button';
 import { readLocal, saveLocal, readTrackedBuilds, updateTrackedBuildLocked, resolveTrackedSend } from './storage';
 import { age, boardRow, decimal, errorMessage, exportRecord, findAsset, rawUnits, type TrackedBuild } from './live';
 import { MarketContext, PassportFacts } from './dashboard/MarketContext';
+import { usePriceWindow } from './dashboard/HistoryRanges';
 import { compactDecimal, eligibilityMessage, issuerName, quoteFailure, quoteFlagMessage, quoteRefusalMessage, referencePriceLabel, shareEquivalent, type QuoteFailure } from './dashboard/presentation';
 import { matchingRoute } from './dashboard/quoteRefresh';
 
@@ -59,7 +60,6 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const [maxSell, setMaxSell] = useState<MaxSell | null>(null), [balanceRefresh, setBalanceRefresh] = useState(0);
  const [quoteState, setQuoteState] = useState<CompareQuoteState | null>(null), [quoteRefresh, setQuoteRefresh] = useState(0), [refresh, setRefresh] = useState(0);
  const [details, setDetails] = useState<Details | null>(null), [tab, setTab] = useState('Issuers'), [now, setNow] = useState(Date.now());
- const [history, setHistory] = useState<PremiumHistory | null>(null);
  const [eligibilityState, setEligibilityState] = useState<{ wallet: WalletSession | null, refresh: number, value: Eligibility | null, error: string } | null>(null);
  const eligibility = eligibilityState && eligibilityState.wallet === wallet && eligibilityState.refresh === refresh ? eligibilityState.value : null, eligibilityError = eligibilityState && eligibilityState.wallet === wallet && eligibilityState.refresh === refresh ? eligibilityState.error : '';
  const [walletOpen, setWalletOpen] = useState(false), [buildOpen, setBuildOpen] = useState(false);
@@ -140,17 +140,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
   });
   return () => { active = false };
  }, [ticker, page, more]);
- const minute = Math.floor(now / 60_000);
- useEffect(() => {
-  if (!ticker || page !== '/compare' || extra || !more) return;
-  let active = true;
-  const from = new Date((minute - 60) * 60_000).toISOString();
-  client.history(ticker, { interval: '1m', from }).then(
-   result => { if (active) setHistory(result) },
-   () => { if (active) setHistory(null) },
-  );
-  return () => { active = false };
- }, [ticker, page, minute, more]);
+ const chart = usePriceWindow(page === '/compare' && more && !extra ? ticker : '', '1H');
  useEffect(() => { if (!config || page !== '/compare') return; const controller = new AbortController(); let active = true; client.eligibility(wallet?.address, controller.signal).then(value => { if (active) setEligibilityState({ wallet, refresh, value, error: '' }) }).catch(() => { if (active && !controller.signal.aborted) setEligibilityState({ wallet, refresh, value: null, error: 'Unable to check eligibility. Refresh and try again.' }) }); return () => { active = false; controller.abort() } }, [config, wallet, refresh, page]);
  useEffect(() => {
   if (!activeId || !config) return;
@@ -293,7 +283,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         {reference ? <div><div><strong>{referencePriceLabel(reference.source)}</strong><span>USD per underlying share · {age(reference.generatedAt)}</span></div><strong>${decimal(reference.mid)}</strong></div> : boardLoading ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</p> : <p>Reference price unavailable.</p>}
         {quote?.chainlink.map(m => { const symbol = asset.listings.find(l => l.listingId === m.listingId)?.symbol; return <div key={m.listingId}><div><strong>{symbol ? `Chainlink · ${symbol}` : 'Chainlink'}</strong><span>USD per token · {age(m.updatedAt)}</span></div><strong>${decimal(m.price)}</strong></div> })}
        </div> : <div className="rules-list">{!currentDetails ? <p>Loading issuer details…</p> : <><PassportFacts passports={currentDetails.passports} /><div><strong>Eligibility</strong><span>{config?.mode === 'data' ? 'Trading is unavailable.' : eligibilityMessage(eligibility, eligibilityError, !!config?.routingEnabled, !!wallet)}</span></div></>}</div>}
-        {currentDetails && <MarketContext history={history?.ticker === ticker ? history : null} depth={currentDetails.depth} actions={currentDetails.actions} />}
+        {currentDetails && <MarketContext chart={chart} depth={currentDetails.depth} actions={currentDetails.actions} />}
        </div></div></details>}
      </> : <div className="empty-state layer-frame">No stocks are available.</div>}
   </main>

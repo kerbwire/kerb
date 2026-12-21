@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { connect, migrate, setDbForTests, type Db } from '../src/db/db';
 import type { Board, BoardListing, BoardRow } from '../src/quote/board';
 import { sessionAt } from '../src/history/session';
-import { getPremiumHistory, getPremiumStats, pruneHistory, recordBoardSnapshot } from '../src/history/history';
+import { getPremiumHistory, getPremiumStats, INFORMATION_HISTORY_DAYS, pruneHistory, recordBoardSnapshot } from '../src/history/history';
 
 let d: Db;
 
@@ -248,5 +248,16 @@ describe('pruneHistory', () => {
     expect(after).toBe(before - 3);
     expect(await pruneHistory(retain)).toBe(0);
     await expect(pruneHistory(0)).rejects.toThrow();
+  });
+
+  test('the information service keeps a leap year of price history and still removes older samples', async () => {
+    const now = Date.now();
+    const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    for (const days of [371, 366]) {
+      await recordBoardSnapshot(board(ago(days), [422, 421], [424, 423]));
+    }
+    await pruneHistory(INFORMATION_HISTORY_DAYS);
+    const history = await getPremiumHistory({ ticker: 'TSLA', interval: '1d', from: ago(372), to: ago(365) });
+    expect(history.points.map(p => p.t.slice(0, 10))).toEqual([ago(366).slice(0, 10)]);
   });
 });

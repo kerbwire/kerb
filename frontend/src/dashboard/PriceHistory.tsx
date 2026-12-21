@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
+import { HistoryRanges, type PriceWindow } from './HistoryRanges';
 import './price-history.css';
 
 const minute = 60_000;
@@ -10,15 +11,17 @@ const tickSteps = [1, 2, 5, 10, 15, 30, 60, 120, 360, 720, 1440, 2880, 7200, 144
 const utc = { timeZone: 'UTC', hourCycle: 'h23' } as const;
 const clock = new Intl.DateTimeFormat('en-US', { ...utc, hour: '2-digit', minute: '2-digit' });
 const day = new Intl.DateTimeFormat('en-US', { ...utc, month: 'short', day: 'numeric' });
+const month = new Intl.DateTimeFormat('en-US', { ...utc, month: 'short', year: '2-digit' });
 const observationTime = new Intl.DateTimeFormat('en-US', { ...utc, month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const usd = (amount: string | null | undefined) => amount == null ? '—' : `$${decimal(amount)}`;
 
 type HistoryRow = { point: PremiumHistory['points'][number]; time: number };
-type Sample = { time: number; price: number };
+type Sample = { time: number; price: number; row: number };
 type Series = { key: string; label: string; samples: Sample[] };
 type Observation = { time: number; iso: string; values: Map<string, { price: number; raw: string }> };
 type Plot = {
+  interval: PremiumHistory['interval'];
   observations: Observation[];
   series: { key: string; label: string; className: string; path: string; dots: { left: string; top: string }[] }[];
   x: (time: number) => number;
@@ -30,7 +33,7 @@ type Plot = {
   flat: boolean;
 };
 
-function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): Plot | null {
+function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, recorded = watch): Plot | null {
   const reference: Series = { key: 'reference', label: 'Reference', samples: [] };
   const buySeries = new Map<string, Series>();
   const observations: Observation[] = [];
@@ -45,7 +48,7 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): P
       if (raw == null) return;
       const price = Number(raw);
       if (!Number.isFinite(price)) return;
-      series.samples.push({ time, price });
+      series.samples.push({ time, price, row: i });
       values.set(series.key, { price, raw });
       min = Math.min(min, price);
       max = Math.max(max, price);
@@ -79,7 +82,7 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): P
   const low = min >= 0 ? Math.max(0, min - padding) : min - padding;
   const high = max + padding;
   const y = (price: number) => (high - price) / (high - low) * 100;
-  const precision = Math.min(8, Math.max(2, Math.ceil(-Math.log10((high - low) / 2))));
+  const precision = Math.min(8, Math.max(2, Math.ceil(-Math.log10((high - low) / (watch ? 6 : 2)))));
   const axisPrice = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: precision, maximumFractionDigits: precision });
   const yTicks = Array.from({ length: watch ? 7 : 3 }, (_, i) => {
     const price = high - i * (high - low) / (watch ? 6 : 2);
@@ -87,20 +90,30 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): P
   });
   const step = (tickSteps.find(step => step * minute >= span / 4) ?? Math.ceil(span / (4 * 1_440 * minute)) * 1_440) * minute;
   const xTicks = [];
-  if (watch) {
-    for (let i = 0; i <= 4; i++) xTicks.push({ x: i * 25, text: clock.format(start + i * span / 4) });
+  if (watch || recorded) {
+    for (let i = 0; i <= 4; i++) {
+      const tick = start + i * span / 4;
+      const text = span >= 150 * intervals['1d'] ? month.format(tick).replace(' ', ' ’')
+        : span >= 4 * intervals['1d'] ? day.format(tick) : clock.format(tick);
+      xTicks.push({ x: i * 25, text });
+    }
   } else for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
     xTicks.push({ x: x(time), text: step >= intervals['1d'] || (span >= 18 * intervals['1h'] && time % intervals['1d'] === 0) ? day.format(time) : clock.format(time) });
   }
 
+  // The information service records snapshots up to ten minutes apart (docs/DEPLOY.md).
+  // A missing quote in an intervening snapshot always breaks that issuer's line.
+  const maxStep = recorded && history.interval === '1m' ? 10 * minute : interval;
+  function adjacent(a?: Sample, b?: Sample) {
+    return !!a && !!b && a.row === b.row + 1 && b.time - a.time >= interval && b.time - a.time <= maxStep;
+  }
   const series = [...buySeries.values(), reference].filter(line => line.samples.length).map((line, index) => {
     const className = `price-history-series price-history-${line === reference ? 'reference' : `buy-${index % 3}`}`;
     let path = '';
     const dots = [];
     for (const [i, { time, price }] of line.samples.entries()) {
-      // Each observation is a bucket start; never join over a missing bucket or price.
-      const joinsPrevious = time - line.samples[i - 1]?.time === interval;
-      const joinsNext = line.samples[i + 1]?.time - time === interval;
+      const joinsPrevious = adjacent(line.samples[i - 1], line.samples[i]);
+      const joinsNext = adjacent(line.samples[i], line.samples[i + 1]);
       const left = x(time);
       const top = y(price);
       if (joinsPrevious || joinsNext) path += `${joinsPrevious ? 'L' : 'M'}${left.toFixed(3)} ${top.toFixed(3)}`;
@@ -109,7 +122,7 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false): P
     return { key: line.key, label: line.label, className, path, dots };
   });
   if (watch && series.at(-1)?.key === reference.key) series.unshift(series.pop()!);
-  return { observations, series, x, y, yTicks, xTicks, start, span, flat: min === max };
+  return { interval: history.interval, observations, series, x, y, yTicks, xTicks, start, span, flat: min === max };
 }
 
 const watchCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -120,7 +133,12 @@ function HistoryPlot({ plot, watch = false }: { plot: Plot; watch?: boolean }) {
   const index = observations.findIndex(point => point.time === selectedTime);
   const activeIndex = index < 0 ? lastIndex : index;
   const { time, iso, values } = observations[activeIndex];
-  const timestamp = `${observationTime.format(time)} UTC`;
+  const average = plot.interval === '1d' ? 'Daily average' : plot.interval === '1h' ? 'Hourly average' : '';
+  const timestamp = (average ? average + ' · ' : '') + observationTime.format(time) + ' UTC';
+  const sampleTime = plot.interval === '1d' ? day.format(time) + ' daily avg'
+    : plot.interval === '1h' ? day.format(time) + ' ' + clock.format(time) + ' UTC avg'
+    : span >= intervals['1d'] ? day.format(time) + ' ' + clock.format(time) + ' UTC'
+    : (index < 0 ? 'Last sample ' : 'Sample ') + clock.format(time) + ' UTC';
   const valueText = `${timestamp}; ${series.map(({ key, label }) => `${label}: ${values.has(key) ? `${usd(values.get(key)?.raw)} per share` : 'unavailable'}`).join('; ')}`;
 
   function inspect(plotArea: HTMLDivElement, clientX: number) {
@@ -145,9 +163,17 @@ function HistoryPlot({ plot, watch = false }: { plot: Plot; watch?: boolean }) {
     <div className="price-history-chart">
       <div className="price-history-y" aria-hidden="true">{yTicks.map((text, i) => <span key={i}>{text}</span>)}</div>
       <div className={`price-history-plot${flat || lastIndex === 0 ? ' price-history-plot-compact' : ''}`}
-        onPointerLeave={watch ? () => select(undefined) : undefined}
+        onPointerLeave={watch ? event => { if (event.pointerType === 'mouse') select(undefined); } : undefined}
+        onBlur={watch ? () => select(undefined) : undefined}
         onPointerMove={event => { if (event.pointerType === 'mouse' || event.buttons === 1) inspect(event.currentTarget, event.clientX); }}
-        onPointerDown={event => { if (event.isPrimary && event.button === 0) inspect(event.currentTarget, event.clientX); }}>
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          if (watch && event.pointerType !== 'mouse') {
+            // Keep the touched sample readable after release and clear it on blur.
+            event.currentTarget.querySelector('input')?.focus({ preventScroll: true });
+          }
+          inspect(event.currentTarget, event.clientX);
+        }}>
         {lastIndex > 0 && <input className="price-history-inspector" type="range" min={0} max={lastIndex} value={activeIndex}
           aria-label="Inspect price history" aria-valuetext={valueText}
           onChange={event => select(observations[Number(event.currentTarget.value)].time)} />}
@@ -166,7 +192,9 @@ function HistoryPlot({ plot, watch = false }: { plot: Plot; watch?: boolean }) {
       </div>
       <div className="price-history-x" aria-hidden="true">{xTicks.map(tick => <span key={tick.x} style={{ left: `${tick.x}%`, transform: `translateX(-${tick.x}%)` }}>{tick.text}</span>)}</div>
     </div>
-    <time className="price-history-timestamp" dateTime={iso} data-inspecting={selectedTime !== undefined}>{timestamp}</time>
+    <time className="price-history-timestamp" dateTime={iso} title={timestamp} data-inspecting={index >= 0}>
+      {watch ? sampleTime : timestamp}
+    </time>
   </>;
 }
 
@@ -209,20 +237,30 @@ function PriceTable({ history, rows }: { history: PremiumHistory; rows: HistoryR
   </details>;
 }
 
-export function PriceHistory({ history }: { history: PremiumHistory | null }) {
+const StableTable = memo(PriceTable);
+
+export function PriceHistory({ history, chart }: { history: PremiumHistory | null | undefined; chart?: PriceWindow }) {
+  const recorded = !!chart;
   const data = useMemo(() => {
     if (!history?.points.length) return null;
     const rows = history.points.map(point => {
       const time = Date.parse(point.t);
       return { point, time: Number.isNaN(time) ? -Infinity : time };
     }).sort((a, b) => b.time - a.time);
-    return { rows, plot: makePlot(history, rows) };
-  }, [history]);
+    return { rows, plot: makePlot(history, rows, false, recorded) };
+  }, [history, recorded]);
   return <section className="market-section price-history">
-    <header className="price-history-heading"><h4>Price history</h4>{history && data && <span>{history.interval} interval · USD/share</span>}</header>
-    {!history ? <p>History unavailable.</p> : !data ? <p>No history observations for this period · {history.interval} interval · through {relativeAge(history.to)}.</p> : <>
-      {data.plot ? <HistoryPlot key={`${history.ticker}:${history.interval}`} plot={data.plot} /> : <p>No reference or buy prices for this period.</p>}
-      <PriceTable history={history} rows={data.rows} />
+    <header className="price-history-heading">
+      <h4>Price history</h4>
+      {chart && <HistoryRanges range={chart.range} select={chart.select}/>}
+      {chart ? <span aria-live="polite">{chart.since && chart.since + ' · '}USD/share</span>
+        : history && data && <span>{history.interval} interval · USD/share</span>}
+    </header>
+    {history === undefined ? <p role="status">Loading price history…</p> : !history ?
+      <p role="status">History unavailable. {chart && <button className="underline" onClick={chart.retry}>Retry</button>}</p>
+      : !data ? <p>No history observations for this period · {history.interval} interval · through {relativeAge(history.to)}.</p> : <>
+      {data.plot ? <HistoryPlot key={`${history.ticker}:${chart?.range ?? history.interval}`} plot={data.plot} /> : <p>No reference or buy prices for this period.</p>}
+      <StableTable history={history} rows={data.rows} />
     </>}
   </section>;
 }
@@ -232,6 +270,6 @@ export function WatchPlot({ history }: { history: PremiumHistory }) {
     const rows = history.points.map(point => ({ point, time: Date.parse(point.t) })).sort((a,b) => b.time - a.time);
     return makePlot(history, rows, true);
   }, [history]);
-  if (!plot) return <p className="watch-no-chart">No price samples in the last four hours.</p>;
+  if (!plot) return <p role="status" className="watch-no-chart">No price samples in this range.</p>;
   return <div className="price-history watch-chart"><HistoryPlot plot={plot} watch /></div>;
 }

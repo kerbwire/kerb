@@ -76,6 +76,8 @@ export interface PremiumStats {
 }
 
 export const MAX_POINTS = 2000;
+// One full calendar year of prices plus leap days and partial UTC days.
+export const INFORMATION_HISTORY_DAYS = 370;
 const DEFAULT_RANGE_MS = 7 * 86_400_000;
 const INTERVALS: HistoryInterval[] = ['1m', '5m', '1h', '1d'];
 const INTERVAL_MS: Record<HistoryInterval, number> = { '1m': 60_000, '5m': 300_000, '1h': 3_600_000, '1d': 86_400_000 };

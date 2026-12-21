@@ -2,6 +2,7 @@ import type { CorporateActionsResult, Depth, PassportsResponse, PremiumHistory }
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
 import { PriceHistory } from './PriceHistory';
+import type { PriceWindow } from './HistoryRanges';
 import { MarketDepth } from './MarketDepth';
 
 export function PassportFacts({ passports }: { passports: PassportsResponse | null }) {
@@ -36,9 +37,11 @@ const actionLabels: Partial<Record<string, string>> = {
 };
 const actionStatuses: Partial<Record<string, string>> = { upcoming: 'Upcoming', in_progress: 'In progress', completed: 'Completed', observed: 'Observed' };
 
-export function MarketContext({ history, depth, actions }: { history: PremiumHistory | null; depth: Depth | null; actions: CorporateActionsResult | null }) {
+export function MarketContext({ history, chart, depth, actions }: {
+  history?: PremiumHistory | null; chart?: PriceWindow; depth: Depth | null; actions: CorporateActionsResult | null;
+}) {
   return <section className="market-context" aria-label="Market context">
-    <PriceHistory history={history} />
+    <PriceHistory history={chart ? chart.data : history ?? null} chart={chart}/>
     <MarketDepth depth={depth} />
     <div className="market-section"><h4>Corporate actions {actions && <small>· {relativeAge(actions.asOf)}</small>}</h4>{!actions ? <p>Corporate actions unavailable.</p> : <>{actions.warnings.length > 0 && <p>Some corporate action data is unavailable.</p>}{actions.events.length ? <ul>{actions.events.map(e => <li key={e.id}><strong>{actionLabels[e.kind] ?? 'Other event'} · {actionStatuses[e.status] ?? 'Status unavailable'}</strong> · {e.date ? relativeAge(e.date) : 'Date unavailable'}<br />{e.explanation}</li>)}</ul> : <p>No corporate actions reported.</p>}</>}</div>
   </section>;
