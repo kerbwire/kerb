@@ -19,6 +19,10 @@
   <a href="https://github.com/kerbwire/kerb-audit/security/advisories/new"><strong>Report privately</strong></a>
 </p>
 
+## Which price am I seeing?
+
+[Browse markets](https://kerb-production-b740.up.railway.app/dashboard) or save a ticker to your local watchlist. Use **Issuer quotes** to compare the cost for a specific amount. **Reference only** shows the underlying share’s bid, midpoint, ask and observation time from Robinhood. These rows have no issuer comparison or order route. Coverage varies with the [source feed](docs/MARKETS.md#additional-share-prices).
+
 ## The $60 token costs more
 
 Two issuers track the same stock. A token from A represents half a share. A token from B represents a whole share. Which costs less for the same exposure?
@@ -43,6 +47,7 @@ The [public audit mirror](https://github.com/kerbwire/kerb-audit) contains selec
 
 | Question | Implementation | Tests |
 | :--- | :--- | :--- |
+| Why is a reference price separate from issuer quotes? | [Directory](src/markets/reference-catalog.ts) | [Identity, freshness and isolation](test/reference-catalog.test.ts) |
 | How does one token become shares? | [Issuer reads](src/issuers/conversions.ts) · [Unit math](src/normalize/units.ts) | [Rounding and conversions](test/units.test.ts) |
 | Which routes qualify for comparison? | [Quote engine](src/quote/engine.ts) · [Route plans](src/venues/plan.ts) | [Price and impact limits](test/quote-safety.test.ts) |
 | What stops a trade when approval expires? | [Eligibility checks](src/eligibility/gate.ts) | [Access and pause controls](test/gate.test.ts) |
