@@ -13,7 +13,7 @@ const stages = [
 ];
 const positions = [[20, 15], [80, 15], [80, 50], [20, 50], [20, 85], [80, 85]];
 const path = 'M200 90 H800 C1020 90 1020 300 800 300 H200 C-20 300 -20 510 200 510 H800';
-export function Roadmap() {
+export function Roadmap({ note = 'Live comparisons are available now. Public trading is disabled on this dashboard.' }: { note?: string } = {}) {
  const [selected, setSelected] = useState(0), [visible, setVisible] = useState(!document.hidden);
  const ref = useRef<HTMLDivElement>(null), inView = useInView(ref, { margin: '100px' });
  const paused = useContext(MotionContext), reduced = useReducedMotion();
@@ -48,6 +48,6 @@ export function Roadmap() {
     <div className="roadmap-step-controls"><button aria-label="Previous milestone" disabled={selected === 0} onClick={() => select(selected - 1)}>Previous</button><button aria-label="Next milestone" disabled={selected === 5} onClick={() => select(selected + 1)}>Next</button></div>
    </div>
   </div>
-  <p className="roadmap-note">Live comparisons are available now. Public trading is disabled pending security checks and legal approval.</p>
+  <p className="roadmap-note">{note}</p>
  </section>;
 }

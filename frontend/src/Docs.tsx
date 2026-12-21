@@ -1,22 +1,96 @@
+import type { ApiConfig } from '../../src/client';
+import { isMainTradingSite } from './customer';
+import { accessMode } from './components/accessMode';
 import { ReleaseCheck } from './components/ReleaseCheck';
 import { Navbar, Footer } from './components/shared';
+
 const sections = [['resolve', 'Resolve'], ['price', 'Price & normalize'], ['rules', 'Eligibility'], ['route', 'Route & receipt'], ['agents', 'API & MCP'], ['verify', 'Verify release'], ['fees', 'Fees'], ['market', 'Market data'], ['contact', 'Help']];
 
-export function DocsPage({ path }: { path: string }) {
+export function DocsPage({ path, config }: { path: string; config?: ApiConfig | null }) {
  const privacy = path.startsWith('/privacy'), terms = path.startsWith('/terms'), notFound = path.startsWith('/not-found');
- return <><Navbar /><main id="main" className="docs-layout"><aside className="docs-nav"><span className="eyebrow">THE KERB FIELD GUIDE</span>{sections.map(([id, label]) => <a key={id} href={'/docs#' + id}>{label}</a>)}<a href="/dashboard">Open console</a><a href="/">Back home</a></aside><article className="docs-content">
-  {privacy ? <><span className="eyebrow">KERB AGENTS</span><h1>Your local<br /><em>workspace.</em></h1><p className="doc-lead">The public dashboard is view only. Your watchlist and saved trade references are stored in this browser.</p><section><h2>What is stored</h2><p>Saved tickers and build identifiers use local browser storage. On separate trading deployments, the backend can store quotes, builds, reported transaction hashes, eligibility snapshots and signed receipts. Clearing browser data removes local references, not on-chain transactions or backend records. JSON exports download to your device.</p><p>In trading mode, your wallet address and signed region declaration are sent to the backend. Private keys and seed phrases never belong in KERB. No analytics script is included in this frontend.</p></section><section><h2>Hosting and data providers</h2><p>Your browser requests the API, site, fonts and media. The service also reads public blockchain and issuer data. Hosts and providers may retain access logs. Operator identity, retention periods and production privacy terms need owner review before launch.</p></section></>
-   : terms ? <><span className="eyebrow">KERB AGENTS</span><h1>Know the<br /><em>limits.</em></h1><p className="doc-lead">The public dashboard is view only. Market information is not a recommendation or an issuer endorsement.</p><section><h2>Information and execution</h2><p>Quotes reflect market conditions when requested and can expire. An estimate does not guarantee an execution price.</p><p>You can compare quotes without a wallet. Trading is disabled on the public dashboard. A separate trading deployment requires an eligible region and a declaration signed by the connected wallet. Your wallet signs and sends each transaction. Check the receipt to confirm settlement.</p></section><section><h2>Trading access and risks</h2><p>Production service terms and regional availability require review by the operator and counsel. A token does not necessarily confer shareholder rights. A receipt records observed execution and does not establish price fairness.</p></section></>
-    : notFound ? <><h1>A route<br /><em>not found.</em></h1><p className="doc-lead">That page is not part of this workspace.</p><a href="/dashboard" className="text-link">Return to the console</a></>
-     : <><span className="eyebrow">THE KERB FIELD GUIDE</span><h1>Know what’s<br />under the <em>wrapper.</em></h1><p className="doc-lead">The public dashboard is view only. Compare live quotes without a wallet. Trading and signed receipts require a separate, approved deployment.</p>
-      <section id="resolve"><h2>Start with the underlying.</h2><p>Kerb compares Robinhood Stock Tokens and Ondo tokens on Robinhood Chain. Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied. A matching symbol alone does not establish an authentic contract. Listings retain issuer, contract, conversion model and verification state.</p><p>Compare also checks xStocks on Solana and Ondo on Ethereum where available. Search XAU for gold, syrupUSDC for Maple credit or USDY for Ondo yield. These markets are view only.</p><p>Choose <strong>Reference only</strong> to see more stocks. Robinhood provides the bid and ask for one underlying share. The midpoint is their average. Check the observation time and any stale or halted label. You can save a ticker even when its price is unavailable. These rows have no issuer quote or order route.</p></section>
-      <section id="price"><h2>Compare what the quote buys.</h2><p>Token amounts are not always underlying shares. Robinhood’s multiplier and Ondo’s shares-per-token oracle use separate conversion models. The backend applies normalization once and returns decimal strings.</p><p>Buy amounts use USDG on Robinhood Chain and USDC elsewhere, each valued at one dollar. Venue fees are included and network fees are shown separately when available. Sell amounts are underlying shares, converted separately for each issuer. Expected output and the slippage-protected minimum are different figures. Reference marks show source and age; unavailable costs and marks are not zero.</p></section>
-      <section id="rules"><h2>Rules before routes.</h2><p>On a trading deployment, the backend checks routing mode, operator pause, legal scope, region and wallet-signed declaration. A frontend control cannot grant eligibility.</p><ul><li>Missing or expired declaration: refuse a new build.</li><li>Excluded region, paused token or unverified conversion: refuse execution.</li><li>Recipient differs from signer: refuse the transaction.</li><li>Transfer restrictions must pass simulation for the intended wallet.</li></ul><p>Already-broadcast transactions can still be reported and reconciled after routing is paused. Reporting never creates or broadcasts another trade.</p></section>
-      <section id="route"><h2>How a trading deployment works.</h2><p>Trading is disabled on the public dashboard. On an approved deployment the initial scope is same-chain secondary Uniswap swaps paid in USDG. There is no bridge, issuer mint or redemption. The backend prepares capped approval and Permit2 steps, validates the final unsigned transaction and simulates it from your address. Every signature and transaction is an explicit wallet action.</p><h3>A receipt records the result.</h3><p>The worker verifies the reported transaction against the build and reconciles actual transfers. Pending, reverted, settled and settlement-discrepancy states remain distinct. Receipt signature integrity is checked against the server-advertised signer; this is not an independent audit or a promise of fair execution. Hourly Merkle anchoring is deferred.</p></section>
-      <section id="agents"><h2>The same data for apps and agents.</h2><p>The console uses the same-origin REST API. A keyless, read-only MCP server is available at <code>/mcp</code>.</p><pre>{'GET /v1/assets\nGET /v1/reference-catalog\nGET /v1/markets?ticker=NVDA&side=buy&amount=1000\nGET /v1/quote?ticker=TSLA&side=buy&amount=1\nGET /v1/tickers/TSLA/passports\nPOST /mcp'}</pre><p>Use <code>kerb_compare_markets</code> to compare networks. Use <code>kerb_prepare_review</code> to open a fresh Robinhood Chain comparison for one issuer. Agents cannot sign or send. The TypeScript SDK is available as a local package in the source repository.</p></section>
-      <ReleaseCheck />
-      <section id="fees"><h2>Keep the costs visible.</h2><p>Information-only mode has no KERB execution fee. Trading quotes disclose the configured fee in USDG, separately from gas and the protected minimum. Pool fees are already included in quoted output and must not be deducted again.</p><table><thead><tr><th>Current access</th><th>Policy</th></tr></thead><tbody><tr><td>Catalog, quotes and data API</td><td>Keyless; service limits apply</td></tr><tr><td>Trade preparation</td><td>Disabled on the public dashboard</td></tr><tr><td>x402, subscriptions and $KERB</td><td>Deferred; no payment required here</td></tr></tbody></table></section>
-      <section id="market"><h2>Market data and trading access</h2><div className="doc-callout"><p>Compare live quotes from Robinhood Chain pools without a wallet. The reference price tracks the underlying stock. Your quote reflects the token, trade size and fees.</p><p>Open Market details to see price history and market depth. Missing prices are shown as unavailable.</p></div><p>Your watchlist stays in this browser. Only on an approved trading deployment can you connect a wallet and check trading access. Switching accounts there requires a new signed region declaration.</p><a className="text-link" href="/dashboard/compare">Compare stocks</a></section>
-      <section id="contact"><h2>Need help with a trade?</h2><p>The public dashboard cannot send transactions. For a trade already sent on an approved deployment, check its status there before trying again. Use your original build ID on that deployment. The public dashboard can only show references saved in this browser.</p><a className="text-link" href="/dashboard/receipts">View saved references</a></section></>}
- </article></main><Footer /></>;
+ const mode = accessMode(config);
+ const data = mode === 'data', routed = mode === 'routed';
+ const trade = config?.mode === 'trade';
+ const mainSite = trade && isMainTradingSite();
+ const catalog = data || mainSite;
+ const services = mainSite && <p>You stay on this site. The market data service supplies the reference catalog, price history and market comparisons. The trading service at <code>trade.kerbfi.com</code> handles supported listings, trading settings, access checks, trade quotes, wallet requests and receipts.</p>;
+ const access = data ? 'The public dashboard is view only.'
+  : routed ? 'Trading depends on your region, wallet and the selected route.'
+  : mode === 'closed' ? 'Public trade preparation is unavailable here.' : 'Trading status is unavailable.';
+ const preparation = data ? 'Disabled on the public dashboard' : routed ? 'Subject to eligibility and route checks'
+  : mode === 'closed' ? 'Unavailable to the public' : 'Status unavailable';
+ const eligibility = 'Kerb checks the detected country, regional restrictions and service status. A trade also requires a matching wallet-signed declaration that you are outside excluded jurisdictions and are not a US person. A declaration alone does not establish eligibility.';
+
+ return <><Navbar config={config} /><main id="main" className="docs-layout">
+  <aside className="docs-nav"><span className="eyebrow">THE KERB FIELD GUIDE</span>{sections.map(([id, label]) => (data || id !== 'verify') && <a key={id} href={'/docs#' + id}>{label}</a>)}<a href="/dashboard">Open console</a><a href="/">Back home</a></aside>
+  <article className="docs-content">
+   {privacy ? <>
+    <span className="eyebrow">KERB AGENTS</span><h1>Privacy and<br /><em>your data.</em></h1>
+    <p className="doc-lead">{access} This browser stores your watchlist and saved trade references.</p>
+    <section><h2>On your device</h2>
+     <p>Each hostname has separate local storage. {mainSite && 'For example, kerbfi.com and www.kerbfi.com keep separate lists. '}Saved references can include transaction hashes and unresolved wallet requests. {trade && 'Session storage can remember the wallet provider, address and network. '}Clearing browser data removes local copies. It does not erase server records or public blockchain activity.</p>
+     <p>Keep trade references and downloaded records private. Never enter a private key or recovery phrase into Kerb.</p>
+    </section>
+    <section><h2>What the service receives</h2>
+     {services}
+     <p>The site receives market requests and uses IP and country information for rate limits and region checks. Hosts and data providers may keep access logs.</p>
+     {!data && <p>In trading mode, Kerb receives your wallet address for access checks and your signed region declaration for trade preparation. Records can include quotes, country, a hash of the declaration signature, trade details, reported transaction hashes and signed receipts.</p>}
+    </section>
+   </> : terms ? <>
+    <span className="eyebrow">KERB AGENTS</span><h1>Know the<br /><em>limits.</em></h1>
+    <p className="doc-lead">{access} Market information is not a recommendation or an issuer endorsement.</p>
+    <section><h2>Quotes and risks</h2>
+     <p>Quotes can expire or change with liquidity and trade size. An estimate does not guarantee an execution price. Holding a token does not necessarily confer shareholder rights.</p>
+    </section>
+    <section><h2>Trading access</h2>
+     {routed ? <><p>{eligibility}</p><p>You control your wallet. Kerb prepares the transaction. Your wallet signs and sends it. Token approvals and swaps can each incur a network fee, even if a transaction fails.</p></>
+      : <p>Comparing prices does not grant trading access. {data && 'Trading is disabled on the public dashboard.'}</p>}
+     <p>A signed receipt records the observed outcome. It does not establish that the price was fair.</p>
+    </section>
+   </> : notFound ? <><h1>A route<br /><em>not found.</em></h1><p className="doc-lead">That page is not part of this workspace.</p><a href="/dashboard" className="text-link">Return to the console</a></>
+   : <>
+    <span className="eyebrow">THE KERB FIELD GUIDE</span><h1>Know what’s<br />under the <em>wrapper.</em></h1>
+    <p className="doc-lead">{access} You can compare quotes without a wallet.</p>
+    <section id="resolve"><h2>Start with the underlying.</h2>
+     <p>Kerb compares Robinhood Stock Tokens and Ondo tokens on Robinhood Chain. Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied. A matching symbol alone does not establish an authentic contract. Check the issuer, contract and conversion model.</p>
+     <p>Where available, Compare also checks xStocks on Solana and Ondo on Ethereum. Gold (XAU), Maple credit (syrupUSDC) and Ondo yield (USDY) are for comparison only.</p>
+     {catalog && <p>Choose <strong>Reference only</strong> for additional stocks. Robinhood provides the bid and ask per underlying share. The midpoint is their average. Check the observation time and any stale or halted label. These prices are for comparison only. They have no issuer quote or order route.</p>}
+    </section>
+    <section id="price"><h2>Compare what the quote buys.</h2>
+     <p>One token can represent a fraction or multiple of a share. Kerb uses Robinhood’s multiplier or Ondo’s shares-per-token conversion to compare prices per share.</p>
+     <p>Buy estimates use USDG on Robinhood Chain and USDC elsewhere, each valued at one dollar. Sell amounts use underlying shares. The expected output and the minimum after slippage are separate figures.</p>
+    </section>
+    <section id="rules"><h2>Eligibility</h2>
+     {routed ? <><p>{eligibility}</p><p>Changing accounts requires a declaration for the new wallet. A pause, expired quote or failed simulation can prevent a trade.</p></>
+      : <p>{access} A quote does not establish eligibility.</p>}
+    </section>
+    <section id="route"><h2>Routes and receipts</h2>
+     {routed && <p>Kerb prepares swaps between USDG and supported tokens on Robinhood Chain. You control your wallet. Token approval, Permit2 authorization and the swap are separate steps. An approval alone does not send a swap. Your wallet signs and sends each transaction.</p>}
+     {trade ? <p>The dashboard checks each receipt signature against the signer reported by Kerb. A transaction can be confirmed on-chain while its settlement still needs review. A pending or missing receipt is not proof of failure.</p>
+      : <p>Saved references alone cannot confirm settlement. Check your wallet for the transaction status.</p>}
+    </section>
+    <section id="agents"><h2>The same data for apps and agents.</h2>
+     {services}
+     <p>The MCP tools are read only. Agents cannot sign or send.</p>
+     <pre>{'GET /v1/assets\n' + (catalog ? 'GET /v1/reference-catalog\n' : '') + 'GET /v1/markets?ticker=NVDA&side=buy&amount=1000\nGET /v1/quote?ticker=TSLA&side=buy&amount=1\nGET /v1/tickers/TSLA/passports\nPOST /mcp'}</pre>
+     <p><code>kerb_compare_markets</code> compares networks. <code>kerb_prepare_review</code> opens a fresh Robinhood Chain comparison for one issuer.</p>
+    </section>
+    {data && <ReleaseCheck />}
+    <section id="fees"><h2>Keep the costs visible.</h2>
+     <p>{data ? 'The public dashboard has no Kerb execution fee.' : 'Trading quotes show any Kerb fee in USDG, separate from network fees.'} Pool fees are already included in quoted output.</p>
+     <table><thead><tr><th>Current access</th><th>Policy</th></tr></thead><tbody><tr><td>Catalog, quotes and data API</td><td>Region and request limits apply</td></tr><tr><td>Trade preparation</td><td>{preparation}</td></tr></tbody></table>
+    </section>
+    <section id="market"><h2>Market data</h2>
+     <div className="doc-callout"><p>The reference price tracks the underlying stock. Your quote reflects the token, trade size and fees. Missing prices are shown as unavailable.</p><p>Open Market details for price history and market depth where available.</p></div>
+     <a className="text-link" href="/dashboard/compare">Compare stocks</a>
+    </section>
+    <section id="contact"><h2>Need help with a trade?</h2>
+     <p>If the status is unclear, do not send again. Check your wallet. To find a saved request, open Receipts in the same browser and on the same hostname where you started.</p>
+     {trade ? <p>Look up the original trade reference for its status and any signed receipt. For an interrupted swap, use the original swap hash from your wallet. Reporting a hash does not send another transaction.</p>
+      : data && <p>The public dashboard can only show references saved in this browser. {config?.customerTrading && 'If lookup is unavailable, keep the original trade reference and check Receipts again when service resumes.'}</p>}
+     <a className="text-link" href="/dashboard/receipts">{trade ? 'Check receipts' : 'View saved references'}</a>
+    </section>
+   </>}
+  </article>
+ </main><Footer config={config} /></>;
 }
