@@ -66,7 +66,12 @@ export function customerOrigin(profile: () => Profile): MiddlewareHandler {
     const response = c.res.headers;
     response.set('Cache-Control', 'no-store');
     if (!response.get('vary')?.split(',').some(k => k.trim().toLowerCase() === 'origin')) response.append('Vary', 'Origin');
-    for (const key of [...response.keys()]) if (key.startsWith('access-control-')) response.delete(key);
+    // Deleting during Headers iteration can skip the following key.
+    const obsolete: string[] = [];
+    response.forEach((_, key) => {
+      if (key.startsWith('access-control-')) obsolete.push(key);
+    });
+    for (const key of obsolete) response.delete(key);
     if (!response.has('location') && !response.has('set-cookie') &&
         /^application\/json(?:;|$)/i.test(response.get('content-type') ?? '')) {
       response.set('Access-Control-Allow-Origin', origin);
