@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RHC_CHAIN_ID } from '../config/constants';
 import { getRegistry } from '../config/registry';
-import { getAssets } from '../marks/robinhood';
+import { getAssetRows } from '../marks/robinhood';
 import { pricePerShare } from '../normalize/units';
 import {
   extraAssets, referenceCatalogSchema, referenceIsin, referenceSymbol, REFERENCE_STALE_MS,
@@ -95,7 +95,7 @@ async function bulkPrices(): Promise<unknown> {
 
 // One public feed for the whole directory. Requests share a bounded cache, including failures.
 export function createReferenceReader(
-  assets: () => Promise<Iterable<unknown>> = async () => (await getAssets()).values(),
+  assets: () => Promise<Iterable<unknown>> = getAssetRows,
   prices: () => Promise<unknown> = bulkPrices,
   now = Date.now,
 ) {

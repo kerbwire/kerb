@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createApp } from '../src/api/app';
 import { createKerbClient } from '../src/client';
 import { setEnvForTests } from '../src/config/env';
+import { getAssets } from '../src/marks/robinhood';
 import { getRegistry, getTicker } from '../src/config/registry';
 import { createReferenceReader, referenceRows } from '../src/markets/reference-catalog';
 import { referenceCatalogSchema } from '../src/markets/model';
@@ -33,6 +34,25 @@ describe('public underlying references', () => {
       { deployments: [{ chainId: 4663, contractAddress:entry.listings[0]!.address }] }, { isin: entry.isin },
       ...['PLTR','AAPLX','AAPLON','XAU','PAXG','XAUT','USDY','SYRUPUSDC'].map(tokenSymbol => ({tokenSymbol})),
     ]) expect(referenceRows([{...item,...change}], {quotes:[q]}, now).tickers).toEqual([]);
+  });
+
+  test('retains address conflicts through the shared asset cache without a second feed call', async () => {
+    const fetchBefore = globalThis.fetch, nowBefore = Date.now;
+    let calls = 0;
+    Date.now = () => 0;
+    globalThis.fetch = Object.assign(async () => {
+      calls++;
+      return Response.json({ assets: [item, { ...item, tokenSymbol: 'NFLX', isin: 'US64110L1061' }] });
+    }, { preconnect: fetchBefore.preconnect });
+    try {
+      await getAssets(true);
+      const read = createReferenceReader(undefined, async () => ({ quotes: [q] }), () => now);
+      expect((await read())?.tickers).toEqual([]);
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = fetchBefore;
+      Date.now = nowBefore;
+    }
   });
 
   test('drops ambiguous metadata, while one duplicate price affects only its own instrument', () => {
