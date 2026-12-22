@@ -159,7 +159,7 @@
 }
 .issuer-history-tools>div { display:flex; gap:2px; border-radius:30px; padding:3px; background:#19231e }
 .issuer-history-tools button { min-height:36px; padding:4px 16px; border-radius:24px; font-size:14px }
-.issuer-history-tools button[aria-pressed=true] { background:#c6ecd9; color:#102218 }
+.issuer-history-tools>div button[aria-pressed=true] { background:#c6ecd9; color:#102218 }
 .issuer-history-tools .show-traces { padding-inline:6px; color:#bdebd1 }
 .trace-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr)); gap:6px; margin:6px 0 16px }
 .trace-controls button {

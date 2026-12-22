@@ -2,6 +2,7 @@ import { memo, useId, useMemo, useState } from 'react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
+import { HistoryPair, initialPair, pairDifference, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
 import { HistoryRanges, type PriceWindow } from './HistoryRanges';
 import './price-history.css';
 
@@ -19,7 +20,6 @@ const usd = (amount: string | null | undefined) => amount == null ? '—' : `$${
 type HistoryRow = { point: PremiumHistory['points'][number]; time: number };
 type Sample = { time: number; price: number; row: number };
 type Series = { key: string; label: string; samples: Sample[] };
-type Observation = { time: number; iso: string; values: Map<string, { price: number; raw: string }> };
 type Plot = {
   interval: PremiumHistory['interval'];
   observations: Observation[];
@@ -36,7 +36,7 @@ type Plot = {
 type Side = 'buy' | 'sell';
 const labelFor = (issuer: string) => issuer === 'xstocks' ? 'xStocks' : issuerName(issuer);
 function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, recorded = watch,
-  side: Side = 'buy', hidden: readonly string[] = [], colors?: Map<string, string>): Plot | null {
+  side: Side = 'buy', hidden: readonly string[] = [], colors?: Map<string, string>, paired = false): Plot | null {
   const reference: Series = { key: 'reference', label: 'Reference', samples: [] };
   const buySeries = new Map<string, Series>();
   const observations: Observation[] = [];
@@ -78,7 +78,8 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, re
   const interval = intervals[history.interval];
   const from = Date.parse(history.from);
   const to = Date.parse(history.to);
-  const start = Number.isFinite(from) ? Math.min(from, first) : first;
+  const left = Number.isFinite(from) ? Math.min(from, first) : first;
+  const start = paired ? Math.floor(left / interval) * interval : left;
   const end = Math.max(Number.isFinite(to) ? to : last, last, start + interval);
   const span = end - start;
   const x = (time: number) => (time - start) / span * 100;
@@ -107,7 +108,7 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, re
 
   // The information service records snapshots up to ten minutes apart (docs/DEPLOY.md).
   // A missing quote in an intervening snapshot always breaks that issuer's line.
-  const maxStep = recorded && history.interval === '1m' ? 10 * minute : interval;
+  const maxStep = !paired && recorded && history.interval === '1m' ? 10 * minute : interval;
   function adjacent(a?: Sample, b?: Sample) {
     return !!a && !!b && a.row === b.row + 1 && b.time - a.time >= interval && b.time - a.time <= maxStep;
   }
@@ -132,12 +133,15 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, re
     return { key: line.key, label: line.label, className, path, area, dots };
   });
   if (watch && series.at(-1)?.key === reference.key) series.unshift(series.pop()!);
-  return { interval: history.interval, observations, series, x, y, yTicks, xTicks, start, span, flat: min === max };
+  const timeline = paired ? pairTimeline(observations, start, end, interval) : observations;
+  if (!timeline) return null;
+  return { interval: history.interval, observations: timeline, series, x, y, yTicks, xTicks, start, span, flat: min === max };
 }
 
 const watchCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 type Trace = Plot['series'][number];
-function HistoryPlot({ plot, watch, lines, toggle }: {
+function HistoryPlot({ plot, watch, lines, toggle, pair }: {
+  pair?: PairView;
   plot: Plot; watch: boolean; lines: Trace[]; toggle: (key: string) => void;
 }) {
   const shade = useId();
@@ -146,7 +150,11 @@ function HistoryPlot({ plot, watch, lines, toggle }: {
   const lastIndex = observations.length - 1;
   const index = observations.findIndex(point => point.time === selectedTime);
   const activeIndex = index < 0 ? lastIndex : index;
-  const { time, iso, values } = observations[activeIndex];
+  const sample = observations[activeIndex];
+  const { time, iso, values } = sample;
+  const delta = pair && pairDifference(sample, pair.keys);
+  const latestPair = useMemo(() => pair && [...observations].reverse().find(point =>
+    pair.keys.every(key => point.values.has(key))), [observations, pair?.keys]);
   const primary = series.find(line => line.key !== 'reference') ?? series[0];
   const issuerSamples = new Map<string, number>();
   for (const [key, sample] of values) {
@@ -154,13 +162,15 @@ function HistoryPlot({ plot, watch, lines, toggle }: {
   }
   const inspected = [...issuerSamples.values()];
   const gap = inspected.length >= 2 ? (Math.max(...inspected) / Math.min(...inspected) - 1) * 100 : null;
-  const average = plot.interval === '1d' ? 'Daily average' : plot.interval === '1h' ? 'Hourly average' : '';
+  const average = pair ? plot.interval + ' average' : plot.interval === '1d' ? 'Daily average' : plot.interval === '1h' ? 'Hourly average' : '';
   const timestamp = (average ? average + ' · ' : '') + observationTime.format(time) + ' UTC';
   const sampleTime = plot.interval === '1d' ? day.format(time) + ' daily avg'
     : plot.interval === '1h' ? day.format(time) + ' ' + clock.format(time) + ' UTC avg'
     : span >= intervals['1d'] ? day.format(time) + ' ' + clock.format(time) + ' UTC'
     : (index < 0 ? 'Last sample ' : 'Sample ') + clock.format(time) + ' UTC';
-  const valueText = `${timestamp}; ${series.map(({ key, label }) => `${label}: ${values.has(key) ? `${usd(values.get(key)?.raw)} per share` : 'unavailable'}`).join('; ')}`;
+  const visible = pair ? pair.keys.map(key => series.find(s => s.key === key)!) : series;
+  const valueText = `${timestamp}; ${visible.map(({ key, label }) => `${label}: ${values.has(key) ? `${usd(values.get(key)?.raw)} per share` : 'unavailable'}`).join('; ')}` +
+    (pair ? (delta ? ' · Difference ' + delta.usd + ', ' + delta.percent : ' · No paired price') : '');
 
   function inspect(plotArea: HTMLDivElement, clientX: number) {
     const { left, width } = plotArea.getBoundingClientRect();
@@ -175,7 +185,7 @@ function HistoryPlot({ plot, watch, lines, toggle }: {
   }
 
   return <>
-    <div className="trace-controls" role="group" aria-label="Chart issuers">
+    {pair ? <HistoryPair view={pair} sample={sample}/> : <div className="trace-controls" role="group" aria-label="Chart issuers">
       {lines.map(({ key, label, className }) => {
         const active = series.some(s => s.key === key);
         const locked = active && series.length === 1;
@@ -190,12 +200,12 @@ function HistoryPlot({ plot, watch, lines, toggle }: {
           <strong>{!active ? 'Show' : watch && value ? watchCurrency.format(value.price) : usd(value?.raw)}</strong>
         </button>;
       })}
-    </div>
+    </div>}
     <div className="price-history-chart">
       <div className="price-history-y" aria-hidden="true">{yTicks.map((text, i) => <span key={i}>{text}</span>)}</div>
       <div className={`price-history-plot${flat || lastIndex === 0 ? ' price-history-plot-compact' : ''}`}
-        onPointerLeave={watch ? event => { if (event.pointerType === 'mouse') select(undefined); } : undefined}
-        onBlur={watch ? () => select(undefined) : undefined}
+        onPointerLeave={watch && !pair ? event => { if (event.pointerType === 'mouse') select(undefined); } : undefined}
+        onBlur={watch && !pair ? () => select(undefined) : undefined}
         onPointerMove={event => { if (event.pointerType === 'mouse' || event.buttons === 1) inspect(event.currentTarget, event.clientX); }}
         onPointerDown={event => {
           if (!event.isPrimary || event.button !== 0) return;
@@ -232,9 +242,12 @@ function HistoryPlot({ plot, watch, lines, toggle }: {
     </div>
     <div className="issuer-sample">
     <time className="price-history-timestamp" dateTime={iso} title={timestamp} data-inspecting={index >= 0}>
-      {watch ? sampleTime : timestamp}
+      {pair ? plot.interval + ' avg · ' + day.format(time) + ' ' + clock.format(time) + ' UTC' : watch ? sampleTime : timestamp}
     </time>
-    {gap !== null && Number.isFinite(gap) && <span className="issuer-history-gap">
+    {pair && (latestPair ? latestPair.time !== time &&
+      <button className="pair-latest" type="button" onClick={() => select(latestPair.time)}>Latest pair</button> :
+      <span>No paired intervals in this range</span>)}
+    {!pair && gap !== null && Number.isFinite(gap) && <span className="issuer-history-gap">
       {average ? 'Gap between averages' : 'Issuer gap'} · {gap.toFixed(3)}% across {inspected.length} issuers
     </span>}
     </div>
@@ -286,6 +299,7 @@ function IssuerChart({ history, rows, watch, recorded }: {
   history: PremiumHistory; rows: HistoryRow[]; watch: boolean; recorded: boolean;
 }) {
   const [side, chooseSide] = useState<Side>('buy');
+  const [pair, choosePair] = useState<Pair | null>(null);
   const [hidden, hide] = useState<string[]>([]);
   const complete = useMemo(() => makePlot(history, rows, watch, recorded, side),
     [history, rows, watch, recorded, side]);
@@ -294,6 +308,14 @@ function IssuerChart({ history, rows, watch, recorded }: {
     const colors = new Map(complete.series.map(s => [s.key, s.className]));
     return makePlot(history, rows, watch, recorded, side, hidden, colors) ?? complete;
   }, [history, rows, watch, recorded, side, complete, hidden]);
+  const choices = plot?.series.filter(line => line.key !== 'reference') ?? [];
+  const firstPair = initialPair(choices);
+  const paired = useMemo(() => {
+    if (!pair || !plot || !complete || !pair.every(key => plot.series.some(line => line.key === key))) return null;
+    const others = complete.series.filter(line => !pair.includes(line.key)).map(line => line.key);
+    const colors = new Map(complete.series.map(s => [s.key, s.className]));
+    return makePlot(history, rows, watch, recorded, side, others, colors, true);
+  }, [complete, plot, pair, history, rows, watch, recorded, side]);
   const solana = useMemo(() => rows.filter(r => r.point.listings.some(l =>
     l.issuer === 'xstocks' && Number(l.buyPerShare) > 0)).length, [rows]);
   function toggle(key: string) {
@@ -305,13 +327,16 @@ function IssuerChart({ history, rows, watch, recorded }: {
     <div className="issuer-history-tools">
       <div role="group" aria-label="Historical quote side">
         {(['buy','sell'] as const).map(s => <button key={s} type="button" aria-pressed={side === s}
-          onClick={() => { if (s !== side) { chooseSide(s); hide([]); } }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+          onClick={() => { if (s !== side) { chooseSide(s); hide([]); choosePair(null); } }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
       </div>
-      {complete && plot && (complete.series.length > plot.series.length ?
+      {firstPair && <button className="pair-toggle" type="button" aria-pressed={!!paired}
+        onClick={() => choosePair(paired ? null : firstPair)}>{paired ? 'Close comparison' : 'Compare two'}</button>}
+      {!paired && complete && plot && (complete.series.length > plot.series.length ?
         <button type="button" className="show-traces" onClick={() => hide([])}>Show all lines</button>
         : <span>{complete.series.length > 1 ? 'Select a line to hide it' : 'One line available'}</span>)}
     </div>
-    {plot && complete ? <HistoryPlot key={side} plot={plot} watch={watch} lines={complete.series} toggle={toggle}/> :
+    {plot && complete ? <HistoryPlot key={side} plot={paired ?? plot} watch={watch} lines={complete.series} toggle={toggle}
+      pair={paired && pair ? { choices, keys: pair, select: choosePair } : undefined}/> :
       <p role="status">{watch ? 'No price samples in this range.' : 'No reference or ' + side + ' prices for this period.'}</p>}
     <details className="issuer-history-source">
       <summary>Price sources and gaps</summary>
