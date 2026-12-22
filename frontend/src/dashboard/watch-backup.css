@@ -1,0 +1,44 @@
+.watch-backup,.backup-editor button,.backup-editor li span { display:flex; align-items:center; justify-content:center; gap:6px }
+.watch-backup { color:var(--teal); min-height:44px; min-width:44px; padding:0 4px; font-size:14px }
+.watch-backup:hover { text-decoration:underline }
+.dialog-content:has(.backup-editor) { padding:26px; background:#0e1411; border:1px solid #2c3931; border-radius:22px; overscroll-behavior:contain }
+.dialog-content:has(.backup-editor) .dialog-title { font-size:25px; font-weight:550; letter-spacing:-.04em }
+.dialog-content:has(.backup-editor) .dialog-description { margin:7px 0 18px; font-size:14px; color:#afbeb4; line-height:1.5 }
+.backup-editor { color:#f2f6ef; font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums }
+.backup-editor button { font-weight:550; border-radius:24px; min-height:44px; padding:0 15px }
+.backup-source { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; border-block:1px solid #29372d; padding:14px 0 }
+.backup-source strong { font-weight:550; font-size:17px }
+.backup-source button { color:#c4edd6; border:1px solid #36483d; font-size:14px }
+.backup-source button:hover:enabled { background:#1e3127 }
+.backup-editor label,.backup-editor textarea { display:block; width:100% }
+.backup-editor label { margin-top:18px; font-weight:500 }
+.backup-editor textarea { border:1px solid #36483d; background:#0a0f0c; margin:8px 0; padding:12px; resize:vertical; border-radius:12px; font-size:16px; line-height:1.45; font-weight:400 }
+.backup-editor textarea:focus-visible { outline:2px solid #bfe7d0; outline-offset:1px }
+.backup-editor p,.backup-editor small { display:block; font-size:13px; color:#afbeb4; margin:0 }
+.backup-editor ul { list-style:none; padding:0; margin:12px 0 0; max-height:min(26dvh,224px); overflow:auto; overscroll-behavior:contain }
+.backup-editor li { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid #29372d; padding:11px 2px }
+.backup-editor li strong { font-weight:550; overflow-wrap:anywhere }
+.backup-editor li span { flex:none; font-size:14px; color:#afbeb4 }
+.backup-editor [data-status=New] span { color:#b3eacb }
+.backup-editor [data-status=Unsupported] span { color:#ffcc91 }
+.backup-editor .backup-add { margin-top:18px; background:#c4edd6; color:#0c1b13; font-size:16px; width:100%; min-height:48px }
+.backup-editor .backup-add:enabled:hover { background:#dcfae9 }
+.backup-editor button:disabled { opacity:.55; cursor:default }
+@media (max-width:800px) {
+  .watch-backup svg { width:19px; height:19px }
+  .watch-tools[data-open=true] .watch-backup span { display:none }
+}
+@media (max-width:379px) {
+  .watch-backup span { display:none }
+}
+@media (max-width:420px) {
+  .dialog-content:has(.backup-editor) { width:calc(100% - 24px); padding:18px 16px }
+  .backup-source button { padding:0 10px }
+}
+@media (max-height:735px) {
+  .dialog-content:has(.backup-editor) { max-height:94svh }
+  .backup-editor textarea { min-height:60px; height:78px }
+  .backup-editor li { padding-block:7px }
+  .backup-editor label,.backup-editor .backup-add { margin-top:12px }
+  .backup-editor ul { max-height:min(26dvh,188px) }
+}

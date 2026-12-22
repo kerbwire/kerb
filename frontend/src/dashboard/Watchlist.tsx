@@ -3,6 +3,7 @@ import { Info, Plus, Search } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
+import { WatchlistBackup } from './WatchlistBackup';
 import { WatchPlot } from './PriceHistory';
 import { BoardNotice, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
 import { ReferenceDetail } from './ReferenceDetail';
@@ -26,7 +27,7 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   </>;
 }
 
-export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences, alertTools }: DirectoryProps & { loadingReferences?: boolean; alertTools?: ReactNode }) {
+export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences, alertTools, onSave }: DirectoryProps & { loadingReferences?: boolean; alertTools?: ReactNode; onSave?: (next: string[]) => void }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selection, setSelection] = useState('');
@@ -64,7 +65,11 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   return <section className="desk-watch">
     <div className="watch-library">
       <div className="watch-tools" data-open={searchOpen}>
-        <h2>{count}</h2>
+        <div className="watch-label">
+          <h2>{count}</h2>
+          {onSave && <WatchlistBackup assets={assets} watch={watch} loading={loadingReferences} onSave={onSave}/>}
+          <span>Reference price</span>
+        </div>
         <SearchBox id="watch-query" value={search} onChange={setSearch} label="Search watchlist" placeholder="Find a saved ticker" />
         <button className="watch-open-search" aria-label="Toggle search" aria-expanded={searchOpen} onClick={() => {
           if (searchOpen) setSearch('');
@@ -78,7 +83,6 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
         <strong>{watch.length ? 'Saved assets unavailable.' : 'Your watchlist is empty.'}</strong> Star an asset to save it here.
       </div>}
       <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
-      <div className="watch-label"><span>{count}</span>Reference price</div>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? 'Suggested assets' : 'Saved assets'}>
         {shown.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
