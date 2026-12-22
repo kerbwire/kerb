@@ -112,11 +112,16 @@ describe('getUsMarketSession', () => {
     expect(earlyWed.isClosed).toBe(true);
     expect(earlyWed.countdownLabel).toBe('Opens in 7h 15m');
 
-    // Friday Jan 16, 2026 20:30 EST (Jan 17 01:30Z) -> 2d 13h to Mon 9:30 AM EST
-    const friNight = getUsMarketSession(new Date('2026-01-17T01:30:00Z'));
+    // Friday Jan 23, 2026 20:30 EST (Jan 24 01:30Z) -> 2d 13h to Mon 9:30 AM EST
+    const friNight = getUsMarketSession(new Date('2026-01-24T01:30:00Z'));
     expect(friNight.state).toBe('CLOSED_OVERNIGHT');
     expect(friNight.isClosed).toBe(true);
     expect(friNight.countdownLabel).toBe('Opens in 2d 13h');
+    // Jan 19 is a holiday. The preceding Friday rolls to Tuesday morning.
+    expect(getUsMarketSession(new Date('2026-01-17T01:30:00Z')).countdownLabel).toBe('Opens in 3d 13h');
+    expect(getUsMarketSession(new Date('2026-01-19T15:00:00Z')).state).toBe('CLOSED_HOLIDAY');
+    expect(getUsMarketSession(new Date('2026-12-24T17:59:00Z')).nextChangeAt).toBe('2026-12-24T18:00:00.000Z');
+    expect(getUsMarketSession(new Date('2026-12-24T18:00:00Z')).nextChangeAt).toBe('2026-12-28T14:30:00.000Z');
   });
 
   test('detects PRE_MARKET (4:00-9:30 AM ET), REGULAR (9:30 AM-4:00 PM ET), and AFTER_HOURS (4:00-8:00 PM ET) in EDT', () => {

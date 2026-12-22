@@ -4,7 +4,7 @@ import { rhcClient, setRhcClientForTests } from '../src/chain/clients';
 import { ADDR } from '../src/config/constants';
 import { env, setEnvForTests } from '../src/config/env';
 import { getRegistry, type TickerEntry } from '../src/config/registry';
-import { getDepth } from '../src/quote/depth';
+import { getDepth, markDepth } from '../src/quote/depth';
 import { enumerateRoutes, routeKey, type RoutePlan } from '../src/venues/plan';
 import { quotePlan } from '../src/venues/routes';
 
@@ -81,6 +81,17 @@ test('depth compares both sides in share units and reports bounded liquidity and
     expect((await getDepth('DEPTHPAUSED')).listings[0]).toMatchObject({ sharesPerToken: null, levels: [], unavailable: 'paused by the issuer' });
     expect((await getDepth('DEPTHFAILED')).listings[0]).toMatchObject({ sharesPerToken: null, levels: [], unavailable: 'shares-per-token could not be verified; try again later' });
     expect((await getDepth('DEPTHNOPOOL')).listings[0]).toMatchObject({ sharesPerToken: '2', levels: [], unavailable: 'no verified pool' });
+    // The off-hours probe must independently size its sell side, exclude
+    // unverified issuers and leave the ordinary reference-based depth intact.
+    const offHours = await markDepth(ticker);
+    expect(offHours.rows.map(r => r.issuer)).toEqual(['robinhood']);
+    expect(offHours.rows[0].levels[0]).toMatchObject({
+      buyPerShare: '100', sellPerShare: '95', buyVsRefBps: null, sellVsRefBps: null,
+    });
+    expect(offHours.rows[0].levels[1].sellImpactBps).toBe(1875);
+    expect((await markDepth(paused)).rows[0].unavailable).toBe('paused by the issuer');
+    expect((await markDepth(noPool)).rows[0].levels).toHaveLength(0);
+    expect((await getDepth('DEPTHSTALE')).listings[0].levels[0].sellPerShare).toBeNull();
     await expect(getDepth('NOT_ENABLED')).rejects.toMatchObject({ code: 'TICKER_NOT_ENABLED' });
   } finally {
     setRhcClientForTests(originalClient);

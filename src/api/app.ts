@@ -1,3 +1,6 @@
+import { readMark } from '../markets/mark';
+import { markSchema, markTickers } from '../markets/mark-model';
+import { recentMarks } from '../history/mark-snapshots';
 import { customerOrigin } from './customer-origin';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
@@ -17,7 +20,7 @@ import { getPassport, getTickerPassports, PassportError } from '../passport/pass
 import { getCorporateActions, CorpActionsError } from '../corpactions/corpactions';
 import { getShareMark } from '../marks/robinhood';
 import { ADDR, RHC_CHAIN_ID, RHC_PUBLIC_RPC_URL } from '../config/constants';
-import { CatalogFilterError, catalogFilters, filteredTickers, getRegistry, listingId } from '../config/registry';
+import { CatalogFilterError, catalogFilters, filteredTickers, getRegistry, getTicker, listingId } from '../config/registry';
 import { getQuote, QuoteError, QUOTE_TTL_MS } from '../quote/engine';
 import { BuildError, finalizeSwap, newBuild, prepareSteps } from '../build/builder';
 import { checkExecutionGate, configuredReceiptSigner, countryFromHeaders, GateError, isPaused, originAuthenticated, trustedClientIp } from '../eligibility/gate';
@@ -290,6 +293,17 @@ export function createApp(references = readReferenceCatalog) {
         query: 'Filter Robinhood Chain 4663 transactions matching recentTxHashes against Universal Router and verify each signed receipt via /v1/receipts/:id (accepting receipt id, build id, or tx hash).',
       },
     });
+  });
+
+  app.get('/v1/marks/:ticker', async (c) => {
+    if (!env().DATA_ONLY) return send(c, { error: { code: 'NOT_FOUND', message: 'Unknown endpoint.' } }, 404);
+    if (!rateLimit(buckets, 'mark:' + clientIp(c), 10))
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
+    z.object({}).strict().parse(c.req.query());
+    const ticker = z.enum(markTickers).parse(c.req.param('ticker').toUpperCase());
+    if (!getTicker(ticker)) return send(c, { error: { code: 'TICKER_NOT_ENABLED', message: 'Unavailable' } }, 404);
+    const [estimate, recent] = await Promise.all([readMark(ticker), recentMarks(ticker)]);
+    return send(c, markSchema.parse({ estimate, recent }));
   });
 
   /** GET /v1/assets: list enabled assets, optionally filtered by catalog query parameters. */

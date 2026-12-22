@@ -1,0 +1,79 @@
+.kerb-mark { min-width:0; border-block:1px solid #28332c; font-variant-numeric:tabular-nums }
+.kerb-mark summary { display:flex; align-items:center; gap:14px; cursor:pointer; padding:17px 0; font-size:17px; font-weight:550 }
+.kerb-mark summary::-webkit-details-marker { display:none }
+.kerb-mark summary span { flex:1; font-size:14px; font-weight:400; color:#b3c6bb }
+.kerb-mark-choices { display:flex; align-items:center; gap:4px; padding:2px 0 10px }
+.kerb-mark-choices button { min-height:42px; padding:0 15px; border-radius:24px; color:#c8d9ce; font-size:14px; font-weight:520 }
+.kerb-mark-choices button:last-child { display:flex; align-items:center; justify-content:center; gap:7px; margin-left:auto; color:var(--ah-jade) }
+.kerb-mark-choices button:hover { background:#21372a }
+.kerb-mark-choices button[aria-pressed=true] { background:var(--ah-jade); color:#11251b }
+.kerb-mark-choices button:disabled { opacity:.6 }
+.kerb-mark-reading { display:grid; grid-template-columns:minmax(292px,34%) minmax(0,1fr); align-items:center; gap:22px 5%; padding:20px 0 6px }
+.kerb-mark-reading span,.kerb-mark-reading small,.kerb-mark p { font-size:13px; color:#b8c9be; font-weight:400 }
+.kerb-mark p { margin:10px 0 14px; line-height:1.55; max-width:86ch }
+.kerb-mark-reading table { grid-column:1 / -1; font-size:15px; width:100%; text-align:right; border-collapse:collapse }
+.kerb-mark-reading :is(th,td) { padding:10px 4px; font-weight:520; border-bottom:1px solid #25322a }
+.kerb-mark-reading th:first-child { text-align:left }
+.kerb-mark-reading th div { display:flex; align-items:center; gap:9px }
+.kerb-mark-reading th div > span:last-child { color:var(--ink); font-size:15px; font-weight:540 }
+.kerb-mark-reading .issuer-logo { width:28px; height:28px; flex:none }
+.kerb-mark-reading thead th { color:#a4b5ab; font-size:13px }
+.kerb-mark-reading small { display:block }
+.mark-spot { text-align:center }
+.mark-dial { position:relative; margin:10px auto 3px; width:min(100%,260px) }
+.mark-dial svg { display:block; width:100%; fill:none; stroke-linecap:round; stroke-width:11 }
+.mark-dial .mark-track { stroke:#294135 }
+.mark-dial .mark-progress { stroke:#b1eac9 }
+.mark-dial circle { fill:#f1fff4; stroke:#12231b; stroke-width:3 }
+.mark-dial strong,.mark-dial span { position:absolute; inset-inline:0 }
+.mark-dial strong { bottom:17%; font-size:34px; line-height:1.2; font-weight:560; letter-spacing:-.045em }
+.mark-dial span { bottom:1% }
+.mark-bounds,.kerb-mark-history>div,.mark-chart-heading,.mark-times { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.mark-bounds { margin:0 auto 8px; width:min(100%,283px) }
+.mark-bounds span { color:#e1ede7 }
+.mark-chart,.mark-empty { min-width:0; display:grid; gap:7px }
+.mark-chart-heading strong,.mark-empty strong { font-weight:540; font-size:16px; letter-spacing:-.02em }
+.mark-sample { display:flex; align-items:center; gap:9px; line-height:1.5 }
+.mark-sample b { font-weight:520; color:var(--ah-jade) }
+.mark-sample time,.mark-times span { color:#9caba1; font-size:12px }
+.mark-plot { position:relative; height:158px; margin:1px 70px 0 4px; touch-action:pan-y pinch-zoom; cursor:crosshair }
+.mark-plot svg { width:100%; height:100%; fill:none; stroke:#2e3d35; stroke-dasharray:3 4; overflow:visible }
+.mark-plot .mark-trace { stroke:#a4dbbe; stroke-width:2; stroke-dasharray:none; stroke-linejoin:round }
+.mark-plot i { position:absolute; width:6px; height:6px; border-radius:50%; transform:translate(-50%,-50%); background:#a4dbbe; pointer-events:none }
+.mark-plot i[data-active=true] { background:#e6fff0; box-shadow:0 0 0 5px #88eaba2e; width:9px; height:9px }
+.mark-plot input { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none }
+.mark-plot:focus-within { outline:2px solid var(--ah-jade); outline-offset:6px }
+.mark-plot span { position:absolute; left:calc(100% + 12px); transform:translateY(-50%); font-size:12px }
+.mark-ceiling { top:9% }
+.mark-floor { top:91% }
+.mark-times { margin-right:68px }
+.kerb-mark-method { border-top:1px solid #26332b }
+.kerb-mark-method summary { font-size:14px; padding:12px 0; color:var(--ah-jade) }
+.kerb-mark-history { max-height:200px; overflow:auto; font-size:13px }
+.kerb-mark-history>div { padding:9px 0 }
+@media(max-width:800px) {
+  .kerb-mark-reading { grid-template-columns:minmax(0,1fr); gap:18px; padding:6px 0 }
+  .kerb-mark summary { gap:8px }
+  .kerb-mark summary span { font-size:12px; text-align:right }
+  .kerb-mark-choices { gap:0; justify-content:space-between; flex-wrap:wrap }
+  .kerb-mark-choices button { font-size:13px; min-height:44px; padding:0 9px }
+  .kerb-mark-choices button:last-child { min-width:42px }
+  .kerb-mark-choices button:last-child span { display:none }
+  .kerb-mark-reading table,.kerb-mark-reading small,.kerb-mark-reading th div > span:last-child { font-size:12px }
+  .kerb-mark-reading :is(th,td) { padding:8px 1px }
+  .kerb-mark-reading .issuer-logo { width:22px; height:22px }
+  .kerb-mark-reading th div { gap:6px }
+  .mark-dial { width:198px; margin-top:4px }
+  .mark-bounds { width:225px }
+  .mark-dial strong { font-size:27px }
+  .mark-plot { height:108px }
+  .mark-chart { gap:3px }
+  .mark-plot span,.mark-times span { font-size:11px }
+}
+@media(max-width:389px) {
+  .kerb-mark-choices button { padding:0 5px; font-size:12px }
+  .kerb-mark-reading .issuer-logo { display:none }
+  .kerb-mark-reading small { font-size:11px }
+  .kerb-mark-history { font-size:11px }
+}
+@media(max-width:345px) { .kerb-mark-choices button { padding:0 3px } }

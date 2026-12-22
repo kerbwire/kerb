@@ -78,11 +78,20 @@ async function buildDepth(t: TickerEntry): Promise<Depth> {
   };
 }
 
-async function listingDepth(t: TickerEntry, l: Listing, refMid: Decimal | null): Promise<DepthListing> {
+// The weekend estimator cannot size a sell from a stale Friday reference.
+// Use each verified pool's own small buy for sizing, never as an official mark.
+export async function markDepth(t: TickerEntry) {
+  const asOf = new Date().toISOString();
+  const rows = await Promise.all(t.listings.filter(l => l.verified).map(l => listingDepth(t, l, null, true)));
+  return { asOf, rows };
+}
+
+async function listingDepth(t: TickerEntry, l: Listing, refMid: Decimal | null, mark = false): Promise<DepthListing> {
   const base = { listingId: listingId(l), symbol: l.symbol, issuer: l.issuer };
   let m: SharesPerToken;
   try {
     const conv = await readConversion(l);
+    if (mark && conv.pending) return { ...base, sharesPerToken: null, levels: [], unavailable: 'conversion change pending' };
     if (conv.paused) return { ...base, sharesPerToken: null, levels: [], unavailable: 'paused by the issuer' };
     m = conv.sharesPerToken;
   } catch {
@@ -93,10 +102,17 @@ async function listingDepth(t: TickerEntry, l: Listing, refMid: Decimal | null):
   if (!buyPlans.length && !sellPlans.length) return { ...base, sharesPerToken: m.toString(), levels: [], unavailable: 'no verified pool' };
 
   const levels: DepthLevel[] = [];
+  let sellAnchor = refMid;
   for (const usd of DEPTH_SIZES_USD) {
+    const pendingBuy = bestBuy(buyPlans, usd, l, m);
+    if (mark && !sellAnchor) {
+      const first = await pendingBuy;
+      if (!first || !first.px.gt(0)) break;
+      sellAnchor = first.px;
+    }
     const [buy, sell] = await Promise.all([
-      bestBuy(buyPlans, usd, l, m),
-      refMid ? bestSell(sellPlans, new Decimal(usd).div(refMid), l, m) : Promise.resolve(null),
+      pendingBuy,
+      sellAnchor ? bestSell(sellPlans, new Decimal(usd).div(sellAnchor), l, m) : Promise.resolve(null),
     ]);
     levels.push({
       usd,

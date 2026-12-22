@@ -1,4 +1,5 @@
 import type { Asset, Board, BoardListing, BoardRow } from '../../../src/client';
+import { closingHour } from '../../../src/history/market-calendar';
 import { extraAssets } from '../../../src/markets/model';
 import { Decimal } from '../../../src/normalize/units';
 import { boardRow, decimal } from '../live';
@@ -7,6 +8,7 @@ import { referenceStatus } from './priceAvailability';
 import { isReference } from './references';
 
 export type UsMarketSessionState =
+  | 'CLOSED_HOLIDAY'
   | 'CLOSED_WEEKEND'
   | 'CLOSED_OVERNIGHT'
   | 'PRE_MARKET'
@@ -230,7 +232,8 @@ export function getUsMarketSession(now: Date = new Date()): UsMarketSession {
   const etClock = formatEtClock(et);
 
   const nextRegularOpenMs = (deltaDays: number) => {
-    const targetDay = addCalendarDays(et.year, et.month, et.day, deltaDays);
+    let targetDay = addCalendarDays(et.year, et.month, et.day, deltaDays);
+    while (!closingHour(targetDay)) targetDay = addCalendarDays(et.year, et.month, et.day, ++deltaDays);
     return etWallClockToUtcMs(targetDay.year, targetDay.month, targetDay.day, 9, 30);
   };
 
@@ -249,6 +252,16 @@ export function getUsMarketSession(now: Date = new Date()): UsMarketSession {
     };
   }
 
+  const close = closingHour(et);
+  if (!close) {
+    const targetMs = nextRegularOpenMs(1);
+    return {
+      state: 'CLOSED_HOLIDAY', isClosed: true, headline: 'US market holiday.',
+      badge: '24/7 ON-CHAIN LIVE', sessionLabel: 'Holiday', etClock,
+      countdownLabel: 'Opens in ' + formatCountdownDuration(targetMs - nowMs),
+      nextChangeAt: new Date(targetMs).toISOString(),
+    };
+  }
   if (minuteOfDay < 4 * 60) {
     const targetMs = nextRegularOpenMs(0);
     return {
@@ -277,8 +290,8 @@ export function getUsMarketSession(now: Date = new Date()): UsMarketSession {
     };
   }
 
-  if (minuteOfDay < 16 * 60) {
-    const targetMs = etWallClockToUtcMs(et.year, et.month, et.day, 16, 0);
+  if (minuteOfDay < close * 60) {
+    const targetMs = etWallClockToUtcMs(et.year, et.month, et.day, close, 0);
     return {
       state: 'REGULAR',
       isClosed: false,

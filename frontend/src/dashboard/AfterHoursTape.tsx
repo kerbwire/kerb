@@ -19,6 +19,7 @@ import {
   type AfterHoursFilter,
   type AfterHoursTapeRow,
 } from './afterHoursModel';
+import { KerbMark } from './KerbMark';
 import { relativeAge } from './presentation';
 import { useBoardClock } from './priceAvailability';
 
@@ -204,6 +205,8 @@ export function AfterHoursTape({
           )}
         </div>
       </header>
+
+      <KerbMark assets={stockAssets}/>
 
       {stockAssets.length > 0 ? (
         <BoardNotice

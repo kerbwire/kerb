@@ -5,6 +5,7 @@
  */
 import { getBoard } from '../quote/board';
 import { pruneHistory, recordBoardSnapshot } from './history';
+import { markRecorder } from './mark-snapshots';
 
 const DAY_MS = 86_400_000;
 
@@ -18,6 +19,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 export async function runRecorder(signal?: AbortSignal, everyMs = 60_000, retainDays?: number): Promise<void> {
+  const recordMark = markRecorder();
   const period = Number.isFinite(everyMs) && everyMs > 0 ? everyMs : 60_000;
   let lastPrune = 0;
   while (!signal?.aborted) {
@@ -38,6 +40,7 @@ export async function runRecorder(signal?: AbortSignal, everyMs = 60_000, retain
         lastPrune = Date.now() - DAY_MS + 3_600_000; // retry in an hour
       }
     }
+    await recordMark(signal).catch(() => console.error('[history] mark unavailable'));
     await sleep(Math.max(Math.min(period, 1_000), period - (Date.now() - started)), signal);
   }
 }
