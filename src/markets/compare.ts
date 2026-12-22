@@ -340,19 +340,19 @@ export function marketReader() {
     return value;
   }
 
-  return async function compareMarkets(request: z.input<typeof comparisonInput>): Promise<Markets | null> {
+  return async function compareMarkets(request: z.input<typeof comparisonInput>, scope?: 'solana-xstocks'): Promise<Markets | null> {
     const q = comparisonInput.parse(request);
     const ticker = resolveMarket(
       q.ticker,
       enabledTickers().map((t) => t.ticker),
     );
     if (!ticker) return null;
-    const rows = listings(ticker);
+    const rows = listings(ticker).filter(row => !scope || (row.network === 'Solana' && row.issuer === 'xStocks'));
     if (!rows.length) return null;
     const size = new Decimal(q.amount);
     const canonicalAmount = size.toString();
     const dataOnly = env().DATA_ONLY;
-    const key = [dataOnly ? 'data' : 'trade', ticker, q.side, canonicalAmount].join('/');
+    const key = [dataOnly ? 'data' : 'trade', scope ?? 'all', ticker, q.side, canonicalAmount].join('/');
     const prior = pending.get(key);
     if (prior) return prior.then((res) => ({ ...res, amount: q.amount }));
     if (pending.size >= 32) throw Error('Market capacity reached');
@@ -369,6 +369,12 @@ let sharedReader = marketReader();
 
 export function compareMarkets(request: z.input<typeof comparisonInput>) {
   return sharedReader(request);
+}
+
+// Recorder reads share the public provider cooldown. Never trigger an
+// unrelated venue or let a partial set of offers replace a dashboard response.
+export function xStockHistoryQuote(request: z.input<typeof comparisonInput>) {
+  return sharedReader(request, 'solana-xstocks');
 }
 
 export function resetMarketsCacheForTests() {

@@ -376,7 +376,7 @@ export function createApp(references = readReferenceCatalog) {
   app.get('/v1/history/:ticker', async (c) => {
     const q = z.object({
       from: z.string().datetime().optional(), to: z.string().datetime().optional(),
-      interval: z.enum(['1m', '5m', '1h', '1d']).optional(),
+      interval: z.enum(['1m', '5m', '1h', '1d']).optional(), issuers: z.literal('all').optional(),
     }).parse(c.req.query());
     return send(c, await getPremiumHistory({ ticker: c.req.param('ticker').toUpperCase(), ...q }));
   });

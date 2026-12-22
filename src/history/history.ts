@@ -6,6 +6,7 @@
  * Bucketing uses date_bin(interval, ts, epoch), available in Postgres 14+ and in PGlite. Buckets are aligned to
  * the Unix epoch, so '1d' buckets are UTC days.
  */
+import { seriesKey } from './issuer-observations';
 import { db } from '../db/db';
 import { enabledTickers } from '../config/registry';
 import type { Board } from '../quote/board';
@@ -182,7 +183,7 @@ function autoInterval(spanMs: number): HistoryInterval {
  * span (<= 1 day: 5m, <= 14 days: 1h, else 1d). If the interval would yield more than MAX_POINTS buckets the next
  * coarser interval is used, and at most the latest MAX_POINTS buckets are returned.
  */
-export async function getPremiumHistory(q: { ticker: string; from?: string; to?: string; interval?: HistoryInterval }): Promise<PremiumHistory> {
+export async function getPremiumHistory(q: { ticker: string; from?: string; to?: string; interval?: HistoryInterval; issuers?: 'all' }): Promise<PremiumHistory> {
   const ticker = resolveTicker(q.ticker);
   const to = q.to ? parseTime(q.to, 'to') : new Date();
   const from = q.from ? parseTime(q.from, 'from') : new Date(to.getTime() - DEFAULT_RANGE_MS);
@@ -198,7 +199,7 @@ export async function getPremiumHistory(q: { ticker: string; from?: string; to?:
     `WITH b AS (
        SELECT date_bin($2::interval, ts, TIMESTAMPTZ '1970-01-01T00:00:00Z') AS bucket, *
        FROM premium_obs
-       WHERE ticker = $1 AND ts >= $3::timestamptz AND ts < $4::timestamptz
+       WHERE (ticker = $1 OR ticker = $5::text) AND ts >= $3::timestamptz AND ts < $4::timestamptz
      ),
      p AS (
        SELECT bucket,
@@ -216,7 +217,8 @@ export async function getPremiumHistory(q: { ticker: string; from?: string; to?:
      FROM p JOIN b ON b.bucket = p.bucket
      GROUP BY p.bucket, p.reference, p.session, b.symbol
      ORDER BY p.bucket, b.symbol`,
-    [ticker, INTERVAL_SQL[interval], from.toISOString(), to.toISOString()],
+    [ticker, INTERVAL_SQL[interval], from.toISOString(), to.toISOString(),
+      q.issuers === 'all' ? seriesKey(ticker) : null],
   );
 
   const points: PremiumHistoryPoint[] = [];

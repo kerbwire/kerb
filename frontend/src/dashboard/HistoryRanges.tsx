@@ -54,7 +54,7 @@ export function usePriceWindow(ticker: string, initial: ChartRange) {
       pending = controller;
       const timeout = window.setTimeout(() => controller.abort(), 30_000);
       try {
-        const history = await client.history(ticker, historyWindow(range), controller.signal);
+        const history = await client.history(ticker, { ...historyWindow(range), issuers: 'all' }, controller.signal);
         if (active) setResult(history.ticker === ticker
           ? { key, ...recordedWindow(history) } : { key, data: null, since: '' });
       } catch {

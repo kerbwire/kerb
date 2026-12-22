@@ -13,7 +13,7 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   return <>
     <div className="watch-chart-head">
       <h3>Price per share</h3>
-      <span>Robinhood Chain <span>/</span> <span aria-live="polite">{since || ranges[range]}</span></span>
+      <span>Issuer history <span>/</span> <span aria-live="polite">{since || ranges[range]}</span></span>
       <HistoryRanges range={range} select={chart.select}/>
     </div>
     {data ? <WatchPlot key={range} history={data}/> : <div className="watch-no-chart" role="status">

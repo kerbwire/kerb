@@ -166,7 +166,7 @@ export interface KerbClient {
   /** Read issuer token passports and the reference share price for a ticker. */
   passports(ticker: string): Promise<PassportsResponse>;
   /** Read stored premium history for a ticker. */
-  history(ticker: string, options?: { interval: PremiumHistory['interval']; from: string }, signal?: AbortSignal): Promise<PremiumHistory>;
+  history(ticker: string, options?: { interval: PremiumHistory['interval']; from: string; issuers?: 'all' }, signal?: AbortSignal): Promise<PremiumHistory>;
   /** Read estimated liquidity depth at USD sizes for a ticker. */
   depth(ticker: string): Promise<Depth>;
   /** Read corporate actions, optionally filtered by ticker. */

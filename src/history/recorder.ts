@@ -3,6 +3,7 @@
  * The board is cached for 30s, so recording shares RPC load with the public board endpoint.
  * Errors are logged and the loop continues; it only stops when `signal` aborts.
  */
+import { issuerRecorder } from './issuer-observations';
 import { getBoard } from '../quote/board';
 import { pruneHistory, recordBoardSnapshot } from './history';
 import { markRecorder } from './mark-snapshots';
@@ -22,11 +23,14 @@ export async function runRecorder(signal?: AbortSignal, everyMs = 60_000, retain
   const recordMark = markRecorder();
   const period = Number.isFinite(everyMs) && everyMs > 0 ? everyMs : 60_000;
   let lastPrune = 0;
+  const recordIssuers = issuerRecorder();
   while (!signal?.aborted) {
     const started = Date.now();
     try {
       const board = await getBoard();
       await recordBoardSnapshot(board);
+      await recordIssuers(board, period, () => sleep(1200, signal), signal)
+        .catch(() => console.error('[history] issuer sample unavailable'));
     } catch {
       console.error('[history] snapshot failed');
     }

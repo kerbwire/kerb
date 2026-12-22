@@ -66,24 +66,6 @@
   .desk-market-body .price-history-x span:nth-child(even) { display: none }
 }
 
-.price-history-legend {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 18px;
-  row-gap: 4px;
-  margin: 0 0 12px;
-}
-.price-history-legend > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  min-width: 0;
-}
-.price-history-legend dt { display: flex; gap: 6px; align-items: center; }
-.price-history-legend dd { margin: 0; color: var(--history-ink); overflow-wrap: anywhere; }
-.price-history-legend svg { width: 18px; height: 4px; flex: none; }
-
 .price-history-chart {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -119,8 +101,7 @@
 .price-history-buy-1 { --history-series: #e1bc86; --history-dash: 2 3; --history-stroke: 2; }
 .price-history-buy-2 { --history-series: #8fb7a1; --history-dash: 7 2 2 2; --history-stroke: 2; }
 .price-history-reference { --history-series: #b4beb0; --history-dash: 5 4; --history-stroke: 1.25; }
-.price-history-traces path.price-history-series,
-.price-history-legend path {
+.price-history-traces path.price-history-series {
   fill: none;
   stroke: var(--history-series);
   stroke-width: var(--history-stroke);
@@ -167,7 +148,55 @@
 
 @media (forced-colors: active) {
   .price-history-plot:focus-within, .price-history-table:focus-visible { outline-color: Highlight; }
-  .price-history-traces path, .price-history-legend path { stroke: CanvasText; }
+  .price-history-traces path { stroke: CanvasText; }
   .price-history-grid { opacity: .4; }
   .price-history-dot { background: CanvasText; forced-color-adjust: none; }
+}
+
+.issuer-history-tools, .issuer-sample {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:6px 14px; margin:14px 0 9px; color:var(--history-muted); font-size:13px;
+}
+.issuer-history-tools>div { display:flex; gap:2px; border-radius:30px; padding:3px; background:#19231e }
+.issuer-history-tools button { min-height:36px; padding:4px 16px; border-radius:24px; font-size:14px }
+.issuer-history-tools button[aria-pressed=true] { background:#c6ecd9; color:#102218 }
+.issuer-history-tools .show-traces { padding-inline:6px; color:#bdebd1 }
+.trace-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr)); gap:6px; margin:6px 0 16px }
+.trace-controls button {
+  text-align:left; display:grid; align-content:start; padding:8px 10px; min-width:0; gap:4px;
+  color:var(--history-ink); font-size:13px; background:#141d18; border-radius:8px; border:1px solid #26332b;
+}
+.trace-controls button > span { display:flex; align-items:center; gap:6px; font-size:13px; line-height:1.28; overflow-wrap:anywhere }
+.trace-controls button > span span { margin-left:auto; font-size:16px; color:var(--history-muted) }
+.trace-controls i { width:9px; height:9px; background:var(--history-series); border-radius:2px; flex:none }
+.trace-controls strong { font-weight:520; font-size:16px; line-height:1.2; color:var(--history-series); overflow-wrap:anywhere }
+.trace-controls button[aria-pressed=false] { background:transparent; color:#a6b2ab }
+.trace-controls [aria-pressed=false] strong { color:inherit; font-size:14px; line-height:1.4 }
+.trace-controls [aria-pressed=false] i { background:none; border:1px solid var(--history-series) }
+.trace-controls button[aria-disabled=true] { cursor:default }
+.trace-controls button:not([aria-disabled=true]):hover { border-color:var(--history-series) }
+.issuer-sample { margin-top:10px }
+.issuer-sample .price-history-timestamp { font-size:13px; position:static }
+.issuer-history-gap { color:#c4e6d4 }
+.issuer-history-source { color:var(--history-muted); font-size:13px; line-height:1.5; margin:8px 0 14px }
+.issuer-history-source summary { width:fit-content; cursor:pointer; padding:5px 0 }
+.issuer-history-source p { margin:4px 0 8px }
+.price-history-solana { --history-series:#89d4f5; --history-dash:4 3; --history-stroke:2 }
+.watch-chart .trace-controls strong { font-size:clamp(17px,1.4vw,23px); letter-spacing:-.025em }
+.watch-chart .price-history-buy-0 { --history-series:#98e5b9 }
+.watch-chart .price-history-solana { --history-series:#a5b5ff }
+.watch-chart .issuer-sample .price-history-timestamp { position:static; color:var(--history-muted) }
+.watch-chart .price-history-plot { min-height:182px }
+@media(max-width:800px){
+  .watch-chart .trace-controls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-bottom:10px }
+  .trace-controls button { padding:7px 9px; gap:3px }
+  .issuer-history-tools { margin:10px 0; font-size:12px }
+  .issuer-history-tools button { min-height:38px; padding-inline:14px; font-size:13px }
+  .watch-chart .issuer-sample,.watch-chart .issuer-sample .price-history-timestamp { font-size:12px }
+  .issuer-history-source { margin:4px 0; font-size:12px }
+}
+@media(max-width:370px){
+  .issuer-history-tools > span { display:none }
+  .trace-controls button > span { font-size:12px; gap:4px }
+  .watch-chart .price-history-x span:nth-child(even) { display:none }
 }
