@@ -531,6 +531,15 @@ export function buildAfterHoursTape(
     rows.push(buildRow(row.ticker, row.name, row.listings.length, row, effectiveNow, boardError));
   }
 
+  return summarizeTape(rows);
+}
+
+export function savedTape(rows: AfterHoursTapeRow[], watch: readonly string[]) {
+  const saved = new Set(watch);
+  return summarizeTape(rows.filter(row => saved.has(row.ticker)));
+}
+
+function summarizeTape(rows: AfterHoursTapeRow[]): AfterHoursTape {
   let biggestDiscount: AfterHoursTapeRow | null = null;
   let widestGap: AfterHoursTapeRow | null = null;
   let tightestSpread: AfterHoursTapeRow | null = null;
@@ -541,7 +550,7 @@ export function buildAfterHoursTape(
   for (const row of rows) {
     if (row.bestBuyPerShare !== null && !row.error) activeCount++;
     if (row.status === 'discount') discountCount++;
-    if (row.gapBps !== null && row.gapBps > 0) gapCount++;
+    if (row.gapBps !== null) gapCount++;
 
     if (row.bestBuyVsRefBps !== null) {
       if (

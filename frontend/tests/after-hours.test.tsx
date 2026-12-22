@@ -7,6 +7,7 @@ import {
   filterAndSortTape,
   formatSignedBps,
   getUsMarketSession,
+  savedTape,
   vsRefBarGeometry,
 } from '../src/dashboard/afterHoursModel';
 
@@ -229,6 +230,35 @@ describe('buildAfterHoursTape & sorting', () => {
       makeRow('MSTR', 'Strategy', asOf, '400.00', [], { error: 'Quote unavailable' }),
     ],
   };
+
+  test('scopes highlights and each tape ranking to saved stocks without changing the source', () => {
+    const tape = buildAfterHoursTape(board, assets);
+    const watch = ['TSLA', 'NVDA', 'NVDA', 'XAU', 'UNKNOWN', 'MSTR'];
+    const saved = savedTape(tape.rows, watch);
+    expect(saved.totalCount).toBe(3);
+    expect(saved.activeCount).toBe(2);
+    expect(saved.widestGap?.ticker).toBe('NVDA');
+    expect(saved.biggestDiscount?.ticker).toBe('NVDA');
+    expect(filterAndSortTape(saved.rows, 'discounts')).toHaveLength(0);
+    expect(filterAndSortTape(saved.rows, 'tightest').map(r => r.ticker)).toEqual(['NVDA', 'TSLA']);
+    expect(filterAndSortTape(saved.rows, 'gaps')).toHaveLength(saved.gapCount);
+    expect(watch).toHaveLength(6);
+    expect(tape.rows).toHaveLength(5);
+  });
+
+  test('never falls back to the full tape for empty or unsupported saves', () => {
+    const { rows } = buildAfterHoursTape(board, assets);
+    for (const watch of [[], ['XAU', 'UNKNOWN']]) {
+      expect(savedTape(rows, watch)).toMatchObject({ totalCount: 0, rows: [], widestGap: null });
+    }
+  });
+
+  test('counts parity rows exactly as the gap filter does', () => {
+    const { rows } = buildAfterHoursTape(board, assets);
+    const saved = savedTape([{ ...rows[0], gapBps: 0 }], [rows[0].ticker]);
+    expect(saved.gapCount).toBe(1);
+    expect(filterAndSortTape(saved.rows, 'gaps')).toHaveLength(saved.gapCount);
+  });
 
   test('computes discount/near/premium status, cross-issuer gap, savings per $1k, and highlights accurately', () => {
     const tape = buildAfterHoursTape(board, assets);

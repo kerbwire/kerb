@@ -1,6 +1,6 @@
 import './after-hours.css';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, TrendingDown } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, Star, TrendingDown } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -14,6 +14,7 @@ import {
   formatSignedBps,
   formatUsdSavings,
   getUsMarketSession,
+  savedTape,
   selectTapeAssets,
   vsRefBarGeometry,
   type AfterHoursFilter,
@@ -25,6 +26,7 @@ import { useBoardClock } from './priceAvailability';
 
 export type AfterHoursTapeProps = {
   assets: Asset[];
+  watch?: readonly string[];
   board: Board | null;
   boardError?: string;
   boardLoading?: boolean;
@@ -100,6 +102,7 @@ function VsWallStreetCell({ row }: { row: AfterHoursTapeRow }) {
 
 export function AfterHoursTape({
   assets,
+  watch = [],
   board,
   boardError = '',
   boardLoading = false,
@@ -110,6 +113,7 @@ export function AfterHoursTape({
   const fixedNow = now instanceof Date ? now.getTime() : now;
   const boardNow = useBoardClock(fixedNow === undefined ? board : null);
   const [clockNow, setClockNow] = useState(() => fixedNow ?? Date.now());
+  const [savedOnly, setSavedOnly] = useState(false);
   const [filter, setFilter] = useState<AfterHoursFilter>('all');
 
   useEffect(() => {
@@ -130,11 +134,13 @@ export function AfterHoursTape({
   const session = useMemo(() => getUsMarketSession(new Date(activeNow)), [activeNow]);
   const stockAssets = useMemo(() => selectTapeAssets(assets), [assets]);
 
-  const tape = useMemo(
+  const markets = useMemo(
     () => buildAfterHoursTape(board, stockAssets, { now: activeNow, boardError: !!boardError }),
     [board, stockAssets, activeNow, boardError],
   );
 
+  const saved = useMemo(() => savedTape(markets.rows, watch), [markets.rows, watch]);
+  const tape = savedOnly ? saved : markets;
   const visibleRows = useMemo(() => filterAndSortTape(tape.rows, filter), [tape.rows, filter]);
 
   const discountSpot = tape.biggestDiscount;
@@ -143,7 +149,7 @@ export function AfterHoursTape({
   const hasAsOf = !!board?.asOf && Number.isFinite(Date.parse(board.asOf));
   const initialLoading = boardLoading && !board;
 
-  const filterCount = (key: AfterHoursFilter): number | null => {
+  const filterCount = (key: AfterHoursFilter): number => {
     switch (key) {
       case 'all':
         return tape.totalCount;
@@ -152,7 +158,7 @@ export function AfterHoursTape({
       case 'gaps':
         return tape.gapCount;
       case 'tightest':
-        return null;
+        return tape.rows.filter(row => row.tightestSpreadBps !== null).length;
     }
   };
 
@@ -304,7 +310,7 @@ export function AfterHoursTape({
 
         <article className="ah-card ah-card-coverage">
           <div className="ah-card-head">
-            <span className="ah-card-label">Live 24/7 Markets</span>
+            <span className="ah-card-label">{savedOnly ? 'Live Watchlist markets' : 'Live 24/7 Markets'}</span>
           </div>
           <div className="ah-coverage-main">
             <strong className="ah-coverage-figure ah-num">
@@ -337,6 +343,11 @@ export function AfterHoursTape({
       <DailyGapIndex/>
 
       <div className="ah-controls">
+        <button type="button" className="ah-filter-pill ah-saved" aria-pressed={savedOnly}
+          onClick={() => setSavedOnly(value => !value)}>
+          <Star size={16} aria-hidden="true" fill={savedOnly ? 'currentColor' : 'none'}/>
+          Watchlist only <span className="ah-filter-count ah-num">{saved.totalCount}</span>
+        </button>
         <div className="ah-filters" role="group" aria-label="Filter 24/7 stock tape">
           {FILTER_TABS.map(({ key, label }) => {
             const count = filterCount(key);
@@ -349,20 +360,32 @@ export function AfterHoursTape({
                 onClick={() => setFilter(key)}
               >
                 <span>{label}</span>
-                {count !== null && <span className="ah-filter-count ah-num">{count}</span>}
+                <span className="ah-filter-count ah-num">{count}</span>
               </button>
             );
           })}
         </div>
 
-        <p className="ah-probe-note">
+        <p className="ah-probe-note" role="status">
+          {savedOnly && <>Watchlist · {visibleRows.length} of {saved.totalCount} shown · </>}
           {board?.probeUsd
             ? `Live quotes for ~$${decimal(board.probeUsd)} per underlying share`
             : 'Per underlying share on Robinhood Chain'}
         </p>
       </div>
 
-      {initialLoading && !tape.rows.length ? (
+      {savedOnly && !visibleRows.length ? (
+        <div className="ah-empty" role="status">
+          <h3>{!watch.length ? 'Your watchlist is empty.' : !saved.totalCount ?
+            'No saved stocks on this tape.' : 'No saved stocks match this filter.'}</h3>
+          <p>{!saved.totalCount ? 'Star a stock or ETF in Overview to see it here.' :
+            'Choose another filter or show all markets.'}</p>
+          <button type="button" className="desk-outline" onClick={() => {
+            setSavedOnly(false);
+            setFilter('all');
+          }}>Show all 24/7 markets</button>
+        </div>
+      ) : initialLoading && !tape.rows.length ? (
         <div className="ah-empty" role="status">
           <h3>Loading 24/7 stock tape…</h3>
           <p>Fetching live on-chain issuer quotes and Wall Street reference prices.</p>

@@ -938,3 +938,18 @@
     justify-content: flex-end;
   }
 }
+
+.ah-controls .ah-saved {
+  min-height: 44px;
+  border-radius: 10px;
+  margin-right: 4px;
+}
+.ah-controls .ah-probe-note { flex-basis: 100% }
+@media (max-width: 520px) {
+  .ah-vs-track { display: none }
+  .ah-filters { display: grid; width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .ah-filters .ah-filter-pill {
+    justify-content: space-between; min-height: 44px; gap: 4px;
+    padding: 4px 10px; font-size: 13px; text-align: left;
+  }
+}
