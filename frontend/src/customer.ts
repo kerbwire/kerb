@@ -1,5 +1,6 @@
 import { createKerbClient, type ApiConfig, type KerbClient } from '../../src/client';
 import { assertTradingConfig } from './dashboard/tradeGuard';
+import { checkMinimum } from './dashboard/checkMinimum';
 
 const tradingOrigin = 'https://trade.kerbfi.com';
 const mainOrigin = 'https://kerbfi.com';
@@ -67,7 +68,7 @@ export function customerSession(origin: string, request: typeof fetch = fetch) {
   const client: KerbClient = {
     ...local, config,
     assets: async () => (await selected()).assets(),
-    quote: async (...args) => (await selected()).quote(...args),
+    quote: async (...args) => checkMinimum(await (await selected()).quote(...args)),
     eligibility: async (...args) => (await selected()).eligibility(...args),
     attestation: async (...args) => (await trade()).attestation(...args),
     build: async (...args) => (await trade()).build(...args),

@@ -21,6 +21,8 @@ let ethPrice: number | null = null;
 let zeroOutput = false;
 let conversionFailure: Error | null = null;
 let probeMode: 'normal' | 'outage' | 'zero' | 'high' = 'normal';
+let halt = false;
+let wideReference = false;
 let shareMarkMode: 'stale' | 'fresh' = 'stale';
 let chainlinkBackup: 'fresh' | 'none' = 'fresh';
 const providerFailure = new Error('ordinary provider timeout');
@@ -36,7 +38,7 @@ mock.module('../src/marks/robinhood', () => ({
   getAsset: (...args: Parameters<typeof marks.getAsset>) => active ? Promise.resolve(undefined) : realGetAsset(...args),
   getShareMark: (...args: Parameters<typeof marks.getShareMark>) => active
     ? (markReads++, Promise.resolve(shareMarkMode === 'fresh'
-      ? { source: 'robinhood_rhj' as const, basis: 'per_share' as const, bid: pricePerShare(384), ask: pricePerShare(386), mid: pricePerShare(385), isTradingHalt: false, generatedAt: new Date(Date.now() - 10_000).toISOString(), staleSeconds: 10 }
+      ? { source: 'robinhood_rhj' as const, basis: 'per_share' as const, bid: pricePerShare(wideReference ? 372 : 384), ask: pricePerShare(wideReference ? 398 : 386), mid: pricePerShare(385), isTradingHalt: halt, generatedAt: new Date(Date.now() - 10_000).toISOString(), staleSeconds: 10 }
       : { source: 'robinhood_rhj' as const, basis: 'per_share' as const, bid: pricePerShare(100), ask: pricePerShare(100), mid: pricePerShare(100), isTradingHalt: false, generatedAt: new Date(Date.now() - 3_600_000).toISOString(), staleSeconds: 3600 }))
     : realGetShareMark(...args),
 }));
@@ -215,6 +217,35 @@ describe('quote cost and reference safety', () => {
       } finally {
         probeMode = 'normal';
       }
+    }
+  });
+
+  test('a halt, an unreliable reference spread and a poor minimum stop quotes and wallet preparation', async () => {
+    setEnvForTests({ DATA_ONLY: 'false', ROUTING_ENABLED: 'true' });
+    shareMarkMode = 'fresh';
+    try {
+      for (const side of ['buy', 'sell'] as const) {
+        const request = { ticker: 'TSLA', side, amount: side === 'buy' ? '100' : '1' };
+        const normal = await getQuote(request);
+        const option = normal.routes[0];
+        const plan = planFromOption(option, side);
+        const check = (floor = BigInt(option.minOutRaw)) =>
+          requoteGuard(plan, BigInt(option.swapInRaw), floor, side, option.kerbFee.bps, option);
+        const unsafe = await getQuote({ ...request, slippageBps: 500 });
+        expect(unsafe.routes).toHaveLength(0);
+        expect(unsafe.refusals.some(r => r.code === 'UNSAFE_MINIMUM')).toBe(true);
+        await expect(check(1n)).rejects.toMatchObject({ code: 'UNSAFE_MINIMUM' });
+        halt = true;
+        await expect(getQuote(request)).rejects.toMatchObject({ code: 'TRADING_HALT' });
+        await expect(check()).rejects.toMatchObject({ code: 'TRADING_HALT' });
+        halt = false;
+        wideReference = true;
+        await expect(getQuote(request)).rejects.toMatchObject({ code: 'REFERENCE_SPREAD' });
+        await expect(check()).rejects.toMatchObject({ code: 'REFERENCE_SPREAD' });
+        wideReference = false;
+      }
+    } finally {
+      halt = false; wideReference = false; shareMarkMode = 'stale';
     }
   });
 

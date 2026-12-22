@@ -4,6 +4,7 @@ import { OfferLine } from './OfferLine';
 import type { Asset, Quote } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
 import { decimal } from '../live';
+import { QuoteChecks } from './QuoteChecks';
 import {
   issuerName,
   quoteRefusalMessage,
@@ -83,6 +84,8 @@ export function ComparisonAnalysis({
   const showRef = reference && stocks;
   return (
     <section className="desk-analysis" aria-label="Issuer offers" aria-busy={!!pending}>
+      <QuoteChecks wide={wide} refusals={unavailable} selected={routes.find(r => r.routeId === selectedId)}
+        current={!expired && !loading && !error} />
       <div className="deal-columns">
         <span>Issuer<span> and network</span></span>
         <span>{cost ? 'Network fee' : 'Price / ' + unit}</span>
@@ -147,11 +150,6 @@ export function ComparisonAnalysis({
         {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
         {stocks && !noPrices && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
         {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}
-      {wide && (
-        <p className="spread-warning" role="status">
-          Prices differ by more than 3%. Check liquidity and fees before comparing these estimates.
-        </p>
-      )}
       {noPrices && count > 0 && <p role="status">{missing}</p>}
       {other && prices.length > 0 && (
         <p className="analysis-note">

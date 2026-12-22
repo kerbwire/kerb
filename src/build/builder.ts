@@ -18,6 +18,7 @@ import { getQuoteById } from '../db/repo';
 import { enumerateRoutes, routeKey as routeKeyOf, type RoutePlan } from '../venues/plan';
 import { quotePlan } from '../venues/routes';
 import { checkPriceImpact, freshShareMarkMid, QuoteError, REFERENCE_UNAVAILABLE_MSG, resolveChainlinkBackupRef, type RouteOption } from '../quote/engine';
+import { blockedReference, minimumMessage, protectedMinimum } from '../quote/protection';
 import { getShareMark } from '../marks/robinhood';
 import { premiumBps, pricePerShare, raw, sharesPerToken, toShares, toTokenAmount } from '../normalize/units';
 import { encodeSwap, payloadHash, permitTypedData, type PermitSingle, type SwapIntent } from './encode';
@@ -101,6 +102,8 @@ export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigi
     ? toTokenAmount(raw(swapIn), USDG_DECIMALS).div(toShares(raw(q.amountOut), found.listing.decimals, m))
     : toTokenAmount(raw(q.amountOut), USDG_DECIMALS).div(toShares(raw(swapIn), found.listing.decimals, m));
   const ref = await getShareMark(found.ticker.ticker);
+  const blocked = blockedReference(ref, env().POOL_SANITY_BPS);
+  if (blocked) throw new BuildError(blocked.code, blocked.message, 409);
   let effectiveRefMid = freshShareMarkMid(ref);
   if (!effectiveRefMid) {
     effectiveRefMid = await resolveChainlinkBackupRef(found.ticker);
@@ -118,6 +121,10 @@ export async function requoteGuard(plan: RoutePlan, swapIn: bigint, minOut: bigi
     } else if (Math.abs(prem) > env().POOL_SANITY_BPS) {
       throw new BuildError('PRICE_SANITY_FAILED', `Execution price is ${prem} bps from the reference price; refusing.`, 409);
     }
+  }
+  if (effectiveRefMid && !protectedMinimum(side, side === 'buy' ? BigInt(option.totalInRaw) : swapIn,
+      minOut, found.listing.decimals, m, effectiveRefMid, env().POOL_SANITY_BPS)) {
+    throw new BuildError('UNSAFE_MINIMUM', minimumMessage, 409);
   }
   try {
     await checkPriceImpact(plan, swapIn, q.amountOut, found.listing, m, effectiveRefMid, execPx);

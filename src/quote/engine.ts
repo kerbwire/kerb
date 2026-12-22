@@ -7,6 +7,7 @@
  */
 import { parseUnits, type Address } from 'viem';
 import { randomUUID } from 'node:crypto';
+import { blockedReference, currentObservation, minimumMessage, protectedMinimum } from './protection';
 import { env, effectiveFeeBps } from '../config/env';
 import { ADDR, USDG_DECIMALS } from '../config/constants';
 import { getTicker, listingId, type Listing, type TickerEntry } from '../config/registry';
@@ -23,11 +24,11 @@ import {
 
 export type Flag =
   | 'CORPORATE_ACTION_PENDING' | 'REFERENCE_STALE' | 'REFERENCE_UNAVAILABLE' | 'PREMIUM_HIGH' | 'DISCOUNT_HIGH'
-  | 'IMPACT_HIGH' | 'TRADING_HALT' | 'ISSUER_SESSION_CLOSED' | 'ONDO_COMPLIANCE_CHECKED_ON_TRANSFER';
+  | 'IMPACT_HIGH' | 'REFERENCE_SPREAD' | 'TRADING_HALT' | 'ISSUER_SESSION_CLOSED' | 'ONDO_COMPLIANCE_CHECKED_ON_TRANSFER';
 
 export type RefusalCode =
   | 'NORMALIZATION_UNVERIFIED' | 'TOKEN_PAUSED' | 'NO_ROUTE' | 'PRICE_SANITY_FAILED' | 'IMPACT_TOO_HIGH' | 'IMPACT_CHECK_FAILED'
-  | 'AMOUNT_TOO_LARGE' | 'AMOUNT_TOO_SMALL' | 'CONVERSION_READ_FAILED' | 'TICKER_NOT_ENABLED';
+  | 'UNSAFE_MINIMUM' | 'AMOUNT_TOO_LARGE' | 'AMOUNT_TOO_SMALL' | 'CONVERSION_READ_FAILED' | 'TICKER_NOT_ENABLED';
 
 export interface QuoteRequest {
   ticker: string;
@@ -95,7 +96,8 @@ export const CHAINLINK_BACKUP_STALE_S = 3600;
 export const REFERENCE_UNAVAILABLE_MSG = 'Fresh underlying reference price is required for executable quotes; try again later.';
 
 export function freshShareMarkMid(ref: ShareMark | null): PricePerShare | null {
-  if (!ref || !Number.isFinite(ref.staleSeconds) || ref.staleSeconds < 0 || ref.staleSeconds > REF_STALE_S) return null;
+  if (!ref || !Number.isFinite(ref.staleSeconds) || ref.staleSeconds < 0 || ref.staleSeconds > REF_STALE_S ||
+      !currentObservation(ref.generatedAt, REF_STALE_S)) return null;
   const mid = pricePerShare(ref.mid);
   return mid.isFinite() && mid.gt(0) ? mid : null;
 }
@@ -111,7 +113,8 @@ export async function resolveChainlinkBackupRef(
     const lid = listingId(l);
     const m = preReadMarks?.has(lid) ? preReadMarks.get(lid)! : await readTokenMark(l.chainlinkFeed);
     preReadMarks?.set(lid, m);
-    if (!m || !Number.isFinite(m.staleSeconds) || m.staleSeconds < 0 || m.staleSeconds > CHAINLINK_BACKUP_STALE_S || !m.price.isFinite() || m.price.lte(0)) {
+    if (!m || !Number.isFinite(m.staleSeconds) || m.staleSeconds < 0 || m.staleSeconds > CHAINLINK_BACKUP_STALE_S ||
+        !currentObservation(m.updatedAt, CHAINLINK_BACKUP_STALE_S) || !m.price.isFinite() || m.price.lte(0)) {
       continue;
     }
     let conv: ConversionState | null = preReadConversions?.get(lid) ?? null;
@@ -119,7 +122,7 @@ export async function resolveChainlinkBackupRef(
       conv = await readConversion(l).catch(() => null);
       if (conv) preReadConversions?.set(lid, conv);
     }
-    if (!conv) continue;
+    if (!conv || conv.pending || conv.paused) continue;
     const perShare = perTokenToPerShare(m.price, conv.sharesPerToken);
     if (perShare.isFinite() && perShare.gt(0)) return perShare;
   }
@@ -159,11 +162,14 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
   if (req.side === 'buy' && amount.gt(e.MAX_TRADE_USD)) throw new QuoteError('AMOUNT_TOO_LARGE', `max ${e.MAX_TRADE_USD} USD per trade`);
   if (req.side === 'buy' && amount.lt(1)) throw new QuoteError('AMOUNT_TOO_SMALL', 'minimum 1 USD');
 
+  const started = Date.now();
   const shared = e.DATA_ONLY ? board : undefined;
   const [ref, [gasPrice, ethPx]] = await Promise.all([
     shared ? shared.mark(t.ticker) : getShareMark(t.ticker),
     shared ? shared.gas() : Promise.all([rhcClient().getGasPrice(), ethUsd()]),
   ]);
+  const blocked = blockedReference(ref, e.POOL_SANITY_BPS);
+  if (!e.DATA_ONLY && blocked) throw new QuoteError(blocked.code, blocked.message, { status: 409 });
   const refMid = freshShareMarkMid(ref);
   const chainlinkMarks = new Map<string, TokenMark | null>();
   const rhConversions = new Map<string, ConversionState>();
@@ -203,7 +209,7 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     if (!good.length) {
       const refUnavailable = bad.find((b) => b.error instanceof QuoteError && b.error.code === 'REFERENCE_UNAVAILABLE');
       if (refUnavailable) throw refUnavailable.error;
-      const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'IMPACT_CHECK_FAILED', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
+      const sanity = bad.find((b) => b.error instanceof QuoteError && ['PRICE_SANITY_FAILED', 'IMPACT_TOO_HIGH', 'IMPACT_CHECK_FAILED', 'UNSAFE_MINIMUM', 'AMOUNT_TOO_LARGE', 'AMOUNT_TOO_SMALL'].includes(b.error.code));
       if (sanity) return refuse((sanity.error as QuoteError).code as RefusalCode, sanity.error.message);
       return refuse('NO_ROUTE', 'Every route for this listing failed to quote.');
     }
@@ -211,6 +217,7 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     const best = good[0];
     if (rhAsset && !Object.values(rhAsset.tradingCapabilities ?? {}).some((c) => c.fractional === 'TRADING_STATUS_TRADABLE')) best.flags.push('ISSUER_SESSION_CLOSED');
     if (ref?.isTradingHalt) best.flags.push('TRADING_HALT');
+    if (blocked?.code === 'REFERENCE_SPREAD') best.flags.push('REFERENCE_SPREAD');
     routes.push(best);
   }));
 
@@ -225,6 +232,9 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
   }
 
   const now = Date.now();
+  if (now < started || now - started >= QUOTE_TTL_MS) {
+    throw new QuoteError('QUOTE_EXPIRED', 'The price took too long to verify. Refresh the quote.', { status: 409 });
+  }
   return {
     quoteId: `q_${randomUUID()}`,
     ticker: t.ticker,
@@ -232,8 +242,8 @@ export async function getQuote(req: QuoteRequest, board?: ReturnType<typeof boar
     side: req.side,
     amount: amount.toString(),
     slippageBps,
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + QUOTE_TTL_MS).toISOString(),
+    createdAt: new Date(started).toISOString(),
+    expiresAt: new Date(started + QUOTE_TTL_MS).toISOString(),
     routes,
     refusals,
     reference: ref ? { source: ref.source, basis: 'per_share', bid: ref.bid.toString(), ask: ref.ask.toString(), mid: ref.mid.toString(), generatedAt: ref.generatedAt, staleSeconds: ref.staleSeconds } : null,
@@ -326,6 +336,10 @@ async function priceRoute(
     if (signed > 150) flags.push(req.side === 'buy' ? 'PREMIUM_HIGH' : 'DISCOUNT_HIGH');
   }
 
+  if (!e.DATA_ONLY && effectiveRefMid &&
+      !protectedMinimum(req.side, totalIn, minOut, listing.decimals, m, effectiveRefMid, e.POOL_SANITY_BPS)) {
+    throw new QuoteError('UNSAFE_MINIMUM', minimumMessage);
+  }
   const impact = await checkPriceImpact(plan, swapIn, expectedOut, listing, m, effectiveRefMid, execPx);
   if (impact !== null && impact > e.MAX_IMPACT_BPS / 2) flags.push('IMPACT_HIGH');
 
@@ -388,9 +402,10 @@ export async function checkPriceImpact(
     if (pq.amountOut <= 0n) throw new Error('invalid probe rate');
     const probeRate = new Decimal(pq.amountOut.toString()).div(probeIn.toString());
     const rate = new Decimal(expectedOut.toString()).div(swapIn.toString());
-    const impact = probeRate.div(rate).minus(1).mul(10_000).toDecimalPlaces(1).toNumber();
-    if (!Number.isFinite(impact)) throw new Error('invalid price impact');
-    if (impact > env().MAX_IMPACT_BPS) throw new QuoteError('IMPACT_TOO_HIGH', `Price impact ${impact} bps exceeds ${env().MAX_IMPACT_BPS} bps; try a smaller amount.`);
+    const delta = probeRate.div(rate).minus(1).mul(10_000);
+    const impact = delta.toDecimalPlaces(1, Decimal.ROUND_UP).toNumber();
+    if (!Number.isFinite(impact) || delta.lt(-env().MAX_IMPACT_BPS)) throw new Error('inconsistent route rates');
+    if (delta.gt(env().MAX_IMPACT_BPS)) throw new QuoteError('IMPACT_TOO_HIGH', `Price impact ${impact} bps exceeds ${env().MAX_IMPACT_BPS} bps; try a smaller amount.`);
     return impact;
   } catch (cause) {
     if (cause instanceof QuoteError) throw cause;

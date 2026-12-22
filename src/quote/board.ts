@@ -13,6 +13,7 @@ const SHORT_REASON: Record<string, string> = {
   NORMALIZATION_UNVERIFIED: 'shares-per-token not published on-chain yet',
   TOKEN_PAUSED: 'paused by the issuer',
   NO_ROUTE: 'no verified pool',
+  UNSAFE_MINIMUM: 'minimum output too low after costs',
   PRICE_SANITY_FAILED: 'pool price far from the market',
   IMPACT_TOO_HIGH: 'pool too thin at this size',
   IMPACT_CHECK_FAILED: 'price impact could not be verified; try again later',

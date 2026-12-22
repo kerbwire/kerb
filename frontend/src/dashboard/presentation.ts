@@ -12,10 +12,15 @@ export function quoteRefusalMessage(code: string) {
     case 'AMOUNT_TOO_LARGE': return 'Amount exceeds the trading limit. Try a smaller amount.';
     case 'AMOUNT_TOO_SMALL': return 'Amount is too small for this route. Try a larger amount.';
     case 'IMPACT_TOO_HIGH': return 'This amount would move the price too much. Try a smaller amount.';
+    case 'UNSAFE_MINIMUM': return 'The minimum after fees and slippage is too low. Reduce the amount or tolerance.';
+    case 'TRADING_HALT': return 'Trading in the underlying share is halted.';
+    case 'REFERENCE_SPREAD': return 'The reference bid and ask are too far apart. Wait for a reliable price.';
+    case 'REFERENCE_UNAVAILABLE': return 'A fresh share price is required. Try refreshing in a moment.';
+    case 'QUOTE_EXPIRED': return 'The price took too long to verify. Refresh the quote.';
     case 'NORMALIZATION_UNVERIFIED':
     case 'CONVERSION_READ_FAILED': return 'Unable to verify how many shares each token represents.';
-    case 'PRICE_SANITY_FAILED':
-    case 'IMPACT_CHECK_FAILED': return 'The route did not pass price checks.';
+    case 'PRICE_SANITY_FAILED': return 'The pool price is too far from the share reference.';
+    case 'IMPACT_CHECK_FAILED': return 'There is no reliable liquidity check for this size. Try again later.';
     case 'TICKER_NOT_ENABLED': return 'Trading is unavailable for this asset.';
     default: return 'No trade route is available for this amount.';
   }
@@ -28,6 +33,7 @@ const quoteFlagMessages: Record<string, string> = {
   PREMIUM_HIGH: 'The quoted price has a high premium to the reference price.',
   DISCOUNT_HIGH: 'The quoted price has a high discount to the reference price.',
   IMPACT_HIGH: 'The estimated price impact is high.',
+  REFERENCE_SPREAD: 'The reference bid and ask are unusually far apart.',
   TRADING_HALT: 'Trading in the underlying is halted.',
   ISSUER_SESSION_CLOSED: 'The issuer trading session is closed.',
   ONDO_COMPLIANCE_CHECKED_ON_TRANSFER: 'Ondo transfer restrictions are checked on-chain. The exact swap simulation for the connected wallet must pass before sending.',
@@ -50,6 +56,9 @@ export function quoteFailure(error: unknown, side: 'buy' | 'sell') {
   }
   if (error instanceof ApiError && error.code === 'BAD_REQUEST' && /amount/i.test(error.message)) {
     return { field: true, retry: false, message: 'Enter a valid amount.' };
+  }
+  if (error instanceof ApiError && ['QUOTE_EXPIRED', 'TRADING_HALT', 'REFERENCE_UNAVAILABLE', 'REFERENCE_SPREAD', 'UNSAFE_MINIMUM'].includes(error.code)) {
+    return { field: false, retry: true, message: quoteRefusalMessage(error.code) };
   }
   const retry = !(error instanceof ApiError) || error.status === 429 || error.status >= 500;
   return { field: false, retry, message: error instanceof ApiError && error.status === 451 ? 'Trading is not offered in your region.' : retry ? 'Quote unavailable. Try refreshing the quote.' : 'No quote for this amount. Check the amount or try another asset.' };

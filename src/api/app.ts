@@ -440,7 +440,7 @@ export function createApp(references = readReferenceCatalog) {
     const gate = await checkExecutionGate({ country: countryFromHeaders(c.req.raw.headers), wallet: body.wallet, attestation: body.attestation });
     const quote = await getQuoteById(body.quoteId);
     if (!quote) throw new BuildError('QUOTE_NOT_FOUND', 'unknown quote', 404);
-    if (Date.parse(quote.expiresAt) < Date.now()) throw new BuildError('QUOTE_EXPIRED', 'quote expired; request a fresh one', 409);
+    if (!(Date.parse(quote.expiresAt) > Date.now())) throw new BuildError('QUOTE_EXPIRED', 'quote expired; request a fresh one', 409);
     const opt = quote.routes.find((r) => r.routeId === body.routeId);
     if (!opt) throw new BuildError('ROUTE_NOT_FOUND', 'route not in this quote', 404);
     const b = newBuild({ quoteId: quote.quoteId, opt, side: quote.side, user: body.wallet, eligibilitySnapshot: gate.snapshot, ttlMs: 30 * 60_000 });
