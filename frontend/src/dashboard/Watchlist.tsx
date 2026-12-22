@@ -5,9 +5,10 @@ import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
 import { WatchlistBackup } from './WatchlistBackup';
 import { WatchPlot } from './PriceHistory';
-import { BoardNotice, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
+import { BoardNotice, Filter, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
 import { ReferenceDetail } from './ReferenceDetail';
 import { isReference } from './references';
+import { orderWatchlist, watchOrders, type WatchOrder } from './watchOrder';
 
 function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) {
   const { data, since, range, retry } = chart;
@@ -30,6 +31,7 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
 export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences, alertTools, onSave }: DirectoryProps & { loadingReferences?: boolean; alertTools?: ReactNode; onSave?: (next: string[]) => void }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [order, setOrder] = useState<WatchOrder>('Saved order');
   const [selection, setSelection] = useState('');
   const prices = useRef<HTMLElement>(null);
   const markFor = useDirectoryMarks({ board, boardLoading, boardError });
@@ -57,6 +59,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const asset = shown.find(a => a.ticker === selection)
     ?? (discovering ? shown.find(a => a.ticker === 'NVDA') : undefined)
     ?? shown[0] ?? candidates[0];
+  const ordered = discovering ? shown : orderWatchlist(shown, order, markFor);
   const referenceOnly = asset && isReference(asset);
   const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
@@ -68,7 +71,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
         <div className="watch-label">
           <h2>{count}</h2>
           {onSave && <WatchlistBackup assets={assets} watch={watch} loading={loadingReferences} onSave={onSave}/>}
-          <span>Reference price</span>
+          {discovering && <span>Reference price</span>}
         </div>
         <SearchBox id="watch-query" value={search} onChange={setSearch} label="Search watchlist" placeholder="Find a saved ticker" />
         <button className="watch-open-search" aria-label="Toggle search" aria-expanded={searchOpen} onClick={() => {
@@ -79,12 +82,16 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
         {alertTools}
         <a href="/dashboard" className="desk-outline" aria-label="Add assets"><span>Add</span><Plus size={17} /></a>
       </div>
+      {!discovering && <div className="watch-order">
+        <Filter label="Sort watchlist" values={watchOrders} value={order} onChange={value => setOrder(value as WatchOrder)}/>
+        <span>Reference price</span>
+      </div>}
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? 'Saved assets unavailable.' : 'Your watchlist is empty.'}</strong> Star an asset to save it here.
       </div>}
       <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? 'Suggested assets' : 'Saved assets'}>
-        {shown.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
+        {ordered.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
             <span className="watch-symbol"><strong>{item.ticker}</strong>{item.ticker !== item.name.toUpperCase() && <small title={item.name}>{item.name}</small>}</span>

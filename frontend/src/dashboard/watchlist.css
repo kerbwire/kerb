@@ -106,3 +106,15 @@
   .watch-row .desk-star { width: 40px }
   .watch-row .desk-star svg { width: 18px }
 }
+
+.watch-order {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 4px 8px; gap: 4px; color: var(--dim); font-size: 13px; border-bottom: 1px solid var(--rule);
+}
+.watch-order .desk-filter { font-size: 14px; color: var(--teal) }
+.watch-order .desk-filter select { padding: 0 24px 0 0; border: 0; border-radius: 4px; height: 38px }
+.watch-order .desk-filter svg { right: 2px }
+@media (max-width: 800px) {
+  .watch-order { padding: 0 2px }
+  .watch-order .desk-filter select { height: 44px }
+}
