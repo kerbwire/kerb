@@ -118,7 +118,7 @@ Open [Compare TSLA](http://127.0.0.1:8787/dashboard/compare?ticker=TSLA). Kerb s
 
 **Robinhood Chain** · The [registry](src/config/registry.rhc.json) lists 26 tokens covering 15 tickers. Eleven have both Robinhood and Ondo listings. Eligible users can review USDG swaps through Uniswap v3 and v4.
 
-**Ethereum and Solana** · [Additional markets](docs/MARKETS.md) supply comparison prices only. Kerb does not bridge funds between networks.
+**Ethereum, Solana, BNB Chain and Base** · [Additional markets](docs/MARKETS.md) supply comparison prices only. Kerb does not bridge funds between networks.
 
 **Apps and agents** · The [TypeScript SDK](sdk/README.md) surfaces partial results when providers fail. [Read-only MCP tools](docs/MARKETS.md#agent-examples) can open an issuer-specific review link. They cannot sign or broadcast a trade.
 

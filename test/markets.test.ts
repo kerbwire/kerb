@@ -10,7 +10,7 @@ test('only known markets and pinned issuer deployments resolve', () => {
   expect(resolveMarket('NVDAx', [])).toBeUndefined();
   expect(resolveMarket('PAXG', [])).toBe('XAU');
   expect(resolveMarket('SYRUP', [])).toBeUndefined();
-  expect(listings('NVDA').map((row) => row.network)).toEqual(['Solana', 'Ethereum']);
+  expect(listings('NVDA').map((row) => row.network)).toEqual(['Solana', 'Ethereum', 'BNB Chain', 'Solana', 'Ethereum', 'BNB Chain']);
   expect(listings('XAU').every((row) => row.comparisonOnly)).toBeTrue();
   for (const amount of ['', 'oops', '1e5', '0', '-1', '5001', '0.0000001'])
     expect(comparisonInput.safeParse({ ticker: 'XAU', amount, side: 'buy' }).success).toBeFalse();

@@ -185,7 +185,7 @@ export function buildMcpServer(): McpServer {
 
   server.registerTool('kerb_compare_markets', {
     title: 'Compare live markets',
-    description: `Compare an enabled stock or ETF, XAU (gold), USDY or syrupUSDC. Buy in dollars or sell in underlying units. Ethereum and Solana quotes are for comparison only. Check timestamps and missing results. ${NOT_ADVICE}`,
+    description: `Compare an enabled stock or ETF, XAU (gold), USDY or syrupUSDC. Buy in dollars or sell in underlying units. Ethereum, BNB Chain (Binance-Peg USDC), Solana and Base (syrupUSDC) quotes are for comparison only. Check timestamps and missing results. ${NOT_ADVICE}`,
     inputSchema: comparisonInput.shape,
     annotations: READ_ONLY,
   }, async (args) => run(async () => {

@@ -13,7 +13,7 @@ import { needsIssuerBoard, readStartupConfig } from './dashboard/marketRequests'
 import { findReference, referenceAssets, ReferenceContext, useReferenceCatalog } from './dashboard/references';
 import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } from './dashboard/Markets';
 import { parseReview, type Review } from '../../src/markets/review';
-import { extraAssets, resolveMarket } from '../../src/markets/model';
+import { extraAssets, offerKey, resolveMarket } from '../../src/markets/model';
 import { SelectedOffer } from './dashboard/SelectedOffer';
 import { PriceRanking } from './dashboard/PriceRanking';
 import { ComparisonAnalysis } from './dashboard/ComparisonAnalysis';
@@ -75,7 +75,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const [walletOpen, setWalletOpen] = useState(false), [buildOpen, setBuildOpen] = useState(false);
  const [notice, setNotice] = useState('');
  const [watch, setWatch] = useState<string[]>(() => readLocal('kerb-watchlist', [], (v): v is string[] => Array.isArray(v) && v.every(t => typeof t === 'string')));
- const [choice,setChoice] = useState<{key:string;address:string}|null>(null);
+ const [choice,setChoice] = useState<{key:string;id:string}|null>(null);
  const [more,setMore] = useState(false);
  const [quoteOpen, setQuoteOpen] = useState(false);
  useEffect(() => { setQuoteOpen(false) }, [page, query, side]);
@@ -139,8 +139,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const displayReference = priceStatus ? null : reference;
  const displayedStatus = extra || invalidAmount || waitingForPrice ? null : priceStatus;
  const external = useOtherMarkets(ticker,side,quoteAmount,quoteRefresh,page==='/compare' && !!ticker && !invalidAmount && !sellTarget);
- const picked = choice?.key===ticker && !sellTarget ? choice.address : '';
- const outside = external.data?.offers.find(o=>o.address===picked) ?? (extra && !picked ? external.data?.offers.find(o=>o.result) : undefined);
+ const picked = choice?.key===ticker && !sellTarget ? choice.id : '';
+ const outside = external.data?.offers.find(o=>offerKey(o)===picked) ?? (extra && !picked ? external.data?.offers.find(o=>o.result) : undefined);
  const comparing = !!extra || !!picked;
  const selected = comparing || invalidAmount ? null : quote?.routes.find(r => r.routeId === selectedId) || null;
  const expired = !!quote && (!Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= now);
@@ -297,7 +297,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
       loading={quoting||external.loading} refresh={refreshQuotes} error={amountError}/>
       <ComparisonAnalysis asset={asset} quote={quote} reference={displayReference} selectedId={comparing?'':selectedId}
        onSelect={id=>{setChoice(null);selectRoute(id)}} loading={quoting} error={quoteError?.message || ''} priceLoading={waitingForPrice} statusAnnounced={!!displayedStatus} expired={expired}
-       other={{...external,active:outside?.address??picked,pick:address=>setChoice({key:ticker,address}),now}} side={side} unit={unit} />
+       other={{...external,active:outside?offerKey(outside):picked,pick:id=>setChoice({key:ticker,id}),now}} side={side} unit={unit} />
      </div>
      {quoteError && !quoteError.field && !quoteOpen && !quote && <p role="alert" className="field-error">{quoteError.message}</p>}
      {quoteState?.key === quoteKey && quoteState.chooseAgain && !comparing && <p className="notice" role="status">{reselectionMessage(quoteBlocked ? null : quote, unavailableIssuer)}</p>}

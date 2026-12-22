@@ -29,7 +29,7 @@ const value = z
   .max(130)
   .regex(/^\d+(\.\d+)?$/);
 const offer = z.object({
-  network: z.enum(['Ethereum', 'Solana']),
+  network: z.enum(['Ethereum', 'Solana', 'BNB Chain', 'Base']),
   source: z.enum(['KyberSwap', 'Jupiter']),
   issuer: z.string(),
   symbol: z.string(),
@@ -57,6 +57,10 @@ export const marketsSchema = z.object({
 });
 export type Markets = z.infer<typeof marketsSchema>;
 export type Offer = Markets['offers'][number];
+
+// Several xStocks have the same EVM address on multiple chains.
+export const offerKey = (o: Pick<Offer, 'network' | 'address'>) => o.network + ':' + o.address;
+export const quoteCurrency = (o: Pick<Offer, 'network'>) => o.network === 'BNB Chain' ? 'Binance-Peg USDC' : 'USDC';
 
 // A reference is the underlying security, not a token listing or a tradeable route.
 export const referenceSymbol = z.string().regex(/^[A-Z][A-Z0-9.-]{0,11}$/);

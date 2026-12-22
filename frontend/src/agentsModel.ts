@@ -149,7 +149,7 @@ export const FALLBACK_TOOLS: readonly McpToolDescriptor[] = [
     name: 'kerb_compare_markets',
     title: 'Compare live markets',
     description:
-      'Compare stocks, ETFs, Gold (XAU), USDY, and syrupUSDC across Robinhood Chain, Solana xStocks, and Ethereum Ondo.',
+      'Compare stocks, ETFs, Gold (XAU), USDY, and syrupUSDC across supported networks including Robinhood Chain, Solana, Ethereum, BNB Chain and Base.',
     category: 'Pricing',
     readOnly: true,
   },
@@ -661,7 +661,7 @@ function summarizeCompareMarkets(data: Record<string, unknown>): McpResultSummar
         const outText =
           side === 'buy'
             ? `${formatQuantity(outStr)} ${unitPlural}`
-            : `${formatPrice(outStr)} USDC`;
+            : `${formatPrice(outStr)} ${network === 'BNB Chain' ? 'Binance-Peg USDC' : 'USDC'}`;
         networks.add(network);
         candidates.push({
           label: `${issuer} · ${symbol}`,

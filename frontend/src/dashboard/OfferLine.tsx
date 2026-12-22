@@ -35,7 +35,8 @@ export function OfferLine({ issuer, symbol, network, currency, unit, price, outp
       <span>
         <strong aria-hidden="true" title={issuer + ' · ' + symbol}>{issuer}</strong><span className="sr-only">{issuer} · {symbol}</span>
         {children}
-        <small>{network} · {currency}</small>
+        <small className="offer-chain">{network} · {currency}</small>
+        <small className="offer-token" aria-hidden="true"><span>{symbol} · </span>{currency}</small>
         {route && <small className="offer-path" title={route}>{route}</small>}
       </span>
     </span>

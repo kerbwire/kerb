@@ -75,7 +75,7 @@ test('equivalent amounts reuse one validated comparison and a later throttle inv
     expect(await m.quote('100')).toBeNull();
     expect(await m.quote('100', 'syrupUSDC')).toBeNull();
     expect(m.stats).toMatchObject({ rpc: 1, venue: 2 });
-    expect(m.warnings).toEqual([['[markets] Ethereum comparison unavailable', 'venue', 'rate-limited']]);
+    expect(m.warnings).toEqual([['[markets] EVM comparison unavailable', 'venue', 'rate-limited']]);
   } finally { m.restore(); }
 });
 
@@ -85,7 +85,7 @@ test('the first dRPC rate limit suppresses both queued work and transport retrie
     m.config.rpcStatus = 429;
     expect(await Promise.all([m.quote('1'), m.quote('2'), m.quote('3')])).toEqual([null,null,null]);
     expect(m.stats).toMatchObject({ rpc: 1, venue: 0 });
-    expect(m.warnings).toEqual([['[markets] Ethereum comparison unavailable', 'metadata', 'rate-limited']]);
+    expect(m.warnings).toEqual([['[markets] EVM comparison unavailable', 'metadata', 'rate-limited']]);
   } finally { m.restore(); }
 });
 
@@ -101,8 +101,8 @@ test('mismatched metadata and mismatched venue size cannot enter the price cache
     expect((await m.quote('100'))?.price).toBe('1');
     expect(m.stats).toMatchObject({ rpc: 2, venue: 2 });
     expect(m.warnings).toEqual([
-      ['[markets] Ethereum comparison unavailable', 'metadata', 'invalid'],
-      ['[markets] Ethereum comparison unavailable', 'venue', 'invalid'],
+      ['[markets] EVM comparison unavailable', 'metadata', 'invalid'],
+      ['[markets] EVM comparison unavailable', 'venue', 'invalid'],
     ]);
   } finally { m.restore(); }
 });
@@ -117,6 +117,6 @@ test('a venue outage leaves only fixed, rate-limited diagnostic categories', asy
     await m.quote('9');
     expect(await m.quote('17')).toBeNull();
     expect(m.stats).toMatchObject({ rpc: 1, venue: 3 });
-    expect(m.warnings).toEqual([['[markets] Ethereum comparison unavailable', 'venue', 'service']]);
+    expect(m.warnings).toEqual([['[markets] EVM comparison unavailable', 'venue', 'service']]);
   } finally { m.restore(); }
 });

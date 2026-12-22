@@ -2,7 +2,7 @@
 
 [Comparison release v0.3.0](https://github.com/kerbwire/kerb/releases/tag/v0.3.0) · [Access and control](CONTROLS.md) · [Source verification results](evidence/README.md). Listing an address here does not verify its code or current administrator.
 
-Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. Ethereum and Solana comparisons use KyberSwap and Jupiter. BNB supplies oracle data.
+Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. KyberSwap comparisons use Ethereum, BNB Smart Chain and Base. Jupiter comparisons use Solana. BNB also supplies oracle data.
 
 The user signs wallet actions. Operators control routing and pauses. Fee recipients collect fees and receipt signers attest to records. Their deployment-specific public addresses are reported by `GET /v1/config` when configured. Check them independently. See [authorities](../SECURITY.md#kerb-authorities).
 
@@ -40,11 +40,14 @@ The user signs wallet actions. Operators control routing and pauses. Fee recipie
 | Robinhood Chain 4663 | Robinhood token beacon pin | [`0xe10b6f6B275de231345c20D14Ab812db62151b00`](https://robin.etherscan.io/address/0xe10b6f6B275de231345c20D14Ab812db62151b00) |
 | Robinhood Chain 4663 | Robinhood implementation pin | [`0xb35490d6f9163DE4F80d88dc75c3516eb64C5aE2`](https://robin.etherscan.io/address/0xb35490d6f9163DE4F80d88dc75c3516eb64C5aE2) |
 | Ethereum 1 | USDC · comparison currency | [`0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`](https://etherscan.io/address/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48) |
+| BNB Smart Chain 56 | Binance-Peg USDC · comparison currency | [`0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d`](https://bscscan.com/address/0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d) |
+| Base 8453 | USDC · comparison currency | [`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`](https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913) |
 | Solana mainnet | USDC · comparison currency | [`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`](https://explorer.solana.com/address/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v) |
 | Solana mainnet | Token-2022 · mint program | [`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`](https://explorer.solana.com/address/TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb) |
 | Ethereum 1 | PAXG · Paxos Gold | [`0x45804880De22913dAFE09f4980848ECE6EcbAf78`](https://etherscan.io/address/0x45804880De22913dAFE09f4980848ECE6EcbAf78) |
 | Ethereum 1 | XAUt · Tether Gold | [`0x68749665FF8D2d112Fa859AA293F07A622782F38`](https://etherscan.io/address/0x68749665FF8D2d112Fa859AA293F07A622782F38) |
 | Ethereum 1 | syrupUSDC · Maple | [`0x80ac24aA929eaF5013f6436cdA2a7ba190f5Cc0b`](https://etherscan.io/address/0x80ac24aA929eaF5013f6436cdA2a7ba190f5Cc0b) |
+| Base 8453 | syrupUSDC · Maple | [`0x660975730059246A68521a3e2FBD4740173100f5`](https://basescan.org/address/0x660975730059246A68521a3e2FBD4740173100f5) |
 | Ethereum 1 | USDY · Ondo GM | [`0x96F6eF951840721AdBF46Ac996b59E0235CB985C`](https://etherscan.io/address/0x96F6eF951840721AdBF46Ac996b59E0235CB985C) |
 
 ## Robinhood Chain tokens

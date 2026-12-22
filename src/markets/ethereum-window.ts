@@ -3,7 +3,7 @@ import type { Offer } from './model';
 // Per-process limits for public estimates. No wallet operations or transaction data.
 type Result = Offer['result'];
 type Quote = NonNullable<Result>;
-type WindowOptions = { now?: () => number; wait?: (ms: number) => Promise<void> };
+type WindowOptions = { label?: 'EVM' | 'Solana'; now?: () => number; wait?: (ms: number) => Promise<void> };
 const MIN_GAP = 375; // KyberSwap's public aggregator accepts at most three requests per second.
 const MAX_QUEUE = 4;
 const QUOTE_TTL = 3_000;
@@ -37,7 +37,7 @@ export function ethereumWindow(options: WindowOptions = {}) {
     const at = now(), last = warned.get(key);
     if (last !== undefined && at >= last && at - last < 60_000) return;
     warned.set(key, at);
-    console.warn('[markets] Ethereum comparison unavailable', source, reason);
+    console.warn('[markets] ' + (options.label ?? 'Ethereum') + ' comparison unavailable', source, reason);
   }
 
   function limited(ms: number) {

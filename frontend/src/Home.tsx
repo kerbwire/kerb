@@ -19,7 +19,7 @@ function questions(mode: ReturnType<typeof accessMode>) {
  ['Why compare the same ticker across issuers?', 'One token doesn’t always represent one share. KERB shows the equivalent number of shares so you can compare offers, then shows the token amount you would receive.'],
  ['Do I need a wallet?', routed ? 'You can check your region and compare offers without a wallet. A trade requires a compatible wallet on Robinhood Chain. Never share your private key or recovery phrase.' : 'No. You can compare prices and save a watchlist without a wallet. KERB never needs your private key or recovery phrase.'],
  ['Can I trade across chains?', 'No. Only eligible Robinhood Chain offers support wallet review. Quotes on other networks are for comparison only.'],
- ['Why might a quote be unavailable?', 'Tokens can be paused or lack liquidity. Gold and credit need Ethereum quotes, which can be temporarily unavailable. Try refreshing in a moment.'],
+ ['Why might a quote be unavailable?', 'Tokens can be paused or lack liquidity. Gold and credit rely on external venues, which can be temporarily unavailable. Try refreshing in a moment.'],
  ['Can I trade from this dashboard?', routed
    ? 'Open Compare to check your region. Choose a Robinhood Chain offer and review the amount, fees and minimum output. Only your wallet can sign and submit a trade.'
    : mode === 'data'

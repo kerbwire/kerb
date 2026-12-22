@@ -25,6 +25,7 @@ function capture(source: string, pattern: RegExp) {
 const networks = {
   rhc: ['Robinhood Chain ' + RHC_CHAIN_ID, 'https://robin.etherscan.io/address/'],
   eth: ['Ethereum 1', 'https://etherscan.io/address/'],
+  base: ['Base 8453', 'https://basescan.org/address/'],
   bnb: ['BNB Smart Chain 56', 'https://bscscan.com/address/'],
   sol: ['Solana mainnet', 'https://explorer.solana.com/address/'],
 } as const;
@@ -57,7 +58,7 @@ const roles: Record<keyof typeof ADDR, [Network, string]> = {
 };
 lines.push('# Integration addresses', '',
   '[Comparison release ' + release + '](https://github.com/kerbwire/kerb/releases/tag/' + release + ') · [Access and control](CONTROLS.md) · [Source verification results](evidence/README.md). Listing an address here does not verify its code or current administrator.',
-  '', 'Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. Ethereum and Solana comparisons use KyberSwap and Jupiter. BNB supplies oracle data.',
+  '', 'Every on-chain entry below belongs to an external integration. This source declares no Kerb-owned smart contracts. Kerb operates off-chain software. Only Robinhood Chain has a wallet execution path. KyberSwap comparisons use Ethereum, BNB Smart Chain and Base. Jupiter comparisons use Solana. BNB also supplies oracle data.',
   '', 'The user signs wallet actions. Operators control routing and pauses. Fee recipients collect fees and receipt signers attest to records. Their deployment-specific public addresses are reported by `GET /v1/config` when configured. Check them independently. See [authorities](../SECURITY.md#kerb-authorities).',
   '', '## Build and scope', '',
   '- [Image](../Dockerfile) uses Bun ' + capture(docker, /oven\/bun:([\d.]+)/) + ', Node ' + capture(docker, /node:([\d.]+)/) + ' and pnpm ' + capture(docker, /pnpm@([\d.]+)/) + '. Use frozen lockfiles and set `KERB_COMMIT` to the full source revision.',
@@ -80,10 +81,12 @@ integration('rhc', 'Chainlink ETH/USD · gas pricing', ETH_USD_FEED);
 integration('rhc', 'Robinhood token beacon pin', capture(canonical, /ROBINHOOD_BEACON\s*=\s*getAddress\(['"](0x\w+)/));
 integration('rhc', 'Robinhood implementation pin', capture(canonical, /ROBINHOOD_IMPLEMENTATION\s*=\s*getAddress\(['"](0x\w+)/));
 integration('eth', 'USDC · comparison currency', capture(compare, /Ethereum:\s*['"](0x\w+)/));
+integration('bnb', 'Binance-Peg USDC · comparison currency', capture(compare, /'BNB Chain':\s*['"](0x\w+)/));
+integration('base', 'USDC · comparison currency', capture(compare, /Base:\s*['"](0x\w+)/));
 integration('sol', 'USDC · comparison currency', capture(compare, /Solana:\s*['"](\w+)/));
 integration('sol', 'Token-2022 · mint program', capture(compare, /owner:\s*z\.literal\(['"](\w+)/));
 for (const asset of extraAssets) {
-  for (const listing of listings(asset.ticker)) integration('eth', listing.symbol + ' · ' + listing.issuer, listing.address);
+  for (const listing of listings(asset.ticker)) integration(listing.network === 'Base' ? 'base' : 'eth', listing.symbol + ' · ' + listing.issuer, listing.address);
 }
 
 table('Robinhood Chain tokens', ['Issuer', 'Token', 'Address', 'Chainlink feed or Ondo compliance']);

@@ -1,4 +1,6 @@
+import { offerKey } from '../../../src/markets/model';
 import { OtherRows } from './Markets';
+import { groupOffers, NetworkLinks } from './NetworkLinks';
 import { useState, type ComponentProps } from 'react';
 import { OfferLine } from './OfferLine';
 import type { Asset, Quote } from '../../../src/client';
@@ -71,11 +73,11 @@ export function ComparisonAnalysis({
   const cost = metric === 'cost';
   const buy = (side ?? quote?.side) === 'buy';
   const routes = quote?.routes ?? [];
-  const offers = other?.data?.offers ?? [];
+  const offers = groupOffers(other?.failed ? [] : other?.data?.offers ?? []);
   const unavailable = (quote?.refusals ?? []).filter((r,i,all) =>
     !routes.some(route => route.listingId === r.listingId) && all.findIndex(v => v.listingId === r.listingId) === i);
   const selected = [...routes.map(r => r.routeId === selectedId), ...unavailable.map(() => false),
-    ...offers.map(o => o.address === other?.active)];
+    ...offers.map(o => offerKey(o) === other?.active)];
   const count = selected.length;
   const pending = loading || other?.loading;
   const noPrices = !pending && !!other?.data && !prices.length && !routes.length &&
@@ -87,7 +89,7 @@ export function ComparisonAnalysis({
       <QuoteChecks wide={wide} refusals={unavailable} selected={routes.find(r => r.routeId === selectedId)}
         current={!expired && !loading && !error} />
       <div className="deal-columns">
-        <span>Issuer<span> and network</span></span>
+        <span>{offers.length ? 'Network and issuer' : 'Issuer'}</span>
         <span>{cost ? 'Network fee' : 'Price / ' + unit}</span>
         <div className="desk-segments" role="group" aria-label="Comparison measure">
           <button aria-pressed={!cost} onClick={() => setMetric('output')}>
@@ -97,17 +99,8 @@ export function ComparisonAnalysis({
         </div>
       </div>
       <div className="deal-offers">
-        {count > 0 ? <div className="offer-stack">
-          <div className="offer-branches" aria-hidden="true">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-              {selected.map((active,i) => {
-                const end = (i + .5) * 100 / count;
-                return <path key={i} data-active={active} vectorEffect="non-scaling-stroke"
-                  d={'M0 50 C44 50 56 ' + end + ' 100 ' + end} />;
-              })}
-            </svg>
-            {selected.map((active,i) => <span key={i} data-active={active} style={{top: (i + .5) * 100 / count + '%'}} />)}
-          </div>
+        {count > 0 ? <div className="offer-stack" data-expanded={count > 4}>
+          <NetworkLinks native={routes.length + unavailable.length} offers={offers} selected={selected}/>
           {!!quote && !!routes.length && <div className="quote-bars">
             {routes.map(route => {
               const price = new Decimal(route.expectedShares).gt(0)
@@ -135,7 +128,7 @@ export function ComparisonAnalysis({
                 unit={unit} price={null} output={null} networkUsd={null} cost={cost} active={false} expired={false}/>
             </button>)}
           </div>}
-          {other && offers.length > 0 && <OtherRows {...other} cost={cost}/>}
+          {other?.data && offers.length > 0 && <OtherRows {...other} data={{ ...other.data, offers }} cost={cost}/>}
         </div> : <div className="deal-loading" role="status">
           {pending ? 'Loading live routes…' : noPrices ? missing : !stocks && other?.failed ? 'Other markets unavailable. Try refreshing.' :
             quote || error || other?.data ? 'No routes available for this amount.' : 'Enter an amount to compare quotes.'}

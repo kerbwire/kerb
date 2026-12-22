@@ -53,7 +53,7 @@ export function DocsPage({ path, config }: { path: string; config?: ApiConfig | 
     <p className="doc-lead">{access} You can compare quotes without a wallet.</p>
     <section id="resolve"><h2>Start with the underlying.</h2>
      <p>Kerb compares Robinhood Stock Tokens and Ondo tokens on Robinhood Chain. Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied. A matching symbol alone does not establish an authentic contract. Check the issuer, contract and conversion model.</p>
-     <p>Where available, Compare also checks xStocks on Solana and Ondo on Ethereum. Gold (XAU), Maple credit (syrupUSDC) and Ondo yield (USDY) are for comparison only.</p>
+     <p>Compare also checks xStocks and Ondo on Solana, Ethereum and BNB Chain where available. Maple vault shares (syrupUSDC) are listed on Ethereum and Base. Gold (XAU) and Ondo yield (USDY) use Ethereum. These markets are comparison only.</p>
      {catalog && <p>Choose <strong>Reference only</strong> for additional stocks. Robinhood provides the bid and ask per underlying share. The midpoint is their average. Check the observation time and any stale or halted label. These prices are for comparison only. They have no issuer quote or order route.</p>}
     </section>
     <section id="price"><h2>Compare what the quote buys.</h2>

@@ -20,10 +20,12 @@ import { extraAssets, resolveMarket, type Markets, type Offer } from './model';
 import pins from './pins.json';
 
 // Issuer lists pinned by underlying ISIN, not by ticker alone. See docs/MARKETS.md.
-type Pin = { isin: string; mint: string; ethereum?: string; bsc?: string };
+type Pin = { isin: string; mint: string; ethereum?: string; bsc?: string; ondoMint?: string; xstockEvm: string };
 type Listing = Omit<Offer, 'result'> & { decimals: number; oracle?: Address };
 const USDC = {
   Ethereum: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  'BNB Chain': '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', // Binance-Peg USDC, 18 decimals
+  Base: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
   Solana: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
 };
 const eth = (symbol: string, issuer: string, address: string, decimals: number, oracle?: Address): Listing => ({
@@ -36,12 +38,13 @@ const eth = (symbol: string, issuer: string, address: string, decimals: number, 
   decimals,
   oracle,
 });
+const baseVault: Listing = { ...eth('syrupUSDC', 'Maple', '0x660975730059246a68521a3e2fbd4740173100f5', 6), network: 'Base' };
 const other: Record<string, Listing[]> = {
   XAU: [
     eth('PAXG', 'Paxos Gold', '0x45804880de22913dafe09f4980848ece6ecbaf78', 18),
     eth('XAUt', 'Tether Gold', '0x68749665ff8d2d112fa859aa293f07a622782f38', 6),
   ],
-  syrupUSDC: [eth('syrupUSDC', 'Maple', '0x80ac24aa929eaf5013f6436cda2a7ba190f5cc0b', 6)],
+  syrupUSDC: [eth('syrupUSDC', 'Maple', '0x80ac24aa929eaf5013f6436cda2a7ba190f5cc0b', 6), baseVault],
   USDY: [eth('USDY', 'Ondo GM', '0x96f6ef951840721adbf46ac996b59e0235cb985c', 18)],
 };
 export function listings(ticker: string): Listing[] {
@@ -60,7 +63,16 @@ export function listings(ticker: string): Listing[] {
       comparisonOnly: true,
     },
   ];
-  if (pin.ethereum && pin.bsc) rows.push(eth(ticker + 'on', 'Ondo GM', pin.ethereum, 18, pin.bsc as Address));
+  if (pin.ethereum && pin.bsc) {
+    rows.push(eth(ticker + 'on', 'Ondo GM', pin.ethereum, 18, pin.bsc as Address));
+    rows.push({ ...eth(ticker + 'on', 'Ondo GM', pin.bsc, 18, pin.bsc as Address), network: 'BNB Chain' });
+    if (pin.ondoMint) rows.push({ network: 'Solana', source: 'Jupiter', issuer: 'Ondo GM', symbol: ticker + 'on',
+      address: pin.ondoMint, decimals: 9, comparisonOnly: true });
+  }
+  // xStocks rebase their ERC-20 balances on EVM chains. Their raw ERC-20
+  // units already reflect splits and dividends. Never apply Solana scaling here.
+  const rebasing = eth(ticker + 'x', 'xStocks', pin.xstockEvm, 18);
+  rows.push(rebasing, { ...rebasing, network: 'BNB Chain' });
   return rows;
 }
 
@@ -93,7 +105,7 @@ const mintSchema = z.object({
         parsed: z.object({
           type: z.literal('mint'),
           info: z.object({
-            decimals: z.literal(8),
+            decimals: z.union([z.literal(8), z.literal(9)]),
             isInitialized: z.literal(true),
             extensions: z.array(z.object({ extension: z.string(), state: z.unknown() })),
           }),
@@ -102,8 +114,9 @@ const mintSchema = z.object({
     }),
   }),
 });
-export function mintFactor(payload: unknown, mint: string, symbol: string, now: number) {
-  const extensions = mintSchema.parse(payload).result.value.data.parsed.info.extensions;
+export function mintFactor(payload: unknown, mint: string, symbol: string, now: number, expectedDecimals = 8) {
+  const { extensions, decimals } = mintSchema.parse(payload).result.value.data.parsed.info;
+  if (decimals !== expectedDecimals) throw Error('Unexpected mint precision');
   const state = (name: string) => extensions.find((e) => e.extension === name)?.state;
   z.object({ mint: z.literal(mint), symbol: z.literal(symbol) }).parse(state('tokenMetadata'));
   z.object({ paused: z.literal(false) }).parse(state('pausableConfig'));
@@ -113,17 +126,17 @@ export function mintFactor(payload: unknown, mint: string, symbol: string, now: 
   return sharesPerToken(s.newMultiplierEffectiveTimestamp <= now / 1000 ? s.newMultiplier : s.multiplier);
 }
 
-async function json(url: string, init: RequestInit = {}, window?: ReadWindow): Promise<unknown> {
+async function json(url: string, init: RequestInit = {}, window?: ReadWindow, source: 'metadata' | 'venue' = 'venue'): Promise<unknown> {
   const signal = init.signal ?? AbortSignal.timeout(5000);
   let res: Response;
   try {
     res = await fetch(url, { ...init, redirect: 'error', signal });
   } catch (error) {
-    window?.unavailable('venue', signal.aborted ? 'timeout' : 'network');
+    window?.unavailable(source, signal.aborted ? 'timeout' : 'network');
     throw error;
   }
   if (!res.ok) {
-    window?.unavailable('venue', res.status === 429 ? 'rate-limited' : 'service');
+    window?.unavailable(source, res.status === 429 ? 'rate-limited' : 'service');
     if (window && (res.status === 429 || res.status === 503))
       window.limited(retryDelay(res.headers.get('retry-after'), Date.now()));
     throw Error('Market source unavailable');
@@ -131,7 +144,7 @@ async function json(url: string, init: RequestInit = {}, window?: ReadWindow): P
   try {
     return await res.json();
   } catch (error) {
-    window?.unavailable('venue', signal.aborted ? 'timeout' : 'invalid');
+    window?.unavailable(source, signal.aborted ? 'timeout' : 'invalid');
     throw error;
   }
 }
@@ -147,8 +160,15 @@ async function factor(row: Listing, window?: ReadWindow) {
         method: 'getAccountInfo',
         params: [row.address, { encoding: 'jsonParsed', commitment: 'confirmed' }],
       }),
-    });
-    return mintFactor(payload, row.address, row.symbol, Date.now());
+    }, window, 'metadata');
+    return mintFactor(payload, row.address, row.symbol, Date.now(), row.decimals);
+  }
+  // Base has one pinned six-decimal Maple vault share. No stock conversion,
+  // oracle, configurable RPC or assumption about the vault's redemption value.
+  if (row.network === 'Base') {
+    if (row.address !== baseVault.address || row.decimals !== 6 || row.symbol !== 'syrupUSDC')
+      throw Error('Unsupported Base instrument');
+    return sharesPerToken('1');
   }
   const address = row.address as Address;
   if (env().DATA_ONLY) {
@@ -156,9 +176,9 @@ async function factor(row: Listing, window?: ReadWindow) {
     // Never cache pause flags, oracle values or conversion decisions in the metadata window.
     const primary = row.oracle ? await indicativeBsc(row.oracle) : null;
     if (primary?.value[1]) throw Error('Instrument unavailable');
-    await window.metadata([address, row.symbol, row.decimals].join('/'), async () => {
+    await window.metadata([row.network, address, row.symbol, row.decimals].join('/'), async () => {
       try {
-        const [symbol, decimals] = await comparisonOracleClient('ethereum').multicall({
+        const [symbol, decimals] = await comparisonOracleClient(row.network === 'BNB Chain' ? 'bsc' : 'ethereum').multicall({
           allowFailure: false, contracts: [
             { address, abi: erc20Abi, functionName: 'symbol' },
             { address, abi: erc20Abi, functionName: 'decimals' },
@@ -175,9 +195,10 @@ async function factor(row: Listing, window?: ReadWindow) {
     });
     return primary ? sharesPerTokenFromWad(primary.value[0]) : sharesPerToken('1');
   }
+  const rpc = row.network === 'BNB Chain' ? bscClient() : ethClient();
   const [symbol, decimals, oracle] = await Promise.all([
-    ethClient().readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
-    ethClient().readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
+    rpc.readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
+    rpc.readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
     row.oracle
       ? bscClient().readContract({
           address: ADDR.ondoSharesOracleBsc,
@@ -229,7 +250,8 @@ export function parseVenue(
       }),
     })
     .parse(payload);
-  return { out: r.amountOut, gasUsd: r.gasUsd || null };
+  // Base can charge a separate L1 data fee. Do not present L2 gas as the total.
+  return { out: r.amountOut, gasUsd: network === 'Base' ? null : r.gasUsd || null };
 }
 
 async function read(row: Listing, side: Markets['side'], size: Decimal, window?: ReadWindow): Promise<Offer['result']> {
@@ -237,20 +259,22 @@ async function read(row: Listing, side: Markets['side'], size: Decimal, window?:
   const m = await factor(row, window);
   const currency = USDC[row.network];
   const [input, output] = buy ? [currency, row.address] : [row.address, currency];
-  const units = fromTokenAmount(buy ? size : size.div(m), buy ? 6 : row.decimals);
+  const stableDecimals = row.network === 'BNB Chain' ? 18 : 6;
+  const units = fromTokenAmount(buy ? size : size.div(m), buy ? stableDecimals : row.decimals);
   if (units <= 0n) return null;
   const qty = units.toString();
   const signal = await window?.beforeVenue();
   const observed = Date.now();
-  const sol = row.network === 'Solana';
-  const data = sol
+  const slugs = { Ethereum: 'ethereum', 'BNB Chain': 'bsc', Base: 'base' } as const;
+  const data = row.network === 'Solana'
     ? await json(
         'https://api.jup.ag/swap/v2/order?' +
           new URLSearchParams({ inputMint: input, outputMint: output, amount: qty }),
-        { headers: process.env.JUPITER_API_KEY ? { 'x-api-key': process.env.JUPITER_API_KEY } : {} },
+        { headers: process.env.JUPITER_API_KEY ? { 'x-api-key': process.env.JUPITER_API_KEY } : {}, signal },
+        window,
       )
     : await json(
-        'https://aggregator-api.kyberswap.com/ethereum/api/v1/routes?' +
+        'https://aggregator-api.kyberswap.com/' + slugs[row.network] + '/api/v1/routes?' +
           new URLSearchParams({ tokenIn: input, tokenOut: output, amountIn: qty }),
         { headers: { 'x-client-id': 'kerb' }, signal },
         window,
@@ -265,7 +289,7 @@ async function read(row: Listing, side: Markets['side'], size: Decimal, window?:
   const out = raw(BigInt(result.out));
   const tokenRaw = buy ? out : units;
   const underlying = toShares(tokenRaw, row.decimals, m);
-  const dollars = toTokenAmount(buy ? units : out, 6);
+  const dollars = toTokenAmount(buy ? units : out, stableDecimals);
   return {
     output: (buy ? underlying : dollars).toFixed(),
     tokens: toTokenAmount(tokenRaw, row.decimals).toFixed(),
@@ -284,15 +308,15 @@ async function offer(
   row: Listing,
   side: Markets['side'],
   size: Decimal,
-  publicEthereum: ReturnType<typeof ethereumWindow>,
+  venueWindow: ReturnType<typeof ethereumWindow>,
 ): Promise<Offer> {
   const { decimals: _decimals, oracle: _oracle, ...identity } = row;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
-      env().DATA_ONLY && row.network === 'Ethereum'
-        ? publicEthereum(
-            [row.address, row.symbol, row.decimals, row.oracle ?? '', side, size.toFixed()].join('/'),
+      env().DATA_ONLY
+        ? venueWindow(
+            [row.network, row.address, row.symbol, row.decimals, row.oracle ?? '', side, size.toFixed()].join('/'),
             window => read(row, side, size, window),
           )
         : read(row, side, size),
@@ -310,14 +334,16 @@ async function offer(
 
 // HTTP and MCP share one reader. Tests can isolate their clocks and mock providers.
 export function marketReader() {
-  const publicEthereum = ethereumWindow();
+  const publicEvm = ethereumWindow({ label: 'EVM' });
+  const publicSolana = ethereumWindow({ label: 'Solana' });
   const pending = new Map<string, Promise<Markets>>();
   const cache = new Map<string, { value: Offer; expiresAt: number }>();
 
   async function readOffer(row: Listing, side: Markets['side'], size: Decimal, key: string, dataOnly: boolean) {
-    // An Ethereum throttle must take effect even when the same ticker has a
-    // cached Solana quote. Only the Ethereum window can reuse those estimates.
-    if (dataOnly && row.network === 'Ethereum') return offer(row, side, size, publicEthereum);
+    // Share one venue budget across all KyberSwap networks. A throttle on
+    // that service must neither block Jupiter nor reuse stale EVM results.
+    const window = row.network === 'Solana' ? publicSolana : publicEvm;
+    if (dataOnly) return offer(row, side, size, window);
     const id = [key, row.network, row.address].join('/');
     const cached = cache.get(id);
     if (cached) {
@@ -327,7 +353,7 @@ export function marketReader() {
         return cached.value;
       }
     }
-    const value = await offer(row, side, size, publicEthereum);
+    const value = await offer(row, side, size, window);
     const now = Date.now();
     if (cache.size >= CACHE_MAX) {
       for (const [k, entry] of cache) {

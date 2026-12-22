@@ -521,7 +521,8 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
   describe('F-06: compareMarkets canonical amount coalescing and 5s TTL cache', () => {
     test('coalesces equivalent dust-formatted amounts in-flight and serves 5s TTL cache', async () => {
       const originalFetch = globalThis.fetch;
-      let kyberCalls = 0;
+      const kyberCalls: string[] = [];
+      const oncePerNetwork = ['/base/api/v1/routes', '/ethereum/api/v1/routes'];
       const gate = Promise.withResolvers<void>();
       let firstKyberSeen!: () => void;
       const kyberEntered = new Promise<void>((resolve) => { firstKyberSeen = resolve; });
@@ -533,8 +534,8 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
           if (url.includes('kyberswap.com')) {
-            kyberCalls++;
-            if (kyberCalls === 1) {
+            kyberCalls.push(new URL(url).pathname);
+            if (kyberCalls.length === 1) {
               firstKyberSeen();
               await gate.promise;
             }
@@ -583,22 +584,24 @@ describe('audit backend hardening fixes (F-03, F-04, F-05, F-06, F-09, F-10, I-0
         await kyberEntered;
         gate.resolve();
         const results = await Promise.all(inFlight);
-        expect(kyberCalls).toBe(1);
-        expect(results[0]?.offers[0]?.result?.output).toBe('0.995');
+        expect([...kyberCalls].sort()).toEqual(oncePerNetwork);
+        expect(results[0]?.offers.map(o => [o.network, o.result?.output])).toEqual([
+          ['Ethereum', '0.995'], ['Base', '0.995'],
+        ]);
         expect(results[1]?.amount).toBe('1.0');
 
         // Within 5s TTL, another equivalent variant hits cache with 0 upstream calls.
         clock.mockReturnValue(baseNow + 4_999);
         const cached = await compareMarkets({ ticker: 'syrupUSDC', side: 'buy', amount: '001.0000' });
-        expect(kyberCalls).toBe(1);
+        expect([...kyberCalls].sort()).toEqual(oncePerNetwork);
         expect(cached?.amount).toBe('001.0000');
-        expect(cached?.offers[0]?.result?.output).toBe('0.995');
+        expect(cached?.offers.map(o => o.result?.output)).toEqual(['0.995', '0.995']);
 
-        // After 5s TTL expires, a fresh upstream call is made.
+        // After the TTL expires, refresh once on each network.
         clock.mockReturnValue(baseNow + 5_001);
         const refreshed = await compareMarkets({ ticker: 'syrupUSDC', side: 'buy', amount: '1.00' });
-        expect(kyberCalls).toBe(2);
-        expect(refreshed?.offers[0]?.result?.output).toBe('0.995');
+        expect([...kyberCalls].sort()).toEqual([...oncePerNetwork, ...oncePerNetwork].sort());
+        expect(refreshed?.offers.map(o => o.result?.output)).toEqual(['0.995', '0.995']);
       } finally {
         gate.resolve();
         clock.mockRestore();

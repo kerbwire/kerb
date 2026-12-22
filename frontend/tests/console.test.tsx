@@ -65,7 +65,7 @@ test('the branch count follows the available and unavailable listings and the se
     reference:null, chainlink:[], disclosures:[] };
   const html = render(<ComparisonAnalysis asset={asset} quote={quote} reference={null} selectedId=""
     onSelect={noop} loading={false} error="" side="buy"
-    other={{ active:'x', pick:noop, data:external, loading:false, failed:false, now:10 }}/>);
+    other={{ active:'Solana:x', pick:noop, data:external, loading:false, failed:false, now:10 }}/>);
   expect(html.match(/<path data-active=/g)).toHaveLength(3);
   expect(html.match(/<path data-active="true"/g)).toHaveLength(1);
   expect(html.match(/<button disabled/g)).toHaveLength(2);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LockKeyhole, RefreshCw, Search, ShieldCheck, Star } from 'lucide-react';
 import { createKerbClient, type Asset, type Eligibility, type Markets, type Offer } from '../../../src/client';
-import { cleanSymbol, extraAssets, resolveMarket } from '../../../src/markets/model';
+import { cleanSymbol, extraAssets, offerKey, quoteCurrency, resolveMarket } from '../../../src/markets/model';
 import { OfferLine, shortValue } from './OfferLine';
 import { AssetLogo } from '../components/AssetLogo';
 import { Dialog } from '../components/ui/dialog';
@@ -223,20 +223,22 @@ export function OtherRows({
     <div className="quote-bars other-rows">
       {data.offers.map((o) => {
         const r = o.result;
+        const id = offerKey(o);
+        const currency = quoteCurrency(o);
         const stale = r && !(Date.parse(r.expiresAt) > now);
         const value = r && (cost ? r.price : r.output);
         return (
           <button
-            key={o.address}
+            key={id}
             disabled={!r || !!stale}
-            className={active === o.address ? 'selected' : ''}
-            aria-pressed={active === o.address}
-            onClick={() => pick(o.address)}
+            className={active === id ? 'selected' : ''}
+            aria-pressed={active === id}
+            onClick={() => pick(id)}
           >
-            <OfferLine issuer={o.issuer} symbol={o.symbol} network={o.network} currency="USDC"
+            <OfferLine issuer={o.issuer} symbol={o.symbol} network={o.network} currency={currency}
               unit={data.unit} price={r?.price ?? null} output={r?.output ?? null} networkUsd={r?.gasUsd ?? null}
-              cost={cost} active={active === o.address} expired={!!stale}
-              exact={value ? decimal(value) + ' ' + (cost ? 'USD / ' + data.unit : data.side === 'sell' ? 'USDC' : data.unit) : undefined}/>
+              cost={cost} active={active === id} expired={!!stale}
+              exact={value ? decimal(value) + ' ' + (cost ? 'USD / ' + data.unit : data.side === 'sell' ? currency : data.unit) : undefined}/>
           </button>
         );
       })}
@@ -271,7 +273,7 @@ export function OtherDetails({
             ? unit === 'share'
               ? compactDecimal(decimal(r.output), 8) + ' shares of exposure'
               : offer.issuer
-            : 'Estimated proceeds · ' + compactDecimal(decimal(r.output)) + ' USDC'}
+            : 'Estimated proceeds · ' + compactDecimal(decimal(r.output)) + ' ' + quoteCurrency(offer)}
         </p>
       </div>
       <div className="dashboard-disclosure market-disclosure">
@@ -286,7 +288,7 @@ export function OtherDetails({
           </div>
           <div>
             <dt>Price per {unit}</dt>
-            <dd>{decimal(r.price)} USDC</dd>
+            <dd>{decimal(r.price)} {quoteCurrency(offer)}</dd>
           </div>
           <div>
             <dt>Network fee</dt>
@@ -301,7 +303,7 @@ export function OtherDetails({
           <div>
             <dt>Exact output</dt>
             <dd>
-              {r.output} {buy ? unit : 'USDC'}
+              {r.output} {buy ? unit : quoteCurrency(offer)}
             </dd>
           </div>
           <div>

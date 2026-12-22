@@ -53,6 +53,16 @@
 .deal-note p { margin: 0; font-size: 15px; color: var(--dim) }
 .deal-note .spread-warning { color: #ebc386 }
 .offer-stack { position: relative }
+/* Fit a complete eight-market comparison on a laptop, keeping one fixed
+   row height so branch lines still meet the listing centres. */
+@media (min-width: 801px) {
+  .deal-flow:has(.offer-stack[data-expanded=true]) { --leg: clamp(68px, (100dvh - 405px) / 8, 82px); padding-bottom: 18px }
+  .offer-stack[data-expanded=true] .quote-bars>button { padding-block: 4px }
+  .offer-stack[data-expanded=true] .quote-bars>button.selected::before { inset-block: 2px }
+  .offer-stack[data-expanded=true] .offer-name { font-size: 16px; --logo: 31px }
+  .offer-stack[data-expanded=true] .offer-name small { font-size: 12px }
+  .offer-stack[data-expanded=true] .offer-numbers strong { font-size: 18px }
+}
 .offer-branches { position: absolute; right: calc(100% + 5px); width: calc(29.72% - 5px); height: 100%; top: 0; pointer-events: none }
 .offer-branches svg { overflow: visible; width: 100%; height: 100% }
 .offer-branches path { fill: none; stroke: #64776c; stroke-width: 1.35; stroke-dasharray: 3 5 }
@@ -78,6 +88,7 @@
 .offer-name>span:last-child { display: grid; gap: 2px; min-width: 0 }
 .offer-name :is(strong,small) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 .offer-name small { font-size: 14px; letter-spacing: -.016em }
+.offer-stack .offer-name small { white-space: normal; line-height: 1.18; overflow: visible; text-wrap: pretty }
 .offer-numbers {
   display: grid; grid-template-columns: 45% 55%; align-items: center; text-align: right; font-size: 17px;
   font-variant-numeric: tabular-nums; min-width: 0;
@@ -196,7 +207,9 @@
   .picked-offer { display: block; padding: 0; background: transparent; min-height: 0 }
   .picked-offer dl { display: grid; grid-template-columns: 1fr; gap: 6px; margin-bottom: 13px }
   .picked-offer dl div { display: flex; justify-content: space-between; padding: 0; align-items: baseline }
-  .picked-offer dt { font-size: 13px; color: var(--soft) }
+  .picked-offer[data-external=true] dl div:first-child,
+  .picked-offer[data-selling=true] dl div:nth-child(3) { display: flex }
+  .picked-offer dt { font-size: 13px; color: var(--soft); flex: none }
   .picked-offer dd { font-size: 15px; font-weight: 600; text-align: right }
   .picked-offer .desk-cta { width: 100% }
   .desk-market>summary { width: 100%; margin-top: 5px; padding-inline: 0 6px; font-size: 14px }
@@ -219,6 +232,59 @@
   .deal-instrument { gap: 5px; font-size: 25px }
 }
 
+/* One fork per network, one endpoint per issuer. Keep network names
+   in the accessible button label even when the diagram supplies them visually. */
+.offer-name .offer-token { display:none }
+.network-node {
+  position:absolute; left:50%; transform:translate(-50%,-50%); text-align:center;
+  padding:7px 10px; border:1px solid #304036; border-radius:22px;
+  font-weight:500; font-size:12px; letter-spacing:-.012em; white-space:nowrap;
+  background:#111914; color:#bacabe; line-height:1.25;
+}
+.network-node[data-active=true] { background:#c4edd6; color:#112018; border-color:#c4edd6 }
+.offer-branches[data-networks=true] path { stroke-width:1.2; stroke-dasharray:2 4 }
+.offer-branches[data-networks=true] path[data-active=true] { stroke-width:2; stroke-dasharray:none }
+@media (min-width:1280px),(max-width:800px) {
+  .offer-stack:has([data-networks=true]) .offer-chain {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px; clip-path:inset(50%); white-space:nowrap; overflow:hidden;
+  }
+  .offer-stack:has([data-networks=true]) .offer-token { display:block }
+}
+@media (min-width:801px) and (max-width:1279px) {
+  .offer-branches .network-node { font-size:0; padding:5px 7px }
+  .offer-branches .network-node::after { content:attr(data-short); font-size:11px }
+  .deal-flow:has([data-networks=true]) .deal-columns { font-size:12px }
+}
+@media (max-width:800px) {
+  .offer-stack:has([data-networks=true]) { --fork:clamp(82px,22vw,108px); padding-left:calc(var(--fork) + 6px) }
+  .offer-branches[data-networks=true] { display:block; inset:0 auto 0 0; width:var(--fork) }
+  .offer-branches[data-networks=true]::before, .offer-branches .network-trunk { display:none }
+  .offer-branches .network-node {
+    left:0; width:calc(100% - 14px); transform:translateY(-50%); font-size:11.5px; letter-spacing:-.025em;
+    border-radius:11px; white-space:normal; padding:7px 2px; line-height:1.2;
+  }
+  .offer-branches[data-networks=true] > span { width:5px; height:5px }
+  .offer-stack:has([data-networks=true]) .quote-bars>button {
+    padding-inline:5px; gap:5px; grid-template-columns:minmax(0,1fr) 35% 17px;
+  }
+  .offer-stack:has([data-networks=true]) .quote-bars>button.selected::before { inset:2px -1px }
+  .offer-stack:has([data-networks=true]) .offer-name { gap:6px; --logo:25px; font-size:14px }
+  .offer-stack:has([data-networks=true]) .offer-token { font-size:11.5px }
+  .offer-stack:has([data-networks=true]) .offer-numbers strong { font-size:16px }
+  .offer-stack:has([data-networks=true]) .offer-numbers strong[data-message=true] { font-size:12px }
+  .offer-stack:has([data-networks=true]) .offer-unit { font-size:11px }
+}
+@media (max-width:495px) { .offer-token span { display:none } }
+@media (max-width:375px) {
+  .offer-stack:has([data-networks=true]) .offer-name { font-size:13px; --logo:21px }
+  .offer-stack:has([data-networks=true]) .offer-numbers strong { font-size:14px }
+  .offer-stack:has([data-networks=true]) .offer-unit span { display:none }
+  .offer-stack:has([data-networks=true]) .quote-bars>button { padding-inline:4px; gap:3px; grid-template-columns:minmax(0,1fr) 33% 15px }
+}
+@media (max-width:350px) {
+  .offer-stack:has([data-networks=true]) .offer-name .issuer-logo { display:none }
+  .offer-stack:has([data-networks=true]) .offer-numbers strong[data-message=true] { font-size:11px }
+}
 .kerb-desk .offer-access {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 0 2px 14px;
   font-size: 14px; letter-spacing: -.01em;

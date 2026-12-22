@@ -515,7 +515,7 @@ export function AgentsPage({ config }: { config?: ApiConfig | null } = {}) {
 
                 {trace.status === 'idle' && (
                   <p className="agents-step-note">
-                    Live quotes from Robinhood Chain, Solana xStocks, and Ethereum Ondo appear here
+                    Quotes from supported networks appear here
                     in plain English alongside the full JSON-RPC payload.
                   </p>
                 )}

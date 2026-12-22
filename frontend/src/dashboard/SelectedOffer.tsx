@@ -1,5 +1,6 @@
 import { Info, LockKeyhole, ShieldCheck } from 'lucide-react';
 import type { Eligibility, Offer, Quote } from '../../../src/client';
+import { quoteCurrency } from '../../../src/markets/model';
 import { rawUnits } from '../live';
 import { eligibilityMessage, issuerName } from './presentation';
 import { networkCost, shortValue } from './OfferLine';
@@ -55,7 +56,7 @@ type Props = {
 export function SelectedOffer({ route, offer, unavailableIssuer, expired, unit, side, open, onToggle, trade }: Props) {
   const buy = side === 'buy';
   const result = offer?.result;
-  const name = route ? issuerName(route.issuer) : unavailableIssuer ? issuerName(unavailableIssuer) : offer?.issuer;
+  const name = route ? issuerName(route.issuer) : unavailableIssuer ? issuerName(unavailableIssuer) : offer && offer.issuer + ' · ' + offer.network;
   const token = route ? rawUnits(buy ? route.expectedOutRaw : route.totalInRaw, route.decimals).replaceAll(',', '') : result?.tokens;
   const net = route ? (buy ? route.expectedShares : route.expectedNetUsd) : result?.output;
   const symbol = route?.symbol ?? offer?.symbol;
@@ -69,13 +70,13 @@ export function SelectedOffer({ route, offer, unavailableIssuer, expired, unit, 
       <strong><status.icon aria-hidden="true" size={16}/>{status.title}{region && <span><span className="sr-only">Network region </span>{region}</span>}</strong>
       {status.detail && <p>{status.detail}</p>}
     </div>}
-    <div className="picked-offer">
+    <div className="picked-offer" data-external={!!offer} data-selling={!buy}>
       <dl>
         <div><dt>Selected offer</dt><dd>{name ?? '—'}</dd></div>
         <div><dt>{buy ? 'Token amount' : 'Tokens to sell'}</dt>
           <dd title={unavailable ? undefined : token}>{unavailable ? '—' : shortValue(token, 6) + ' ' + symbol}</dd></div>
         <div><dt>{!buy ? 'Est. proceeds' : unit === 'share' ? 'Share equivalent' : 'Output (' + unit + ')'}</dt>
-          <dd title={unavailable ? undefined : net ?? undefined}>{unavailable || !net ? '—' : shortValue(net, 5) + (buy ? '' : route ? ' USDG' : ' USDC')}</dd></div>
+          <dd title={unavailable ? undefined : net ?? undefined}>{unavailable || !net ? '—' : shortValue(net, 5) + (buy ? '' : route ? ' USDG' : offer ? ' ' + quoteCurrency(offer) : '')}</dd></div>
         <div><dt>Network fee</dt><dd title={!unavailable && gas ? '$' + gas : 'Fee unavailable'}>{unavailable ? '—' : networkCost(gas ?? null)}</dd></div>
       </dl>
       <button type="button" className="desk-cta" onClick={onToggle} aria-controls="desk-quote" aria-expanded={open}>
