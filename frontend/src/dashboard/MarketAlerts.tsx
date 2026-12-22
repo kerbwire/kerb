@@ -1,11 +1,11 @@
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Bell, BellRing, Plus, Trash2 } from 'lucide-react';
+import { Bell, BellRing, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
 import type { Asset, Board } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
 import { Dialog } from '../components/ui/dialog';
 import { ReferenceContext } from './references';
-import { alertKey, alertValue, checkTargets, limit, parseAlerts, targetValue, toggleAlert,
+import { alertKey, alertValue, checkTargets, parseAlerts, saveAlert, toggleAlert,
   type AlertState, type Condition, type PriceAlert } from './alertRules';
 import './market-alerts.css';
 
@@ -17,12 +17,24 @@ export function useAlertStore() {
   const [temporary, setTemporary] = useState(false);
   const change = useCallback((update: (prior: AlertState) => AlertState) => {
     let previous = latest.current;
-    try { if (!temporary) previous = parseAlerts(localStorage.getItem(alertKey)); } catch { /* use the tab copy */ }
+    // A tab-only copy cannot safely replace alerts saved elsewhere.
+    let persistent = !temporary;
+    try { if (persistent) previous = parseAlerts(localStorage.getItem(alertKey)); }
+    catch { persistent = false; }
     const next = update(previous);
-    if (next === previous) return;
+    if (next === previous) {
+      if (JSON.stringify(previous) !== JSON.stringify(latest.current)) {
+        latest.current = previous;
+        setState(previous);
+      }
+      return;
+    }
     latest.current = next;
-    try { localStorage.setItem(alertKey, JSON.stringify(next)); setTemporary(false); }
-    catch { setTemporary(true); }
+    if (persistent) {
+      try { localStorage.setItem(alertKey, JSON.stringify(next)); }
+      catch { persistent = false; }
+    }
+    setTemporary(!persistent);
     setState(next);
   }, [temporary]);
   useEffect(() => {
@@ -91,9 +103,10 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   const { prices, notice, toggleDesktop } = useTriggers(store, assets, board);
   const [open, setOpen] = useState(false);
   const [creating, create] = useState(false);
+  const [editing, edit] = useState<PriceAlert | null>(null);
   const saved = useRef<HTMLButtonElement>(null);
   const stockPicker = useRef<HTMLSelectElement>(null);
-  const listing = !creating && state.rules.length > 0;
+  const listing = !creating && !editing && state.rules.length > 0;
   useEffect(() => {
     if (open) (listing ? saved : stockPicker).current?.focus({ preventScroll: true });
   }, [listing, open]);
@@ -116,38 +129,40 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   if (!manage && !unread.length && !open) return null;
   const choices = assets.filter(a => a.isin && (a.listings.length || 'referenceOnly' in a))
     .sort((a,b) => Number(watch.includes(b.ticker)) - Number(watch.includes(a.ticker)) || a.ticker.localeCompare(b.ticker));
-  const asset = choices.find(a => a.ticker === picked) ?? choices[0];
+  const selected = choices.find(a => a.ticker === picked);
+  const asset = editing ? selected : selected ?? choices[0];
+  const unavailable = editing && (!asset || (picked === editing.ticker && asset.isin !== editing.isin));
   const canGap = new Set(asset?.listings.filter(l => l.verified).map(l => l.issuer)).size > 1;
-  const condition = !canGap && kind === 'gap' ? 'above' : kind;
+  const condition = !editing && !canGap && kind === 'gap' ? 'above' : kind;
   const current = asset && alertValue(asset, condition, board, prices, now);
   const update = (transform: (r: PriceAlert) => PriceAlert | null) =>
     change(prev => ({ ...prev, rules: prev.rules.flatMap(r => transform(r) ?? []) }));
   const dismiss = () => update(r => r.hit ? { ...r, hit: { ...r.hit, read: true } } : r);
-  function add(event: FormEvent) {
+  function cancel() {
+    edit(null); create(false); fail(''); setInput(''); select(''); setKind('above');
+  }
+  function save(event: FormEvent) {
     event.preventDefault();
-    const target = targetValue(input);
-    if (!asset || !target) return fail('Enter a positive target with up to 8 decimal places.');
+    if (!asset || unavailable || (condition === 'gap' && !canGap)) return;
     change(prev => {
-      if (prev.rules.length >= limit) { fail('Remove an alert before adding another.'); return prev; }
-      if (prev.rules.some(r => r.isin === asset.isin && r.condition === condition && r.target === target)) {
-        fail('That target already exists. Choose another value.'); return prev;
-      }
-      const rule: PriceAlert = { id: crypto.randomUUID(), ticker: asset.ticker, isin: asset.isin,
-        target, condition, paused: false };
-      fail(''); setInput(''); create(false);
-      return { ...prev, rules: [rule, ...prev.rules] };
+      const next = saveAlert(prev, editing, asset, condition, input, Date.now(), current?.at);
+      if (typeof next === 'string') { fail(next); return prev; }
+      cancel();
+      return next;
     });
   }
   return <div className="alert-toolbar">
-    <button ref={trigger} title="Price and gap alerts" type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => { create(false); fail(''); setInput(''); setOpen(true); }}>
+    <button ref={trigger} title="Price and gap alerts" type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => { cancel(); setOpen(true); }}>
       {unread.length ? <BellRing size={19} aria-hidden/> : <Bell size={19} aria-hidden/>}
       <span className={manage ? 'sr-only' : ''}>Price and gap alerts</span>
       {state.rules.length > 0 && <span className="alert-count">{state.rules.length}</span>}
     </button>
     {!!unread.length && <div role="status"><strong>{outstanding}</strong>
       <button type="button" onClick={dismiss}>Dismiss</button></div>}
-    <Dialog title="Price and gap alerts" open={open} onOpenChange={setOpen} returnFocus={trigger}
-      description="Checks run while the dashboard is visible, except on Receipts. Each alert fires once.">
+    <Dialog title={editing ? 'Edit alert' : 'Price and gap alerts'} open={open} onOpenChange={setOpen} returnFocus={trigger}
+      description={editing ? describe(editing) + (editing.paused ? ' · Stays paused after editing.' :
+        ' · Changes take effect on the next fresh reading.') :
+        'Checks run while the dashboard is visible, except on Receipts. Each alert fires once.'}>
       <div className="alert-editor">
         {temporary && <p role="status">Storage unavailable. Changes last only in this tab.</p>}
         {listing ? <>
@@ -173,6 +188,12 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
                     !reading || (rule.after && Date.parse(reading.at) <= Date.parse(rule.after)) ? 'Waiting for prices' :
                       (rule.condition === 'gap' ? 'Buy gap ' : 'Price ') + amount(reading.value.toFixed(), rule.condition === 'gap')}</small>
               </div>
+              <button className="alert-edit" type="button" aria-label={'Edit ' + describe(rule)} title="Edit alert"
+                onClick={() => {
+                  edit(rule); select(rule.ticker); setKind(rule.condition); setInput(rule.target); fail('');
+                }}>
+                <Pencil size={16} aria-hidden/>
+              </button>
               <button className={rule.hit ? 'alert-rearm' : 'alert-toggle'} type="button"
                 aria-label={action + ' ' + describe(rule)} title={action}
                 aria-pressed={rule.hit ? undefined : !rule.paused}
@@ -189,7 +210,10 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
             onClick={() => { setInput(''); fail(''); create(true); }}>
             <Plus size={17} aria-hidden/> New alert
           </button>
-        </> : asset ? <form onSubmit={add}>
+        </> : unavailable ? <>
+          <p role="alert">This listing is unavailable. Your alert has not changed.</p>
+          <button type="button" className="alert-cancel" onClick={cancel}>Cancel</button>
+        </> : asset ? <form onSubmit={save}>
           <label>Stock or ETF<span className="alert-stock">
             <AssetLogo ticker={asset.ticker}/>
             <select ref={stockPicker} value={asset.ticker} onChange={e => {
@@ -200,7 +224,7 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
           </label>
           <div className="alert-conditions" role="group" aria-label="Trigger">
             {(['above', 'below', 'gap'] as const).map(c =>
-              (c !== 'gap' || canGap) && <button key={c} type="button" aria-pressed={condition === c}
+              (c !== 'gap' || canGap || condition === 'gap') && <button key={c} type="button" aria-pressed={condition === c}
                 onClick={() => { if (c !== condition) { setKind(c); setInput(''); fail(''); } }}>
                 {c === 'gap' ? 'Issuer gap' : c === 'above' ? 'Price rises' : 'Price falls'}
               </button>)}
@@ -212,8 +236,11 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
           <p>{condition === 'gap' ? 'Buy gap on Robinhood Chain' : 'Share reference'} · {current ?
             amount(current.value.toFixed(), condition === 'gap') : 'Waiting for fresh prices'}</p>
           {error && <p role="alert">{error}</p>}
-          <button type="submit" className="alert-primary">Add alert</button>
-          {state.rules.length > 0 && <button type="button" className="alert-cancel" onClick={() => create(false)}>Cancel</button>}
+          {condition === 'gap' && !canGap && <p role="alert">Issuer gap unavailable. Choose a price or cancel.</p>}
+          <button type="submit" disabled={condition === 'gap' && !canGap} className="alert-primary">
+            {editing ? 'Save changes' : 'Add alert'}
+          </button>
+          {(editing || state.rules.length > 0) && <button type="button" className="alert-cancel" onClick={cancel}>Cancel</button>}
         </form> : <p>Waiting for the stock directory.</p>}
         {notice && <p role="status">{notice}</p>}
       </div>

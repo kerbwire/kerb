@@ -76,6 +76,35 @@ export function alertValue(asset: Asset, condition: Condition, board: Board | nu
   return { value: high.minus(low).mul(100).div(low), at: board.asOf };
 }
 
+// Compare with the rule the editor opened, including a pause or hit in another tab.
+export function saveAlert(state: AlertState, original: PriceAlert | null, asset: Asset,
+  condition: Condition, input: string, now: number, observedAt?: string): AlertState | string {
+  const target = targetValue(input);
+  if (!target) return 'Enter a positive target with up to 8 decimal places.';
+  if (original) {
+    const latest = state.rules.find(r => r.id === original.id);
+    if (!latest || JSON.stringify(latest) !== JSON.stringify(original)) {
+      return 'This alert changed or was removed. Cancel and review your saved alerts.';
+    }
+  } else if (state.rules.length >= limit) return 'Remove an alert before adding another.';
+  if (state.rules.some(r => r.id !== original?.id && r.isin === asset.isin &&
+    r.condition === condition && r.target === target)) return 'That target already exists. Choose another value.';
+
+  const fields = { ticker: asset.ticker, isin: asset.isin, condition, target };
+  if (!original) {
+    const rule = { id: crypto.randomUUID(), ...fields, paused: false };
+    return { ...state, rules: [rule, ...state.rules] };
+  }
+  if (original.ticker === asset.ticker && original.isin === asset.isin &&
+    original.condition === condition && original.target === target) return state;
+
+  // Discard a previous hit only for a real edit. Never trigger on a cached reading.
+  const cutoff = Math.max(now, ...[observedAt, original.after, original.hit?.at]
+    .flatMap(time => time ? [Date.parse(time)] : []));
+  const edited = { id: original.id, ...fields, paused: original.paused, after: new Date(cutoff).toISOString() };
+  return { ...state, rules: state.rules.map(r => r.id === original.id ? edited : r) };
+}
+
 // A manual rearm can run on the next reading, never on the same price event.
 export function toggleAlert(rule: PriceAlert): PriceAlert {
   if (!rule.hit) return { ...rule, paused: !rule.paused };

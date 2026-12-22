@@ -68,3 +68,12 @@
   .alert-editor li small { font-size:12px }
   .alert-conditions button, .alert-heading { font-size:13px }
 }
+
+.alert-edit { color:#c4edd6; border-radius:50% }
+.alert-edit:hover { background:#20332a }
+.alert-editor .alert-primary:disabled { opacity:.6; cursor:default }
+@media(max-width:440px) {
+  .alert-editor li { flex-wrap:wrap; gap:4px }
+  .alert-editor li div { flex-basis:calc(100% - 36px) }
+  .alert-editor li .alert-edit { margin-left:auto }
+}

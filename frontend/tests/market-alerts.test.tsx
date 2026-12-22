@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Asset, Board, ReferencePrice } from '../../src/client';
 import { MarketAlerts } from '../src/dashboard/MarketAlerts';
-import { alertValue, checkTargets, needsAlertBoard, parseAlerts, targetValue, toggleAlert, type PriceAlert } from '../src/dashboard/alertRules';
+import { alertValue, checkTargets, needsAlertBoard, parseAlerts, saveAlert, targetValue, toggleAlert, type PriceAlert } from '../src/dashboard/alertRules';
 
 const now = Date.UTC(2026, 0, 4);
 const at = new Date(now - 1000).toISOString();
@@ -74,4 +74,53 @@ test('shows saved alerts in Watchlist and only new hits on other active dashboar
   expect(render([target])).toBe('');
   expect(render([], true)).toContain('Price and gap alerts');
   expect(render([{ ...gap, hit: { at, value: '1.3', read: false } }])).toContain('1.25% reached');
+});
+
+test('edits a paused alert in place at capacity without disturbing other rules or preferences', () => {
+  const original = { ...gap, paused: true };
+  const state = { desktop: true, rules: [original, ...Array.from({ length: 31 }, (_, i) =>
+    ({ ...target, id: String(i), target: String(i + 1) }))] };
+  expect(saveAlert(state, null, stock, 'gap', '5', now)).toContain('Remove');
+  const result = saveAlert(state, original, stock, 'below', '005.00', now);
+  if (typeof result === 'string') throw Error(result);
+  expect(result.rules).toHaveLength(32);
+  expect(result.rules[0]).toMatchObject({ ...original, target: '5', condition: 'below' });
+  expect(result.desktop).toBeTrue();
+  expect(result.rules.slice(1)).toEqual(state.rules.slice(1));
+  expect(state.rules[0].condition).toBe('gap');
+});
+
+test('rejects stale edits after deletion, edits, pauses, hits or dismissals', () => {
+  const hit = { value: '102', at, read: false };
+  for (const rules of [[], [{ ...target, target: '50' }], [toggleAlert(target)], [{ ...target, hit }]]) {
+    expect(saveAlert({ rules, desktop: false }, target, stock, 'above', '500', now)).toContain('changed');
+  }
+  expect(saveAlert({ rules: [{ ...gap, hit: { ...hit, read: true } }], desktop: false },
+    { ...gap, hit }, stock, 'gap', '2', now)).toContain('changed');
+});
+
+test('validates edits and rejects normalized duplicates except the alert itself', () => {
+  const state = { rules: [target, gap], desktop: false };
+  expect(saveAlert(state, target, stock, 'gap', '01.250', now)).toContain('already exists');
+  expect(saveAlert(state, gap, stock, 'gap', '0', now)).toContain('positive');
+  expect(saveAlert(state, gap, stock, 'gap', '1.250', now)).toBe(state);
+});
+
+test('a changed target waits for a fresh sample even after reload, while no-op edits keep hits', () => {
+  const hit = checkTargets([target], [stock], snapshot(), {}, now).hits[0];
+  const state = { rules: [hit], desktop: true };
+  expect(saveAlert(state, hit, stock, 'above', hit.target, now)).toBe(state);
+  const result = saveAlert(state, hit, stock, 'gap', '1', now, at);
+  const saved = parseAlerts(JSON.stringify(result));
+  expect(saved.rules[0].hit).toBeUndefined();
+  expect(checkTargets(saved.rules, [stock], snapshot(), {}, now).hits).toHaveLength(0);
+  const fresh = { ...snapshot(), asOf: new Date(now + 5000).toISOString() };
+  expect(checkTargets(saved.rules, [stock], fresh, {}, now + 5000).hits).toHaveLength(1);
+});
+
+test('edits preserve a later observed timestamp if the local clock is behind', () => {
+  const state = { rules: [target], desktop: false };
+  const later = new Date(now + 2000).toISOString();
+  const result = saveAlert(state, target, stock, 'above', '10', now, later);
+  expect(result).toMatchObject({ rules: [{ ...target, target: '10', after: later }] });
 });
