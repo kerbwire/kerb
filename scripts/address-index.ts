@@ -115,9 +115,10 @@ for (const t of registry.tickers) {
     if (l.issuer === 'ondo') row(l.symbol, link('bnb', l.ondoOracleAssetBsc), l.ondoOracleAsset ? link('eth', l.ondoOracleAsset) : '—');
   }
 }
-table('Comparison pins', ['Underlying', 'Solana xStocks mint', 'Ethereum Ondo token', 'BNB Smart Chain oracle input']);
+table('Comparison pins', ['Underlying', 'Solana xStocks', 'Ethereum xStocks', 'BNB xStocks', 'Solana Ondo', 'Ethereum Ondo', 'BNB Ondo and oracle input']);
 for (const [ticker, pin] of Object.entries(pins)) {
-  row(ticker, link('sol', pin.mint), 'ethereum' in pin ? link('eth', pin.ethereum) : '—', 'bsc' in pin ? link('bnb', pin.bsc) : '—');
+  row(ticker, link('sol', pin.mint), link('eth', pin.xstockEvm), link('bnb', pin.xstockEvm),
+    'ondoMint' in pin ? link('sol', pin.ondoMint) : '—', 'ethereum' in pin ? link('eth', pin.ethereum) : '—', 'bsc' in pin ? link('bnb', pin.bsc) : '—');
 }
 lines.push('', 'Sources include [protocol constants](../src/config/constants.ts), [proxy pins](../src/chain/canonical.ts), [gas feed](../src/marks/chainlink.ts), [market pins](../src/markets/pins.json) and [comparison assets](../src/markets/compare.ts). A dash means no entry is configured.', '');
 const doc = lines.join('\n');

@@ -1,0 +1,50 @@
+.directory-tools .check-stock {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+  flex: none; background: #121a16; border: 1px solid var(--rule); border-radius: 24px;
+  margin-left: 12px; padding: 0 16px; font-size: 14px; color: var(--ink);
+}
+.directory-tools .check-stock:hover { background: #22352b; color: var(--teal) }
+@media(max-width: 950px) {
+  .directory-tools .check-stock { width: 44px; padding: 0; margin-left: 8px; border-radius: 10px }
+  .directory-tools .check-stock span { display: none }
+  .directory-tools:has(.check-stock) .desk-search { flex-shrink: 1; min-width: 0 }
+}
+.dialog-content:has(.contract-lookup) { max-width:596px; padding:28px; background:#0e1411; border:1px solid #2c3931; border-radius:22px }
+.dialog-content:has(.contract-lookup) .dialog-description { font-size:14px; margin:8px 0 20px; color:#a2b5a8 }
+.dialog-content:has(.contract-lookup) .dialog-title { font-size:25px; font-weight:550; letter-spacing:-.04em }
+.contract-lookup { display:grid; gap:14px; min-width:0; font-size:14px; line-height:1.4 }
+.contract-search { display:flex; align-items:flex-start; gap:10px; border:1px solid #3c4b42; background:#090e0b; border-radius:12px; padding:12px; color:#a8bcb0 }
+.contract-search:focus-within { border-color:#9bd9b8; box-shadow:0 0 0 3px #b9e7d30b }
+.contract-search>svg { margin-top:3px; flex:none }
+.contract-search textarea { width:100%; min-width:0; resize:none; background:none; color:#edf6ef; font-family:ui-monospace,monospace; font-size:16px; line-height:1.45; border:0; outline:none!important; word-break:break-all; height:3em; padding:0 }
+.contract-search textarea::placeholder { font-family:inherit; letter-spacing:-.04em; font-size:14px }
+.contract-search button { min-width:32px; min-height:32px; display:grid; place-content:center; margin:-3px -5px 0 0 }
+.contract-networks { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.contract-networks button { flex:auto; background:#18201c; color:#bbcbc1; font-weight:500; border-radius:20px; padding:8px 12px; min-height:40px }
+.contract-networks button[aria-pressed=true] { background:#c5edd6; color:#102417 }
+.contract-networks button[aria-pressed=false]:hover { background:#24382d }
+.contract-ticker { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#bbcbc1 }
+.contract-ticker select { min-height:42px; background:#18211b; border-radius:9px; padding:6px 8px; color:#eef5f0; font-size:16px; min-width:125px }
+.contract-lookup section { border-block:1px solid #26362d; padding:16px 0; color:#f0bf8b; overflow-wrap:anywhere }
+.contract-lookup section[data-state=match] { color:#aae7c6 }
+.contract-signal,.contract-match,.contract-match>div:last-child { display:flex; align-items:center; gap:9px }
+.contract-signal svg { flex:none }
+.contract-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center; font-size:13px; color:#aabbb1 }
+.contract-counts strong { display:block; font-size:24px; color:#ecf6ee; font-weight:500 }
+.contract-match { margin-top:17px; color:#f0f5ef; --logo:40px }
+.contract-match>div:nth-child(2) { display:grid; gap:2px; flex:1; font-size:13px; color:#bdccc1 }
+.contract-match strong { color:#edf6ef; font-size:18px; font-weight:550 }
+.contract-match>div:last-child { --logo:21px }
+.contract-lookup small { color:#adbbb3; font-size:13px }
+@media(max-width:540px) {
+  .dialog-content:has(.contract-lookup) { padding:22px 18px; width:calc(100% - 24px); max-height:93svh }
+  .dialog-content:has(.contract-lookup) .dialog-title { font-size:21px }
+  .dialog-content:has(.contract-lookup) .dialog-description { margin:4px 0 14px; font-size:13px }
+  .contract-lookup { gap:11px }
+  .contract-networks { display:grid; grid-template-columns:1.15fr 1fr }
+  .contract-networks button { padding:6px; font-size:13px }
+  .contract-search { gap:6px; padding:11px 9px }
+  .contract-search textarea { height:4.45em }
+  .contract-match { flex-wrap:wrap; --logo:32px; column-gap:7px }
+  .contract-match>div:last-child { font-size:13px }
+}

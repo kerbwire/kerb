@@ -4,6 +4,7 @@ import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
+import { ContractCheck } from './ContractCheck';
 import { Dialog } from '../components/ui/dialog';
 export { Watchlist } from './Watchlist';
 
@@ -34,6 +35,7 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
       <div className="directory-filters">{filters}</div>
       <button className="directory-filter-btn" ref={filterTrigger} aria-label="Market filters" aria-haspopup="dialog" aria-expanded={filtersOpen}
         data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
+      <ContractCheck assets={assets} search={search}/>
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} returnFocus={filterTrigger} title="Market filters" description="Narrow the list by asset or issuer.">
         <div className="directory-mobile-filters">{filters}
           <button className="desk-cta" onClick={() => setFiltersOpen(false)}>Show {filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}</button>
