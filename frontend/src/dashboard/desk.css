@@ -46,21 +46,21 @@
 .kerb-desk .gold-pair img { width: 64%; height: 64% }
 .desk-header,.desk-content,.desk-foot { margin-inline: var(--edge); min-width: 0 }
 .desk-header {
-  height: 93px; display: grid; grid-template-columns: minmax(0,1fr) min(748px,60vw) minmax(0,1fr);
-  align-items: center; flex: none;
+  height: 93px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: 18px; align-items: center; flex: none;
 }
 .desk-header .brand { justify-self: start; gap: 7px; font: 700 23px/1 Inter,sans-serif; letter-spacing: -1.16px }
 .desk-header .brand img { width: 39px; height: 39px }
 .desk-header .brand span { margin: 2px 0 0 4px; font-size: 10px; letter-spacing: 1.14px; font-weight: 700 }
 .desk-nav {
-  display: grid; grid-template-columns: repeat(6,1fr); padding: 4px; min-height: 54px;
+  display: grid; grid-template-columns: repeat(6, minmax(0, auto)); padding: 4px; min-height: 54px;
   border-radius: 99px; background: linear-gradient(#222824,#151b17);
   border: 1px solid #363f39; box-shadow: inset 0 1px #ffffff0c;
 }
 .desk-nav a,.desk-actions,.desk-actions>a,.desk-mode,.desk-foot span,.desk-nav a span {
   display: flex; align-items: center; gap: 7px; color: var(--soft);
 }
-.desk-nav a { justify-content: center; border-radius: 99px; font-size: 14px; letter-spacing: -.02em; white-space: nowrap; padding-inline: 6px }
+.desk-nav a { justify-content: center; border-radius: 99px; font-size: 14px; letter-spacing: -.02em; white-space: nowrap; padding-inline: 14px }
 .desk-nav a[aria-current] { background: #c5e9d4; color: #101c14; font-weight: 600 }
 .desk-nav a[aria-current] span { color: inherit }
 .desk-actions { justify-self: end; font-size: 15px; gap: 18px; margin-right: 12px }
@@ -118,13 +118,13 @@
   .desk-actions a:hover,.desk-foot a:hover { color: var(--teal) }
   .desk-cta:hover { background: #d7f9e5 }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .desk-actions { gap: 10px; margin-right: 0 }
   .desk-mode { padding-left: 12px }
   .desk-actions>a span { display: none }
   .desk-header .brand span { display: none }
-  .desk-header { grid-template-columns: minmax(0,auto) minmax(0,1fr) minmax(0,auto); gap: 14px }
-  .desk-nav a { font-size: 13px; gap: 5px }
+  .desk-header { gap: 12px }
+  .desk-nav a { font-size: 13px; gap: 5px; padding-inline: 10px }
 }
 @media (max-width: 800px) {
   .kerb-desk { --edge: clamp(15px,4.62vw,32px); --dock: calc(78px + env(safe-area-inset-bottom)); padding-bottom: var(--dock) }
