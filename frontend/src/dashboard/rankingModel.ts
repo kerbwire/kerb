@@ -3,7 +3,7 @@ import { Decimal } from '../../../src/normalize/units';
 import { issuerName } from './presentation';
 
 export const sizes = ['100', '1000', '5000'] as const;
-export type Sample = { quote?: Quote | null; markets?: Markets | null };
+export type Sample = { nativeExpired?: boolean; quote?: Quote | null; markets?: Markets | null };
 export type PriceRow = {
   issuer: string; network: string; price: Decimal; minPrice: Decimal | null;
   fees: string | null; gas: string | null; output: Decimal; minimum: Decimal | null;
@@ -16,15 +16,20 @@ const ageOk = (observed: number, expires: number, now: number) =>
 
 // The swap output already reflects venue and Kerb fees. Add only the network charge.
 // Missing gas is never treated as a zero-cost estimate in the ranking.
-export function rankPrices(request: QuoteRequest, { quote, markets }: Sample, now: number) {
+export function rankPrices(request: QuoteRequest, { quote, markets, nativeExpired }: Sample, now: number) {
   const rows: PriceRow[] = [];
+  const expired: Pick<PriceRow, 'issuer' | 'network'>[] = [];
   const buy = request.side === 'buy';
   const match = (q: Quote | Markets) => q.ticker === request.ticker && q.side === request.side &&
     positive(request.amount) && new Decimal(q.amount).eq(request.amount);
   const make = (issuer: string, network: string, shares: string, proceeds: string | null,
     min: string | null, fees: string | null, gas: string | null, start: string, end: string, reason: string) => {
     const observed = Date.parse(start), expires = Date.parse(end);
-    if (!ageOk(observed, expires, now) || !positive(shares) || !positive(proceeds)) return;
+    if (!ageOk(observed, expires, now)) {
+      if (now >= expires || now - observed >= 30_000) expired.push({ issuer, network });
+      return;
+    }
+    if (!positive(shares) || !positive(proceeds)) return;
     if (gas !== null && !(Number(gas) >= 0 && Number.isFinite(Number(gas)))) return;
     const total = new Decimal(proceeds!).plus(new Decimal(gas ?? 0).mul(buy ? 1 : -1));
     const output = new Decimal(buy ? shares : proceeds!);
@@ -61,7 +66,7 @@ export function rankPrices(request: QuoteRequest, { quote, markets }: Sample, no
   const wide = ranked.length >= 2 && Decimal.max(...ranked.map(r => r.price))
     .gt(Decimal.min(...ranked.map(r => r.price)).mul('1.03'));
   const leader = !wide && ranked.length >= 2 && !ranked[0].price.eq(ranked[1].price) ? ranked[0] : null;
-  return { rows, leader, wide };
+  return { rows, leader, wide, expired, nativeExpired };
 }
 
 // Compare sizes only on request. Advance one size at a time so a single user

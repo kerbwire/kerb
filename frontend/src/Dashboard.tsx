@@ -307,7 +307,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
         wallet: !!wallet, unresolved, reviewAllowed, expired, quoting } : undefined}
        open={quoteOpen} onToggle={() => setQuoteOpen(open => !open)}/>
       {!extra && !sellTarget && !invalidAmount && !quoteOpen && <PriceRanking key={quoteKey}
-       request={{ ticker, amount: quoteAmount, side }} current={{ quote: quoteBlocked || quoting ? null : quote,
+       request={{ ticker, amount: quoteAmount, side }} current={{ nativeExpired: expired, quote: quoteBlocked || quoting ? null : quote,
        markets: external.failed || external.loading ? null : external.data }} now={now}/>}
       <aside id="desk-quote" className="route-panel desk-quote" hidden={!quoteOpen}><div className="panel-heading"><h2>{outside?.issuer??(selected?issuerName(selected.issuer):'Quote details')}</h2></div>
        <Access key={ticker} eligibility={eligibility} external={comparing} error={eligibilityError} trade={config?.mode==='trade'}/>

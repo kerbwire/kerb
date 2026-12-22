@@ -5,6 +5,7 @@ import { Decimal } from '../../../src/normalize/units';
 import { customer } from '../customer';
 import { decimal } from '../live';
 import { IssuerLogo } from '../components/AssetLogo';
+import { usePinnedComparison } from './PinnedComparison';
 import { rankPrices, sampleSizes, sizes, type Sample } from './rankingModel';
 import './price-ranking.css';
 
@@ -94,6 +95,7 @@ export function PriceRanking({ request, current, now }: {
     return sized;
   };
   const active = samples ? rankAt(selectedSize) : currentRank;
+  const pin = usePinnedComparison({ ...request, amount: samples ? selectedSize : request.amount }, active, now, busy);
   return <details className="price-ranking" onToggle={e => {
     if (!e.currentTarget.open) {
       controller.current?.abort(); controller.current = null; setBusy(false); setSamples(null);
@@ -103,6 +105,7 @@ export function PriceRanking({ request, current, now }: {
       active.leader.issuer + ' on ' + active.leader.network}</span></summary>
     <div className="rank-tools">
       <strong>{request.ticker} · {buy ? 'Buy' : 'Sell'} {buy && '$'}{decimal(samples ? selectedSize : request.amount)}{!buy && ' shares'}</strong>
+      {pin.button}
       {buy && <button type="button" disabled={busy} onClick={check}>
         {samples && <RefreshCw aria-hidden="true" size={14}/>}
         {busy ? 'Checking sizes…' : samples ? 'Refresh sizes' : 'Compare $100, $1,000 and $5,000'}
@@ -121,7 +124,8 @@ export function PriceRanking({ request, current, now }: {
         </button>;
       })}
     </div>}
-    {active && <Breakdown data={active} buy={buy}/>}
+    {pin.error && <p role="alert">{pin.error}</p>}
+    {pin.panel ?? (active && <Breakdown data={active} buy={buy}/>)}
     <details className="rank-basis"><summary>How costs are ranked</summary>
       <p>Estimated {buy ? 'cost' : 'return'} per share includes known fees and gas. When available, the minimum shows the effect of slippage.
         We exclude price warnings and missing gas from the ranking. Stablecoins count as $1. Transfers and approvals may cost extra.</p>
