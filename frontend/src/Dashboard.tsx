@@ -7,6 +7,8 @@ import { Overview, Watchlist } from './dashboard/Overview';
 import { Baskets, BasketQueueBar } from './dashboard/Baskets';
 import { AfterHoursTape } from './dashboard/AfterHoursTape';
 import { ReferenceDetail } from './dashboard/ReferenceDetail';
+import { MarketAlerts, useAlertStore } from './dashboard/MarketAlerts';
+import { needsAlertBoard } from './dashboard/alertRules';
 import { needsIssuerBoard, readStartupConfig } from './dashboard/marketRequests';
 import { findReference, referenceAssets, ReferenceContext, useReferenceCatalog } from './dashboard/references';
 import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } from './dashboard/Markets';
@@ -107,7 +109,9 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const referenceAsset = !candidate && !invalidReview && !draft && assets ? findReference(references, query) : undefined;
  const invalidQuery = !!assets && !!query && !asset && !referenceAsset;
  const waitingForReferences = !config ? !configError : hasCatalog && !catalog.data && !catalog.feed.failed;
- const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences, config?.mode);
+ const alerts = useAlertStore();
+ const showIssuerBoard = needsIssuerBoard(page, ticker, assets, watch, directory, waitingForReferences, config?.mode) ||
+   (page !== '/receipts' && needsAlertBoard(directory, alerts.state.rules));
  const {board: liveBoard, refreshFailed, retry: refreshBoard, refreshing: boardRefreshing} = useMarketBoard(showIssuerBoard);
  const board = liveBoard ?? null;
  const boardNow = useBoardClock(board);
@@ -256,6 +260,8 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
  const activeTracked = tracked.find(r => r.id === activeId);
  const status = activeTracked?.pending ? 'Wallet status unknown' : currentRecord ? tradeStatus(currentRecord, verification === true ? currentReceipt : null, activeTracked?.txHash) : '';
  const requested = currentRecord && !currentReceipt && !recordLoading ? requestedTrade(currentRecord.build, config, assets) : null;
+ const alertTools = page !== '/receipts' && <MarketAlerts store={alerts} assets={directory} board={boardError ? null : board}
+    watch={watch} manage={page === '/watchlist'}/>;
  const activity = <RecentActivity tracked={tracked} assets={assets} config={config} compact={page === ''} onOpen={openTrade} latest={record} />;
  return <ReferenceContext.Provider value={catalog.feed}><div className="kerb-desk">
   <ConsoleHeader page={page} config={config}>
@@ -264,6 +270,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
   <main id="main" className="desk-content">
     <h1 className="sr-only">{page === '/compare' ? (referenceAsset ? 'Reference price' : 'Compare issuers') : page === '/baskets' ? 'Stock Baskets' : page === '/after-hours' ? '24/7 Tape' : page === '/watchlist' ? 'Watchlist' : page === '/receipts' ? 'Receipts' : 'Browse markets'}</h1>
     <div className="desk-alerts">
+     {page !== '/watchlist' && alertTools}
      {configError && <p role="alert">{configError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
      {notice && <p className="notice" role="alert">{notice}</p>}
      {page === '/compare' && !!ticker && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={refreshBoard} disabled={boardRefreshing}>Refresh prices</Button></p>}
@@ -275,7 +282,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        }}/>)}
     </div>
     {page === '/receipts' ? <Receipts tracked={tracked} assets={assets} config={config} onOpen={openTrade} latest={record}
-      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/baskets' ? <Baskets assets={assets} {...directoryBoard} config={config} url={url} onNavigate={navigate} /> : page === '/after-hours' ? <AfterHoursTape assets={directory} {...directoryBoard} /> : page === '/watchlist' ? <Watchlist assets={directory} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
+      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/baskets' ? <Baskets assets={assets} {...directoryBoard} config={config} url={url} onNavigate={navigate} /> : page === '/after-hours' ? <AfterHoursTape assets={directory} {...directoryBoard} /> : page === '/watchlist' ? <Watchlist assets={directory} alertTools={alertTools} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
       referenceAsset ? <ReferenceDetail key={referenceAsset.ticker} asset={referenceAsset} saved={watch.includes(referenceAsset.ticker)} toggleWatch={toggleWatch} /> :
       invalidQuery && waitingForReferences ? <div role="status" className="empty-state layer-frame">Checking the market directory…</div> :
       invalidQuery && catalog.feed.failed ? <div role="status" className="empty-state layer-frame"><h2>Reference prices unavailable.</h2><button className="desk-outline" onClick={catalog.feed.refresh}>Retry</button></div> :

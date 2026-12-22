@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Info, Plus, Search } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
@@ -26,7 +26,7 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   </>;
 }
 
-export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences }: DirectoryProps & { loadingReferences?: boolean }) {
+export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences, alertTools }: DirectoryProps & { loadingReferences?: boolean; alertTools?: ReactNode }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selection, setSelection] = useState('');
@@ -59,7 +59,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const referenceOnly = asset && isReference(asset);
   const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
-  if (waiting) return <p className="watch-intro" role="status">Loading saved assets…</p>;
+  if (waiting) return <>{alertTools}<p className="watch-intro" role="status">Loading saved assets…</p></>;
   const count = discovering ? 'Suggested' : saved.length + ' saved';
   return <section className="desk-watch">
     <div className="watch-library">
@@ -71,6 +71,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
           else requestAnimationFrame(() => document.getElementById('watch-query')?.focus());
           setSearchOpen(!searchOpen);
         }}><Search size={20}/></button>
+        {alertTools}
         <a href="/dashboard" className="desk-outline" aria-label="Add assets"><span>Add</span><Plus size={17} /></a>
       </div>
       {discovering && <div className="watch-intro">

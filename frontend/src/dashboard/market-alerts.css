@@ -1,0 +1,70 @@
+.alert-toolbar,.alert-toolbar button,.alert-toolbar>div { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.alert-toolbar { justify-content:space-between; font-size:14px; border-bottom:1px solid var(--rule); padding-bottom:10px }
+.alert-toolbar button { min-height:44px; color:var(--teal,#c4ecd6); padding-inline:9px; font-weight:550 }
+.alert-toolbar button:hover, .alert-cancel:hover, .alert-heading button:hover { text-decoration:underline }
+.alert-toolbar .alert-count { border-radius:16px; background:#20332a; padding:1px 8px; font-variant-numeric:tabular-nums }
+.alert-toolbar strong { font-weight:500 }
+.watch-tools:has(.alert-toolbar) { flex-wrap:wrap; gap:8px }
+.watch-tools .alert-toolbar { display:contents }
+.watch-tools .alert-toolbar > button {
+  position:relative; justify-content:center; width:44px; height:44px; padding:0;
+  border-radius:50%; border:1px solid var(--rule); color:var(--ink);
+}
+.watch-tools .alert-toolbar > button:hover { color:var(--teal); background:#14211a }
+.watch-tools .alert-count { position:absolute; top:-4px; right:-4px; background:#c4edd6; color:#0c1b13; padding:0 5px; min-width:18px; font-size:12px }
+.watch-tools .alert-toolbar > div { order:5; width:100%; justify-content:space-between; border-bottom:1px solid var(--rule) }
+.watch-tools .alert-toolbar > div strong { flex:1; overflow-wrap:anywhere }
+.watch-tools:has(.alert-toolbar) .desk-search { min-width:0 }
+@media(max-width:1280px) {
+  .watch-tools:has(.alert-toolbar) .desk-outline { padding:0; width:44px; justify-content:center }
+  .watch-tools:has(.alert-toolbar) .desk-outline span { display:none }
+}
+@media(max-width:800px) {
+  .watch-tools .alert-toolbar > button { border:none }
+  .watch-tools .alert-toolbar > button svg { width:21px; height:21px }
+  .watch-tools:has(.alert-toolbar) { gap:4px }
+}
+.dialog-content:has(.alert-editor) { max-width:500px; padding:28px; background:#0e1411; border:1px solid #2c3931; border-radius:22px }
+.dialog-content:has(.alert-editor) .dialog-title { font-size:25px; font-weight:550; letter-spacing:-.04em }
+.dialog-content:has(.alert-editor) .dialog-description { margin:8px 0 16px; font-size:14px; color:#afbeb4; line-height:1.5 }
+.alert-editor { color:#f2f6ef; font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums; min-width:0 }
+.alert-editor p,.alert-editor small { display:block; font-size:13px; color:#afbeb4; margin:2px 0 }
+.alert-editor p[role=alert] { color:#ffd19c }
+.alert-editor button { min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px }
+.alert-editor .alert-primary { margin-top:16px; background:#c4edd6; color:#0c1b13; width:100%; border-radius:24px; font-size:16px; font-weight:600; min-height:48px }
+.alert-editor .alert-primary:hover { background:#dcfae9 }
+.alert-heading { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; color:#b4c3ba; font-size:14px }
+.alert-heading button,.alert-cancel,.alert-rearm { color:#c4edd6 }
+.alert-editor ul { margin:0; list-style:none; padding:0; max-height:min(40dvh,415px); overflow-y:auto; overscroll-behavior:contain }
+.alert-editor li { display:flex; align-items:center; gap:10px; border-top:1px solid #26332b; padding:16px 0 }
+.alert-editor li:last-child { border-bottom:1px solid #26332b }
+.alert-editor .asset-logo { width:34px; height:34px; flex:none; font-size:10px }
+.alert-editor li div { flex:1; min-width:0; overflow-wrap:anywhere }
+.alert-editor li strong { font-size:16px; font-weight:540; letter-spacing:-.018em }
+.alert-editor li[data-reached=true] small { color:#a2e7bb }
+.alert-editor li button { flex:none; min-width:44px; font-size:14px; outline-offset:-2px }
+.alert-remove { color:#99aba1 }
+.alert-remove:hover { color:#ffa990 }
+.alert-toggle span { display:flex; width:42px; height:24px; border-radius:20px; padding:3px; background:#405047 }
+.alert-toggle span::after { content:''; width:18px; height:18px; border-radius:50%; background:#d1d9d2 }
+.alert-toggle[aria-pressed=true] span { background:#b6eace; justify-content:flex-end }
+.alert-toggle[aria-pressed=true] span::after { background:#11221a }
+.alert-editor form,.alert-editor form label { display:grid; gap:12px; min-width:0 }
+.alert-editor form label { gap:6px; color:#c0cdc5; font-size:14px }
+.alert-editor :is(select,input) { width:100%; min-width:0; font-size:16px; background:#0a0f0c; color:#f1f6f1; border-radius:11px; border:1px solid #344139; padding:12px; min-height:48px }
+.alert-editor input { font-size:24px; letter-spacing:-.02em }
+.alert-editor form .alert-primary { margin-top:4px }
+.alert-stock { display:flex; align-items:center; position:relative; min-width:0 }
+.alert-stock select { padding-left:48px; text-overflow:ellipsis }
+.alert-stock .asset-logo { position:absolute; left:12px; width:26px; height:26px; pointer-events:none }
+.alert-conditions { display:flex; gap:2px; background:#17211b; padding:3px; border-radius:25px }
+.alert-conditions button { flex:1; color:#c0cdc5; font-size:14px; border-radius:22px }
+.alert-conditions button[aria-pressed=true] { background:#314338; color:#edfdf4 }
+@media(max-width:520px){
+  .dialog-content:has(.alert-editor) { padding:20px }
+  .alert-editor li { gap:6px; padding:12px 0 }
+  .alert-editor li strong { font-size:15px }
+  .alert-editor li .asset-logo { width:28px; height:28px }
+  .alert-editor li small { font-size:12px }
+  .alert-conditions button, .alert-heading { font-size:13px }
+}
