@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { FileSpreadsheet } from 'lucide-react';
+import { downloadGaps } from './gapCsv';
 import { dailyRanking, gapIndexSchema, type GapIndex } from '../../../src/history/gap-model';
 import { AssetLogo } from '../components/AssetLogo';
 import { compareLink } from './DirectoryControls';
@@ -9,6 +11,23 @@ const percent = (bps: number) => (bps > 0 ? '+' : '') + (bps / 100).toFixed(3).r
 const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
   timeZone: 'UTC', month: 'short', day: 'numeric',
 });
+
+function GapExport({ rows }: { rows: GapIndex['rows'] }) {
+  const [failed, setFailed] = useState(false);
+  const count = rows.length;
+  function download() {
+    try { downloadGaps(rows); setFailed(false); }
+    catch { setFailed(true); }
+  }
+  return <>
+    <button type="button" onClick={download} disabled={!count}
+      title={count ? 'Download gaps in basis points' : 'No rows to export'}>
+      <FileSpreadsheet size={17} aria-hidden/>Export CSV
+      {count > 0 && <span>{count}<span className="sr-only"> {count === 1 ? 'row' : 'rows'}</span></span>}
+    </button>
+    {failed && <p role="alert">Couldn’t export this selection safely. Try another filter.</p>}
+  </>;
+}
 
 export function DailyGaps({ data }: { data: GapIndex }) {
   const days = [...new Set(data.rows.map(r => r.day))].sort().reverse();
@@ -67,7 +86,10 @@ export function DailyGaps({ data }: { data: GapIndex }) {
         <option value="discount">Discount first</option><option value="premium">Premium first</option>
       </select></label>
     </div>
-    <p>Median {side} gap to the share reference · {date(day)} UTC</p>
+    <div className="daily-export">
+      <p>Median {side} gap<span> to the share reference</span> · {date(day)} UTC</p>
+      <GapExport key={[data.asOf, day, ticker, side, sort].join(':')} rows={ranked}/>
+    </div>
     {ranked.length ? <div className="daily-table" role="region" aria-label="Daily issuer rankings" tabIndex={0}>
       <table>
         <thead><tr><th>Listing</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>Median</th><th>Low / high</th><th>Samples</th><th>Latest UTC</th></tr></thead>
