@@ -10,6 +10,7 @@ import { compareMarkets, comparisonInput } from '../markets/compare';
 import { getBoard } from '../quote/board';
 import { readReferenceCatalog } from '../markets/reference-catalog';
 import { getDepth } from '../quote/depth';
+import { gapIndexReader } from '../history/gap-index';
 import { getPremiumHistory, getPremiumStats, HistoryError } from '../history/history';
 import { createMcpApp } from '../mcp/server';
 import { getPassport, getTickerPassports, PassportError } from '../passport/passport';
@@ -347,6 +348,14 @@ export function createApp(references = readReferenceCatalog) {
   app.get('/v1/depth/:ticker', async (c) => {
     if (!rateLimit(buckets, `depth:${clientIp(c)}`, 20)) return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
     return send(c, await getDepth(c.req.param('ticker')));
+  });
+
+  const gapIndex = gapIndexReader();
+  app.get('/v1/history/gap-index', async (c) => {
+    if (!rateLimit(buckets, 'gap-index:' + clientIp(c), 12))
+      return send(c, { error: { code: 'RATE_LIMITED', message: 'slow down' } }, 429);
+    z.object({}).strict().parse(c.req.query());
+    return send(c, await gapIndex());
   });
 
   /** GET /v1/history/:ticker: read stored premium history with optional time window and interval. */

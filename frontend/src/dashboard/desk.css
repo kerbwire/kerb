@@ -46,7 +46,7 @@
 .kerb-desk .gold-pair img { width: 64%; height: 64% }
 .desk-header,.desk-content,.desk-foot { margin-inline: var(--edge); min-width: 0 }
 .desk-header {
-  height: 93px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  height: 93px; display: grid; grid-template-columns: minmax(max-content,1fr) auto minmax(max-content,1fr);
   gap: 18px; align-items: center; flex: none;
 }
 .desk-header .brand { justify-self: start; gap: 7px; font: 700 23px/1 Inter,sans-serif; letter-spacing: -1.16px }
@@ -118,13 +118,19 @@
   .desk-actions a:hover,.desk-foot a:hover { color: var(--teal) }
   .desk-cta:hover { background: #d7f9e5 }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .desk-actions { gap: 10px; margin-right: 0 }
   .desk-mode { padding-left: 12px }
   .desk-actions>a span { display: none }
   .desk-header .brand span { display: none }
   .desk-header { gap: 12px }
   .desk-nav a { font-size: 13px; gap: 5px; padding-inline: 10px }
+}
+@media (min-width: 801px) and (max-width: 1000px) {
+  .desk-nav a span { display: none }
+  .desk-nav a { padding-inline: clamp(6px,1vw,10px) }
+  .desk-actions, .desk-mode { gap: 8px; font-size: 14px }
+  .desk-header { gap: 10px }
 }
 @media (max-width: 800px) {
   .kerb-desk { --edge: clamp(15px,4.62vw,32px); --dock: calc(78px + env(safe-area-inset-bottom)); padding-bottom: var(--dock) }
@@ -154,7 +160,7 @@
   .desk-segments button { font-size: 14px }
 }
 @media (max-width: 355px) {
-  .desk-nav a { font-size: 12px }
+  .desk-nav a { font-size: clamp(10px,3.15vw,11px) }
   .desk-header .brand { gap: 4px }
   .desk-mode { padding-left: 13px; gap: 8px }
 }

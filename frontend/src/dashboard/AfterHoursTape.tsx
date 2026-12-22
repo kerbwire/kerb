@@ -4,6 +4,7 @@ import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, TrendingDown } from 'luc
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
+import { DailyGapIndex } from './DailyGapIndex';
 import { decimal } from '../live';
 import { BoardNotice, compareLink } from './DirectoryControls';
 import {
@@ -329,6 +330,8 @@ export function AfterHoursTape({
           </div>
         </article>
       </div>
+
+      <DailyGapIndex/>
 
       <div className="ah-controls">
         <div className="ah-filters" role="group" aria-label="Filter 24/7 stock tape">

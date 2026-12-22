@@ -436,6 +436,8 @@
 
 /* Ranked Live Tape Table */
 .ah-table-wrap {
+  /* Keep the visually hidden Action label inside the scrolling table. */
+  position: relative;
   border-radius: 12px;
   border: 1px solid var(--rule, #292f2c);
   background: var(--field, #111613);

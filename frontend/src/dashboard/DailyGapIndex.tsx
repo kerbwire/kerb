@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import { dailyRanking, gapIndexSchema, type GapIndex } from '../../../src/history/gap-model';
+import { AssetLogo } from '../components/AssetLogo';
+import { compareLink } from './DirectoryControls';
+import { issuerName } from './presentation';
+import './daily-gaps.css';
+
+const percent = (bps: number) => (bps > 0 ? '+' : '') + (bps / 100).toFixed(3).replace(/0$/, '') + '%';
+const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
+  timeZone: 'UTC', month: 'short', day: 'numeric',
+});
+
+export function DailyGaps({ data }: { data: GapIndex }) {
+  const days = [...new Set(data.rows.map(r => r.day))].sort().reverse();
+  const [picked, pick] = useState('');
+  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [sort, setSort] = useState<'discount' | 'premium'>('discount');
+  const [ticker, setTicker] = useState('');
+  const day = days.includes(picked) ? picked : days[0];
+  const ranked = dailyRanking(data.rows, day, side, sort, ticker);
+  if (!day) return <p>No paired prices in the past seven days.</p>;
+  const baseline = dailyRanking(data.rows, day, side, 'discount');
+  const discounts = baseline.filter(r => r.median < 0);
+  const premiums = baseline.filter(r => r.median > 0);
+  const edges = [discounts[0], premiums.at(-1)];
+  const max = Math.max(1, ...baseline.map(r => Math.abs(r.median)));
+  const position = (gap: number) => (50 + gap / max * 47) + '%';
+  // Use the same symmetric scale on every row. Every issuer is plotted,
+  // with the two extremes labelled so a sparse day is still interpretable.
+  return <>
+    <div className="daily-overview">
+      <div className="daily-legend">
+        <div><span>{date(day)} UTC{data.asOf.startsWith(day) && ' · so far'}</span>
+          <strong>{baseline.length} {baseline.length === 1 ? 'listing' : 'listings'}</strong>
+        </div>
+        <div className="daily-days" role="group" aria-label="Choose a UTC day">
+          {days.slice().reverse().map(d => <button key={d} type="button" aria-pressed={day === d}
+            onClick={() => pick(d)}>{date(d)}</button>)}
+        </div>
+      </div>
+      {!!baseline.length && <>
+        <div className="daily-extremes">{edges.map((r,i) =>
+          <div key={i}><span>{i ? 'Largest premium' : 'Largest discount'}</span>
+            {r ? <strong><AssetLogo ticker={r.ticker}/>{r.symbol}
+              <span data-sign={Math.sign(r.median)}>{percent(r.median)}</span></strong> : <strong>—</strong>}
+          </div>)}
+        </div>
+        <div className="daily-scale" aria-hidden="true">
+          {baseline.map(r => <i key={r.symbol + r.issuer} data-sign={Math.sign(r.median)}
+            style={{ left: position(r.median) }} title={r.symbol + ' · ' + percent(r.median)} />)}
+        </div>
+        <div className="daily-distribution"><span>{discounts.length} below</span><span>Reference</span><span>{premiums.length} above</span></div>
+      </>}
+    </div>
+    <div className="daily-controls">
+      <label>UTC day<select value={day} onChange={e => pick(e.target.value)}>
+        {days.map(d => <option key={d} value={d}>{date(d)}{data.asOf.startsWith(d) && ' · so far'}</option>)}
+      </select></label>
+      <label>Stock<select value={ticker} onChange={e => setTicker(e.target.value)}>
+        <option value="">All tickers</option>
+        {[...new Set(data.rows.map(r => r.ticker))].sort().map(t => <option key={t}>{t}</option>)}
+      </select></label>
+      <label>Side<select value={side} onChange={e => setSide(e.target.value === 'buy' ? 'buy' : 'sell')}>
+        <option value="buy">Buy</option><option value="sell">Sell</option>
+      </select></label>
+      <label>Sort by<select value={sort} onChange={e => setSort(e.target.value === 'discount' ? 'discount' : 'premium')}>
+        <option value="discount">Discount first</option><option value="premium">Premium first</option>
+      </select></label>
+    </div>
+    <p>Median {side} gap to the share reference · {date(day)} UTC</p>
+    {ranked.length ? <div className="daily-table" role="region" aria-label="Daily issuer rankings" tabIndex={0}>
+      <table>
+        <thead><tr><th>Listing</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>Median</th><th>Low / high</th><th>Samples</th><th>Latest UTC</th></tr></thead>
+        <tbody>{ranked.map((r,i) => <tr key={r.ticker + r.symbol + r.issuer}>
+          <th scope="row"><a href={compareLink(r.ticker)}>
+            <span className="daily-rank">{i+1}</span><AssetLogo ticker={r.ticker}/><span>{r.symbol}<small>{issuerName(r.issuer)}</small></span>
+          </a></th>
+          <td data-sign={Math.sign(r.median)}>
+            <span className="daily-bar" aria-hidden="true"><i style={{ width: Math.abs(r.median) * 50 / max + '%' }}/></span>
+            {percent(r.median)}
+          </td>
+          <td>{percent(r.low)} <span>/</span> {percent(r.high)}</td>
+          <td>{r.samples.toLocaleString('en-US')}</td>
+          <td><time dateTime={r.last}>{r.last.slice(11, 16)}</time></td>
+        </tr>)}</tbody>
+      </table>
+    </div> : <p role="status">No paired {side} prices for this selection.</p>}
+    <details className="daily-method"><summary>How the index works</summary>
+      <p>Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old.
+        Negative means a discount, positive means a premium. The overview covers all listings for the selected side.
+        Samples can cover only part of the day. Through {data.asOf.slice(0, 16).replace('T', ' ')} UTC.</p>
+    </details>
+  </>;
+}
+
+export function DailyGapIndex() {
+  const [open, setOpen] = useState(false);
+  const [refresh, reload] = useState(0);
+  const [data, setData] = useState<GapIndex | null>(null);
+  const [failed, fail] = useState(false);
+  const [busy, loading] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    fail(false); loading(true);
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    let active = true;
+    fetch('/v1/history/gap-index', { signal: controller.signal, cache: 'no-store', redirect: 'error' })
+      .then(async r => {
+        if (!r.ok) throw Error('Unavailable');
+        const result = gapIndexSchema.parse(await r.json());
+        if (active) setData(result);
+      }).catch(() => { if (active) fail(true); })
+      .finally(() => { clearTimeout(timer); if (active) loading(false); });
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [open, refresh]);
+  return <details className="daily-gaps" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Daily Gap Index<span>7 days · by issuer</span></summary>
+    <div className="daily-status">
+      <p role="status">{busy ? 'Loading daily prices…' : failed ?
+        'Couldn’t refresh the index.' + (data ? ' Showing the last snapshot.' : '') : 'Robinhood Chain · by issuer'}</p>
+      <button type="button" disabled={busy} onClick={() => reload(n => n + 1)}>Refresh index</button>
+    </div>
+    {data && <DailyGaps data={data}/>}
+  </details>;
+}
