@@ -81,3 +81,43 @@
   .daily-export button { gap:5px; font-size:13px; padding:0 10px }
   .daily-scale i { width:7px; height:7px }
 }
+
+.daily-listing { display:flex; align-items:center; gap:8px }
+.daily-listing button,.gap-trend button {
+  display:grid; place-items:center; width:44px; height:44px; color:var(--teal); font-size:14px;
+  border-radius:50%; border:1px solid #35483e; flex:none;
+}
+.daily-listing button:hover,.gap-trend button:hover { background:#20352a }
+.daily-listing button[aria-expanded=true] { background:#c4edd6; color:#0d2216 }
+.gap-trend {
+  background:#101a15; padding:16px 22px; border-radius:14px; margin:12px 0;
+  scroll-margin-block:80px; border:1px solid #32463a; overflow-wrap:anywhere;
+}
+.gap-trend header,.trend-change { display:flex; align-items:center; justify-content:space-between; gap:6px 12px }
+.gap-trend h3 { font-weight:550; font-size:19px; letter-spacing:-.02em }
+.gap-trend p { margin:3px 0; font-size:13px }
+.trend-change { flex-wrap:wrap; margin:10px 0; font-size:14px; color:var(--soft) }
+.trend-change strong { font-size:20px; font-weight:550; color:var(--ink); letter-spacing:-.02em }
+.gap-trend table { width:100%; table-layout:fixed; text-align:right; font-size:14px }
+.gap-trend :is(th,td) { font-weight:450; padding:8px 0; border-top:1px solid var(--rule) }
+.gap-trend thead th,.gap-trend small { font-size:13px; color:var(--soft) }
+.gap-trend th:first-child { width:22%; text-align:left }
+.gap-trend thead th:last-child { width:16% }
+.gap-trend small { margin-left:6px; color:var(--teal) }
+.gap-trend td { position:relative }
+.trend-axis { position:absolute; inset:50% 96px auto 0; height:8px; transform:translateY(-50%) }
+.trend-axis::before { content:''; position:absolute; left:50%; top:-6px; height:20px; width:1px; background:#53665b }
+.trend-axis i { position:absolute; left:50%; height:100%; background:currentColor; opacity:.8; border-radius:2px }
+.gap-trend [data-sign="-1"] i { transform:scaleX(-1); transform-origin:left }
+@media(max-width:650px) {
+  .gap-trend { padding:12px; scroll-margin-block:68px 94px }
+  .gap-trend h3 { font-size:17px }
+  .gap-trend table { font-size:13px }
+  .gap-trend th:first-child { width:27% }
+  .gap-trend thead th:last-child { width:26% }
+  .gap-trend small { display:block; margin:0 }
+  .gap-trend td[data-sign] { padding-block:5px 12px }
+  .trend-axis { inset:auto 0 4px; height:3px; transform:none }
+  .trend-axis::before { top:-2px; height:7px }
+  .daily-listing { gap:4px }
+}

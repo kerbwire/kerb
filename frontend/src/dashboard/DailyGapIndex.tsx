@@ -1,16 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
+import { gapDate, GapTrend } from './GapTrend';
 import { downloadGaps } from './gapCsv';
-import { dailyRanking, gapIndexSchema, type GapIndex } from '../../../src/history/gap-model';
+import { dailyRanking, gapIndexSchema, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
 import { AssetLogo } from '../components/AssetLogo';
 import { compareLink } from './DirectoryControls';
 import { issuerName } from './presentation';
 import './daily-gaps.css';
 
 const percent = (bps: number) => (bps > 0 ? '+' : '') + (bps / 100).toFixed(3).replace(/0$/, '') + '%';
-const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
-  timeZone: 'UTC', month: 'short', day: 'numeric',
-});
 
 function GapExport({ rows }: { rows: GapIndex['rows'] }) {
   const [failed, setFailed] = useState(false);
@@ -35,8 +33,15 @@ export function DailyGaps({ data }: { data: GapIndex }) {
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [sort, setSort] = useState<'discount' | 'premium'>('discount');
   const [ticker, setTicker] = useState('');
+  const [expanded, expand] = useState<DailyGap | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function closeTrend() {
+    expand(null);
+    trigger.current?.focus();
+  }
   const day = days.includes(picked) ? picked : days[0];
   const ranked = dailyRanking(data.rows, day, side, sort, ticker);
+  const trend = expanded && ranked.includes(expanded) ? expanded : null;
   if (!day) return <p>No paired prices in the past seven days.</p>;
   const baseline = dailyRanking(data.rows, day, side, 'discount');
   const discounts = baseline.filter(r => r.median < 0);
@@ -49,12 +54,12 @@ export function DailyGaps({ data }: { data: GapIndex }) {
   return <>
     <div className="daily-overview">
       <div className="daily-legend">
-        <div><span>{date(day)} UTC{data.asOf.startsWith(day) && ' · so far'}</span>
+        <div><span>{gapDate(day)} UTC{data.asOf.startsWith(day) && ' · so far'}</span>
           <strong>{baseline.length} {baseline.length === 1 ? 'listing' : 'listings'}</strong>
         </div>
         <div className="daily-days" role="group" aria-label="Choose a UTC day">
           {days.slice().reverse().map(d => <button key={d} type="button" aria-pressed={day === d}
-            onClick={() => pick(d)}>{date(d)}</button>)}
+            onClick={() => { expand(null); pick(d); }}>{gapDate(d)}</button>)}
         </div>
       </div>
       {!!baseline.length && <>
@@ -71,9 +76,9 @@ export function DailyGaps({ data }: { data: GapIndex }) {
         <div className="daily-distribution"><span>{discounts.length} below</span><span>Reference</span><span>{premiums.length} above</span></div>
       </>}
     </div>
-    <div className="daily-controls">
+    <div className="daily-controls" onChange={() => expand(null)}>
       <label>UTC day<select value={day} onChange={e => pick(e.target.value)}>
-        {days.map(d => <option key={d} value={d}>{date(d)}{data.asOf.startsWith(d) && ' · so far'}</option>)}
+        {days.map(d => <option key={d} value={d}>{gapDate(d)}{data.asOf.startsWith(d) && ' · so far'}</option>)}
       </select></label>
       <label>Stock<select value={ticker} onChange={e => setTicker(e.target.value)}>
         <option value="">All tickers</option>
@@ -87,16 +92,25 @@ export function DailyGaps({ data }: { data: GapIndex }) {
       </select></label>
     </div>
     <div className="daily-export">
-      <p>Median {side} gap<span> to the share reference</span> · {date(day)} UTC</p>
+      <p>Median {side} gap<span> to the share reference</span> · {gapDate(day)} UTC</p>
       <GapExport key={[data.asOf, day, ticker, side, sort].join(':')} rows={ranked}/>
     </div>
+    {trend && <GapTrend data={data} listing={trend} close={closeTrend}/>}
     {ranked.length ? <div className="daily-table" role="region" aria-label="Daily issuer rankings" tabIndex={0}>
       <table>
         <thead><tr><th>Listing</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>Median</th><th>Low / high</th><th>Samples</th><th>Latest UTC</th></tr></thead>
-        <tbody>{ranked.map((r,i) => <tr key={r.ticker + r.symbol + r.issuer}>
-          <th scope="row"><a href={compareLink(r.ticker)}>
-            <span className="daily-rank">{i+1}</span><AssetLogo ticker={r.ticker}/><span>{r.symbol}<small>{issuerName(r.issuer)}</small></span>
-          </a></th>
+        <tbody>{ranked.map((r,i) => <tr key={JSON.stringify([r.ticker, r.symbol, r.issuer, i])}>
+          <th scope="row"><div className="daily-listing">
+            <a href={compareLink(r.ticker)}>
+              <span className="daily-rank">{i+1}</span><AssetLogo ticker={r.ticker}/><span>{r.symbol}<small>{issuerName(r.issuer)}</small></span>
+            </a>
+            <button type="button" aria-expanded={trend === r} aria-controls={trend === r ? 'gap-trend' : undefined}
+              aria-label={'7-day ' + r.side + ' gap for ' + r.symbol + ' · ' + issuerName(r.issuer)}
+              onClick={event => {
+                trigger.current = event.currentTarget;
+                expand(trend === r ? null : r);
+              }}>7d</button>
+          </div></th>
           <td data-sign={Math.sign(r.median)}>
             <span className="daily-bar" aria-hidden="true"><i style={{ width: Math.abs(r.median) * 50 / max + '%' }}/></span>
             {percent(r.median)}
