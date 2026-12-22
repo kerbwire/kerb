@@ -14,7 +14,11 @@ beforeAll(async () => {
   await migrate(db);
   setDbForTests(db);
 });
-afterAll(async () => { await db?.close(); });
+afterAll(async () => {
+  // Restore the shared fixture before the next suite reads the enabled tickers.
+  setEnvForTests({});
+  await db?.close();
+});
 
 test('groups paired observations by UTC day, symbol and side, rejecting stale and disabled listings', async () => {
   expect((await readGapIndex(now)).rows.length).toBe(0);
