@@ -1,0 +1,47 @@
+.price-ranking { border-block: 1px solid var(--rule); margin: 16px 0; font-size: 14px; font-variant-numeric: tabular-nums }
+.price-ranking summary { min-height: 48px; gap: 14px; padding: 13px 0; font-weight: 550 }
+.price-ranking>summary { font-size:16px }
+.price-ranking summary span { flex:1; text-align: right; color: var(--soft); font-size: 13px; font-weight: 400 }
+.rank-tools,.rank-tools button,.rank-sizes button>span,.rank-head,.rank-issuer { display:flex; align-items:center; gap:10px }
+.rank-tools { justify-content:space-between; flex-wrap:wrap; padding:8px 0 14px }
+.rank-tools strong { font-size:19px; letter-spacing:-.03em; font-weight:550 }
+.rank-tools button { min-height:40px; padding:9px 16px; background:var(--raised); border-radius:24px; color:var(--teal) }
+.rank-tools button:disabled { color:var(--dim) }
+.rank-sizes { display:grid; grid-template-columns:repeat(auto-fit,minmax(20%,1fr)); gap:10px }
+.rank-sizes button { display:flex; flex-direction:column; gap:4px; padding:14px 18px; background:#0e1511; border:1px solid #29362f; border-radius:12px; text-align:left; overflow-wrap:anywhere }
+.rank-sizes button[aria-pressed=true] { border-color:#7fbe9e; background:#162820 }
+.rank-sizes button>span:first-child { width:100%; justify-content:space-between; font-size:18px; margin-bottom:5px; color:var(--ink) }
+.rank-sizes button>span { --logo:20px; font-size:14px; gap:7px; color:var(--soft) }
+.rank-sizes button[aria-pressed=true] :is(strong,svg) { color:var(--teal) }
+.rank-tools button:hover,.rank-sizes button:not(:disabled):hover { background:#23362b }
+.rank-head { flex-wrap:wrap; padding:17px 0 13px; color:var(--soft) }
+.rank-head strong { color:var(--ink); font-weight:500 }
+.rank-head em { font-size:13px; font-style:normal; padding:4px 10px; color:var(--teal); background:#153023; border-radius:20px }
+.rank-columns,.price-ranking li { display:grid; align-items:center; grid-template-columns: minmax(0,1.25fr) 1fr 1fr 1fr; gap:10px; padding:10px 14px; border-top:1px solid var(--rule); text-align:right; overflow-wrap:anywhere }
+.rank-columns { color:var(--soft); background:#101612; font-size:13px }
+.rank-columns span:first-child,.rank-issuer { text-align:left }
+.rank-issuer { --logo:28px }
+.price-ranking li[data-best=true] strong { color:var(--teal) }
+.price-ranking :is(li,button) small { display:block; font-size:12.5px; margin-top:2px; color:var(--soft) }
+.rank-sizes button small { font-size:16px; color:var(--ink) }
+.rank-mobile { display:none }
+.price-ranking .rank-basis { border-top:1px solid var(--rule); color:var(--soft); font-size:13px }
+.price-ranking .rank-basis summary { color:var(--teal); font-weight:500 }
+.price-ranking p { margin: 3px 0 17px; max-width:82ch; line-height:1.6 }
+@media(max-width:780px) {
+  .rank-tools { padding:7px 0 12px; gap:6px }
+  .rank-tools strong { font-size:16px }
+  .rank-tools button { padding:8px 12px; font-size:13px }
+  .rank-sizes { grid-template-columns:1fr; gap:6px }
+  .rank-sizes button { display:grid; grid-template-columns:minmax(68px,auto) minmax(0,1fr); align-items:center; column-gap:8px; row-gap:2px; padding:9px 12px }
+  .rank-sizes button>span:first-child { grid-row:1/3; font-size:15px; gap:3px; margin:0 }
+  .rank-sizes button>span:not(:first-child) { font-size:12px; justify-content:end; text-align:right; --logo:16px }
+  .rank-sizes button small { text-align:right; font-size:14px; margin-top:0 }
+  .rank-head { gap:5px 8px; padding:12px 0; font-size:13px }
+  .rank-columns { display:none }
+  .rank-mobile { display:inline }
+  .price-ranking li { grid-template-columns:1fr 1fr; padding:12px 0; gap:8px; font-size:13.5px }
+  .price-ranking li span:nth-child(odd) { text-align:left }
+  .rank-issuer { --logo:23px; gap:6px }
+  .price-ranking summary span { max-width:56%; margin-left:auto }
+}

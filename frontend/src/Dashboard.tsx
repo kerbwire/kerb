@@ -13,6 +13,7 @@ import { Access, CompareControls, OtherDetails, allAssets, useOtherMarkets } fro
 import { parseReview, type Review } from '../../src/markets/review';
 import { extraAssets, resolveMarket } from '../../src/markets/model';
 import { SelectedOffer } from './dashboard/SelectedOffer';
+import { PriceRanking } from './dashboard/PriceRanking';
 import { ComparisonAnalysis } from './dashboard/ComparisonAnalysis';
 import { TradeDialog } from './dashboard/TradeDialog';
 import { PendingRecovery } from './dashboard/PendingRecovery';
@@ -298,6 +299,9 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        trade={config?.mode === 'trade' ? { eligibility, error: eligibilityError, routingEnabled: config.routingEnabled, external: comparing,
         wallet: !!wallet, unresolved, reviewAllowed, expired, quoting } : undefined}
        open={quoteOpen} onToggle={() => setQuoteOpen(open => !open)}/>
+      {!extra && !sellTarget && !invalidAmount && !quoteOpen && <PriceRanking key={quoteKey}
+       request={{ ticker, amount: quoteAmount, side }} current={{ quote: quoteBlocked || quoting ? null : quote,
+       markets: external.failed || external.loading ? null : external.data }} now={now}/>}
       <aside id="desk-quote" className="route-panel desk-quote" hidden={!quoteOpen}><div className="panel-heading"><h2>{outside?.issuer??(selected?issuerName(selected.issuer):'Quote details')}</h2></div>
        <Access key={ticker} eligibility={eligibility} external={comparing} error={eligibilityError} trade={config?.mode==='trade'}/>
        {comparing ? outside ? <OtherDetails offer={outside} unit={unit} now={now} buy={side==='buy'}/> : <p className="quote-status">{external.loading?'Checking prices…':invalidAmount?'Enter an amount.':'Select an available quote or refresh.'}</p> : <>
