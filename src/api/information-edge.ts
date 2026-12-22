@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { originAuthenticated } from '../eligibility/gate';
 
 const reads = /^\/v1\/(?:health|config|stats|assets|reference-catalog|quote|markets|board|eligibility|corporate-actions|depth\/[\w.-]+|history\/[\w.-]+(?:\/stats)?|tickers\/[\w.-]+\/passports|passports\/[\w.:%-]+)$/;
-const site = /^\/(?:|docs|terms|privacy|favicon\.(?:ico|svg)|apple-touch-icon\.png|og-image\.png|robots\.txt|sitemap\.xml|dashboard(?:\/(?:compare|receipts|watchlist))?|(?:assets|media|logos|fonts)\/[\w./-]+)$/;
+const site = /^\/(?:|docs|agents|terms|privacy|favicon\.(?:ico|svg)|apple-touch-icon\.png|og-image\.png|robots\.txt|sitemap\.xml|dashboard(?:\/(?:compare|receipts|watchlist|baskets|after-hours))?|(?:assets|media|logos|fonts)\/[\w./-]+)$/;
 type Origin = (request: Request) => Response | Promise<Response>;
 
 function deny(status: number, code: string, message: string) {

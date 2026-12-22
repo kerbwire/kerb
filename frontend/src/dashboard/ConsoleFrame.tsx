@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowRightLeft, BookOpen, Clock3, Info, LayoutGrid, LockKeyhole, ReceiptText, Star } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, Clock3, Info, Layers, LayoutGrid, LockKeyhole, MoonStar, ReceiptText, Star, Terminal } from 'lucide-react';
 import { Brand, TradingAccessLink } from '../components/shared';
 import { ContractAddress } from '../components/ContractAddress';
 import { SocialLinks } from '../components/SocialLinks';
@@ -9,6 +9,8 @@ import type { ApiConfig } from '../../../src/client';
 const pages = [
   ['', 'Overview', LayoutGrid, 'How quotes work', 'price'],
   ['/compare', 'Compare', ArrowRightLeft, 'Read the rules', 'rules'],
+  ['/baskets', 'Baskets', Layers, 'How baskets route', 'price'],
+  ['/after-hours', '24/7 Tape', MoonStar, 'Market data', 'market'],
   ['/watchlist', 'Watchlist', Star, 'How we calculate prices', 'price'],
   ['/receipts', 'Receipts', ReceiptText, 'About receipts', 'contact'],
 ] as const;
@@ -23,11 +25,12 @@ export function ConsoleHeader({ page, config, children }: {
     <nav aria-label="Console navigation" className="desk-nav">
       {pages.map(([path, title, Icon]) =>
         <a key={path} href={'/dashboard' + path} aria-current={page === path ? 'page' : undefined}>
-          <span><Icon aria-hidden="true" size={18} /></span>{title}
+          <span><Icon aria-hidden="true" size={17} /></span>{title}
         </a>)}
     </nav>
     <div className="desk-actions">
-      <a href="/docs" aria-label="Documentation"><BookOpen size={19} /><span>Docs</span></a>
+      <a href="/agents" aria-label="AI Agents MCP Hub"><Terminal size={18} /><span>Agents</span></a>
+      <a href="/docs" aria-label="Documentation"><BookOpen size={18} /><span>Docs</span></a>
       {config?.mode === 'trade' ? children :
         <span className="desk-mode" title="Market information only. Trading is unavailable.">
           <LockKeyhole size={15} /> {config ? 'View only' : 'Connecting…'}

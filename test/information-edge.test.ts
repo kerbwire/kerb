@@ -10,7 +10,7 @@ function read(path: string, ip = '192.0.2.1', method = 'GET') {
 }
 test('information service ignores untrusted country headers, authenticates in process and discards unrelated headers', async () => {
   expect(await (await read('/v1/config')).json()).toEqual({country:null,authenticated:true,auth:false,body:false});
-  for (const path of ['/', '/dashboard/compare?ticker=AAPL','/media/hero-v2.mp4','/fonts/funnel-display.woff2','/assets/main.js','/docs','/privacy','/terms','/v1/health']) {
+  for (const path of ['/', '/dashboard/compare?ticker=AAPL','/dashboard/baskets','/dashboard/after-hours','/agents','/media/hero-v2.mp4','/fonts/funnel-display.woff2','/assets/main.js','/docs','/privacy','/terms','/v1/health']) {
     expect((await read(path, '')).status).toBe(200);
   }
 });

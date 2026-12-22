@@ -48,6 +48,8 @@ test('single-symbol views skip the full board unless a trading deployment needs 
   expect(needsIssuerBoard('/compare', 'AAPL', native, [], directory, false, 'trade')).toBeTrue();
   expect(needsIssuerBoard('/compare', 'XAU', native, [], directory, false, 'trade')).toBeFalse();
   expect(needsIssuerBoard('', '', native, [], directory, false)).toBeTrue();
+  expect(needsIssuerBoard('/baskets', '', native, [], directory, false)).toBeTrue();
+  expect(needsIssuerBoard('/after-hours', '', native, [], directory, false)).toBeTrue();
   expect(needsIssuerBoard('/receipts', 'AAPL', native, [], directory, false)).toBeFalse();
 });
 

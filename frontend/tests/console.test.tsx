@@ -17,12 +17,13 @@ const asset: Asset = { ticker: 'NVDA', name: 'NVIDIA', isin: '', listings: [] };
 const assets = [asset, { ...asset, ticker: 'SPY', name: 'S&P 500 ETF' }];
 const noop = () => {};
 
-test('console navigation has four destinations, one active tab and a view-only indicator', () => {
-  for (const page of ['', '/compare', '/watchlist', '/receipts']) {
+test('console navigation has six destinations, one active tab, an Agents link and a view-only indicator', () => {
+  for (const page of ['', '/compare', '/baskets', '/after-hours', '/watchlist', '/receipts']) {
     const html = render(<ConsoleHeader page={page} config={config}>Wallet control</ConsoleHeader>);
-    expect(html.match(/href="\/dashboard/g)).toHaveLength(4);
+    expect(html.match(/href="\/dashboard/g)).toHaveLength(6);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toContain('href="/dashboard' + page + '" aria-current="page"');
+    expect(html).toContain('href="/agents"');
     expect(html).toContain('View only');
     expect(html).not.toContain('Wallet control');
     expect(html).not.toContain('sidebar');

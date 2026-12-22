@@ -16,6 +16,7 @@ export function needsIssuerBoard(
   // One comparison already includes its own reference. Only trading deployments
   // need the broader board for balance sizing. Wait for mode before requesting it.
   if (page === '/compare') return mode === 'trade' && !!ticker && !!native?.some(a => a.ticker === ticker);
+  if (page === '/baskets' || page === '/after-hours') return true;
   if (page !== '/watchlist') return page === '';
   if (!saved.length) return true; // suggested markets
   if (!native) return false;

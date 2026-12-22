@@ -4,6 +4,8 @@ import { customer as client, isMainTradingSite } from './customer';
 import { verifyReceipt, type ApiConfig, type Asset, type Quote, type Eligibility, type BuildStatusResponse, type SignedReceipt, type PassportsResponse, type Depth, type CorporateActionsResult } from '../../src/client';
 import { navigate } from './App';
 import { Overview, Watchlist } from './dashboard/Overview';
+import { Baskets, BasketQueueBar } from './dashboard/Baskets';
+import { AfterHoursTape } from './dashboard/AfterHoursTape';
 import { ReferenceDetail } from './dashboard/ReferenceDetail';
 import { needsIssuerBoard, readStartupConfig } from './dashboard/marketRequests';
 import { findReference, referenceAssets, ReferenceContext, useReferenceCatalog } from './dashboard/references';
@@ -259,7 +261,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
     <WalletControl lifecycle={lifecycle} view={walletView} open={walletOpen} onOpenChange={setWalletOpen} />
   </ConsoleHeader>
   <main id="main" className="desk-content">
-    <h1 className="sr-only">{page === '/compare' ? (referenceAsset ? 'Reference price' : 'Compare issuers') : page === '/watchlist' ? 'Watchlist' : page === '/receipts' ? 'Receipts' : 'Browse markets'}</h1>
+    <h1 className="sr-only">{page === '/compare' ? (referenceAsset ? 'Reference price' : 'Compare issuers') : page === '/baskets' ? 'Stock Baskets' : page === '/after-hours' ? '24/7 Tape' : page === '/watchlist' ? 'Watchlist' : page === '/receipts' ? 'Receipts' : 'Browse markets'}</h1>
     <div className="desk-alerts">
      {configError && <p role="alert">{configError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
      {notice && <p className="notice" role="alert">{notice}</p>}
@@ -272,11 +274,12 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        }}/>)}
     </div>
     {page === '/receipts' ? <Receipts tracked={tracked} assets={assets} config={config} onOpen={openTrade} latest={record}
-      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/watchlist' ? <Watchlist assets={directory} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
+      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/baskets' ? <Baskets assets={assets} {...directoryBoard} config={config} url={url} onNavigate={navigate} /> : page === '/after-hours' ? <AfterHoursTape assets={directory} {...directoryBoard} /> : page === '/watchlist' ? <Watchlist assets={directory} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
       referenceAsset ? <ReferenceDetail key={referenceAsset.ticker} asset={referenceAsset} saved={watch.includes(referenceAsset.ticker)} toggleWatch={toggleWatch} /> :
       invalidQuery && waitingForReferences ? <div role="status" className="empty-state layer-frame">Checking the market directory…</div> :
       invalidQuery && catalog.feed.failed ? <div role="status" className="empty-state layer-frame"><h2>Reference prices unavailable.</h2><button className="desk-outline" onClick={catalog.feed.refresh}>Retry</button></div> :
       invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers</a></Button></div> : asset ? <>
+     <BasketQueueBar url={url} onNavigate={navigate} />
      {draft && <p className="draft-notice" role="status"><strong>Original draft</strong> {draft.side === 'buy' ? 'Buy with ' + draft.amount + ' USDG' : 'Sell ' + draft.amount + ' shares'} · {draft.ticker} · {issuerName(draft.issuer)}. Check the latest price and fees. Nothing was sent.</p>}
      <div className="deal-flow">
      <CompareControls reference={displayReference?.mid} priceStatus={displayedStatus} asset={asset} assets={directory} watch={watch} onStar={toggleWatch}
@@ -339,7 +342,7 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        </div></div></details>}
      </> : <div className="empty-state layer-frame">No stocks are available.</div>}
   </main>
-  <ConsoleFooter page={page} mixed={page !== '/compare' && references.length > 0} asOf={referenceAsset ? undefined : page === '/compare' ? outside?.result?.observedAt ?? quote?.createdAt ?? board?.asOf : board?.asOf}/>
+  <ConsoleFooter page={page} mixed={page === '' && references.length > 0} asOf={referenceAsset ? undefined : page === '/compare' ? outside?.result?.observedAt ?? quote?.createdAt ?? board?.asOf : board?.asOf}/>
   {activeId && <Dialog open onOpenChange={open => {
    if (open) return;
    setActiveId('');
