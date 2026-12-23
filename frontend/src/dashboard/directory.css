@@ -30,6 +30,11 @@
 .directory-filter-btn,.directory-tabs,.directory-saved b,.directory-saved-item:nth-child(n+5),.directory-all { display: none }
 .directory-mobile-filters { display: grid; gap: 14px; width: 100% }
 .directory-mobile-filters .desk-filter { color: #f5f6ef }
+.ticker-list:not(:empty) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 12px 0;
+  font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--rule);
+}
+.ticker-list strong { color: var(--ink); font-weight: 600 }
 .directory-summary {
   display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center;
   min-height: 73px; border-radius: 9px; margin: 14px 0 5px; background: #151b17;

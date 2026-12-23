@@ -3,6 +3,7 @@ import { isReference, ReferenceContext } from './references';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
+import { tickerList } from './tickerList';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import { ContractCheck } from './ContractCheck';
@@ -19,7 +20,10 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   const markFor = useDirectoryMarks({ board, boardLoading, boardError });
   const expanded = assets.some(isReference);
   const issuers = ['All issuers', ...(expanded ? ['Issuer quotes', 'Reference only'] : []), ...new Set(assets.flatMap(marketIssuers))];
-  const filtered = assets.filter(a => matchesAsset(a,search) &&
+  const list = tickerList(search, assets);
+  const term = search.replace(/^[,;，；\s]+$/, '');
+  const isin = term.trim().toUpperCase();
+  const filtered = assets.filter(a => (list ? list.matched.has(a.ticker) : matchesAsset(a,term) || (isin && a.isin === isin)) &&
     (category === groups[0] || category === categoryOf(a)) &&
     (issuer === issuers[0] || (issuer === 'Reference only' ? isReference(a)
       : issuer === 'Issuer quotes' ? !isReference(a) : marketIssuers(a).includes(issuer))));
@@ -32,17 +36,23 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   return <section className="desk-overview">
     <div className="directory-tools">
       <div className="directory-folds" aria-hidden="true" />
-      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder={localize("Search name or ticker")} />
+      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder={localize("Search name or ticker list")} />
       <div className="directory-filters">{filters}</div>
       <button className="directory-filter-btn" ref={filterTrigger} aria-label={localize("Market filters")} aria-haspopup="dialog" aria-expanded={filtersOpen}
         data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
-      <ContractCheck assets={assets} search={search}/>
+      <ContractCheck assets={assets} search={list ? '' : search}/>
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} returnFocus={filterTrigger} title={localize("Market filters")} description={localize("Narrow the list by asset or issuer.")}>
         <div className="directory-mobile-filters">{filters}
           <button className="desk-cta" onClick={() => setFiltersOpen(false)}>{localize("Show")} {filtered.length} {filtered.length === 1 ? localize("asset") : localize("assets")}</button>
         </div>
       </Dialog>
     </div>
+    <div role="status" className="ticker-list" aria-atomic="true">{list && <>
+      <strong>{localize("Ticker list")}</strong>
+      <span>{list.matched.size} {localize("matched")}</span>
+      {list.unknown > 0 && <span>{list.unknown} {localize("unknown")}</span>}
+      {list.matched.size > filtered.length && <span>{list.matched.size - filtered.length} {localize("hidden by filters")}</span>}
+    </>}</div>
     <div className="directory-summary">
       <div className="directory-saved">
         <a href="/dashboard/watchlist" aria-label={localize("Open watchlist")}><Star size={20} fill="currentColor" /><span>{localize("Watchlist")}</span><b>{localize("Saved")}</b></a>
