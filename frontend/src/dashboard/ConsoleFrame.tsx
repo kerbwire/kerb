@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Clock3, Info, Layers, LayoutGrid, LockKeyhole, MoonStar, ReceiptText, Star, Terminal } from 'lucide-react';
 import { Brand, TradingAccessLink } from '../components/shared';
 import { ContractAddress } from '../components/ContractAddress';
 import { SocialLinks } from '../components/SocialLinks';
 import { tradingLink } from '../components/accessMode';
 import type { ApiConfig } from '../../../src/client';
+
+const Assistant = lazy(() => import('../ai/Assistant'));
 
 const pages = [
   ['', 'Overview', LayoutGrid, 'How quotes work', 'price'],
@@ -21,7 +23,9 @@ export function ConsoleHeader({ page, config, children }: {
   const hasTokenCa = !!config?.tokenCa?.trim();
   const hasAccessLink = config?.mode === 'data' && !!tradingLink(config, typeof window === 'undefined' ? '' : window.location.origin);
   return <><header className="desk-header">
-    <Brand />
+    {config?.kerbAi ? <div className="kai-brand"><Brand />
+      <Suspense fallback={null}><Assistant /></Suspense>
+    </div> : <Brand />}
     <nav aria-label="Console navigation" className="desk-nav">
       {pages.map(([path, title, Icon]) =>
         <a key={path} href={'/dashboard' + path} aria-current={page === path ? 'page' : undefined}>

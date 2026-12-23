@@ -46,6 +46,10 @@ const schema = z.object({
    * UI shows no trade actions. No fee wallet or receipt key is needed. Launch mode until trading is legally cleared.
    */
   DATA_ONLY: bool,
+  /** Optional Kerb AI on the information service only. Never expose provider credentials to the client. */
+  KERB_AI_ENABLED: bool,
+  KERB_AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(10_000).default(100),
+  PPQ_API_KEY: z.string().trim().min(16).max(512).regex(/^\S+$/).optional(),
   /** Optional prestaged token contract address (EVM 0x... or Solana Base58). Omitted until set. */
   KERB_TOKEN_CA: z
     .string()
@@ -111,6 +115,9 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     if ([parsed.ADMIN_TOKEN, parsed.EDGE_ORIGIN_TOKEN, parsed.CIRCLE_RECEIPT_ENTITY_SECRET].includes(parsed.KERB_MONITOR_ACTIVITY_TOKEN)) {
       throw new Error('Use a separate monitor credential');
     }
+  }
+  if (parsed.KERB_AI_ENABLED && (!parsed.DATA_ONLY || !parsed.PPQ_API_KEY)) {
+    throw new Error('Kerb AI requires DATA_ONLY=true and a server-side PPQ_API_KEY');
   }
   if (parsed.DATA_ONLY && parsed.ROUTING_ENABLED) throw new Error('DATA_ONLY and ROUTING_ENABLED cannot both be true');
   if (!parsed.DATA_ONLY && parsed.KERB_FEE_BPS > 0 && !parsed.KERB_FEE_RECIPIENT) {

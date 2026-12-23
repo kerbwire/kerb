@@ -44,10 +44,12 @@ function extractClientIp(headers: Headers, behindProxy: boolean): string {
 /** Railway data service only. The origin runs in process without a separate listening port. */
 export function informationEdge(origin: Origin, secret: string, behindProxy: boolean) {
   return async (request: Request) => {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const ai = pathname === '/v1/ai' && !url.search;
     const mcp = pathname === '/mcp' || pathname === '/mcp/';
-    const api = reads.test(pathname);
-    if (!(mcp ? request.method === 'POST' : (api || site.test(pathname)) && ['GET', 'HEAD'].includes(request.method))) {
+    const api = ai || reads.test(pathname);
+    if (!(mcp || ai ? request.method === 'POST' : (api || site.test(pathname)) && ['GET', 'HEAD'].includes(request.method))) {
       return deny(404, 'NOT_FOUND', 'Unknown public endpoint.');
     }
     const health = pathname === '/v1/health';
@@ -55,7 +57,7 @@ export function informationEdge(origin: Origin, secret: string, behindProxy: boo
       return deny(401, 'UNAUTHORIZED', 'Origin authentication required.');
     }
     const headers = new Headers();
-    const forward = mcp
+    const forward = mcp || ai
       ? ['accept', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'mcp-protocol-version', 'origin']
       : ['accept', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'mcp-protocol-version'];
     for (const name of forward) {
@@ -70,7 +72,13 @@ export function informationEdge(origin: Origin, secret: string, behindProxy: boo
       if (country) headers.set('cf-ipcountry', country);
     }
     headers.set('x-kerb-origin-token', secret);
-    const response = await origin(new Request(request, { headers }));
+    // The authenticated information proxy may terminate HTTPS before the local hop.
+    if (ai && behindProxy && url.protocol === 'http:' && ['kerbfi.com', 'www.kerbfi.com'].includes(url.host)) {
+      url.protocol = 'https:';
+    }
+    const response = await origin(ai ? new Request(url, {
+      method: 'POST', headers, body: request.body, signal: request.signal,
+    }) : new Request(request, { headers }));
     if (!api && !mcp && response.headers.get('content-type')?.includes('text/html')) response.headers.set('cache-control','no-cache');
     return response;
   };

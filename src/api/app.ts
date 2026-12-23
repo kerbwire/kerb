@@ -1,3 +1,5 @@
+import { askSchema } from '../ai/contract';
+import { askOpus, requestBudget } from '../ai/provider';
 import { readMark } from '../markets/mark';
 import { markSchema, markTickers } from '../markets/mark-model';
 import { recentMarks } from '../history/mark-snapshots';
@@ -98,7 +100,9 @@ function isProviderError(error: Error): boolean {
  * origin authentication; admin routes additionally require the operator bearer token. Data-only
  * mode disables trading actions. Wallet owners sign and broadcast; these routes do neither.
  */
-export function createApp(references = readReferenceCatalog) {
+export function createApp(references = readReferenceCatalog, assistant = askOpus) {
+  const aiBuckets = new Map<string, { tokens: number; at: number }>();
+  const acquire = requestBudget();
   const app = new Hono();
   const buckets = new Map<string, { tokens: number; at: number }>();
   const marketBuckets = new Map<string, { tokens: number; at: number }>();
@@ -226,6 +230,32 @@ export function createApp(references = readReferenceCatalog) {
     await next();
   });
 
+  // No tools or streaming proxy. Only a validated intent or short explanation leaves the API.
+  app.post('/v1/ai', async (c) => {
+    const e = env();
+    if (!e.DATA_ONLY || !e.KERB_AI_ENABLED || !e.PPQ_API_KEY) {
+      return send(c, { error: { code: 'NOT_FOUND', message: 'Unknown endpoint.' } }, 404);
+    }
+    const request = c.req.raw;
+    const url = new URL(request.url);
+    if (url.search || request.headers.get('origin') !== url.origin ||
+        !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type') ?? '')) {
+      return send(c, { error: { code: 'ORIGIN_DENIED', message: 'Use the Kerb dashboard.' } }, 403);
+    }
+    const parsed = askSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return send(c, { error: { code: 'INVALID_QUESTION', message: 'Ask a short question without private details.' } }, 400);
+    const release = rateLimit(aiBuckets, clientIp(c), 6) && acquire(e.KERB_AI_DAILY_LIMIT);
+    if (!release) {
+      c.header('retry-after', '60');
+      return send(c, { error: { code: 'AI_LIMIT', message: 'Kerb AI has reached a request limit. Try later.' } }, 429);
+    }
+    try {
+      return send(c, await assistant(parsed.data, e.PPQ_API_KEY, e.MAX_TRADE_USD, request.signal));
+    } catch {
+      return send(c, { error: { code: 'AI_UNAVAILABLE', message: 'Kerb AI could not verify a reply. Try again.' } }, 503);
+    } finally { release(); }
+  });
+
   /** GET /v1/health: read service mode and chain health; origin authentication is not required. */
   app.get('/v1/health', async (c) => {
     const hasAuth = c.req.raw.headers.has('authorization');
@@ -266,6 +296,7 @@ export function createApp(references = readReferenceCatalog) {
       router: ADDR.universalRouter, permit2: ADDR.permit2,
       fee: { bps: effectiveFeeBps(), recipient: e.DATA_ONLY ? null : e.KERB_FEE_RECIPIENT ?? null, token: 'USDG' },
       routingEnabled: !e.DATA_ONLY && e.ROUTING_ENABLED && !(await isPaused()),
+      ...(e.DATA_ONLY && e.KERB_AI_ENABLED && e.PPQ_API_KEY ? { kerbAi: true } : {}),
       ...(e.DATA_ONLY && e.CUSTOMER_ORIGIN_ENABLED ? { customerTrading: true } : {}),
       ...(e.KERB_TOKEN_CA ? { tokenCa: e.KERB_TOKEN_CA } : {}),
       maxTradeUsd: e.MAX_TRADE_USD, defaultSlippageBps: e.DEFAULT_SLIPPAGE_BPS, quoteTtlMs: QUOTE_TTL_MS,

@@ -66,3 +66,49 @@ For up to three seconds from request start, an identical network, token, directi
 The server records a fixed diagnostic category for a failed metadata or venue check, at most once per category per minute per process. This event contains no URL, provider response, search term, visitor ID, token, amount or wallet. A quiet log does not prove that an estimate is available.
 
 Missing prices stay unavailable. No cached estimate can become a transaction. These limits apply to comparison mode only and do not change transaction-time validation.
+
+
+# Kerb AI
+
+Kerb AI is an optional dashboard dialog. The information server interprets one question at a time with Claude Opus 5.6 through PPQ. The browser gets fresh, size-specific estimates from the existing same-origin quote and comparison endpoints. The model has no tools, wallet access, signing capability or transaction path.
+
+## Configuration
+
+Keep the feature off on the trading service. Configure only the data service.
+
+| Server setting | Value |
+| --- | --- |
+| DATA_ONLY | true |
+| ROUTING_ENABLED | false |
+| KERB_AI_ENABLED | true |
+| PPQ_API_KEY | Inject a server secret at runtime |
+| KERB_AI_DAILY_LIMIT | Defaults to 100 requests per UTC day per process |
+
+Never use a Vite variable, query parameter, browser storage or a checked-in environment file for the credential. The client receives only a Boolean capability from the information server. If the public website also selects the separate trading service, comparisons for Kerb AI stay on the information server. The trading API cannot enable the assistant.
+
+The public edge must allow same-origin JSON POST requests to the exact path /v1/ai without a query. Keep existing origin authentication, IP and country handling. Keep request bodies out of logs and traces. The endpoint rejects cross-origin browser traffic. An Origin header alone does not authenticate users. There are six requests per minute per client with a full initial bucket, three simultaneous calls per process, and a per-process daily counter. A restart resets the daily counter. Set a PPQ account spending limit and edge quotas before a public rollout, especially with multiple replicas.
+
+The upstream is fixed to https://api.ppq.ai/v1/chat/completions and anthropic/claude-opus-5.6. No silent model substitution, retries or alternate upstreams. The provider call times out at 35 seconds. A valid response is a constrained lookup or short text. Unsupported responses and malformed results fail with a generic message. No AI prices are used in comparison cards.
+
+## Local verification
+
+Build the frontend and serve it with the API. With the settings above in the server environment, use a local database and keep the worker and recorder off for a short smoke check.
+
+~~~sh
+pnpm --dir frontend build
+DATABASE_URL=memory RUN_WORKER=false RUN_RECORDER=false bun --no-env-file src/api/server.ts
+~~~
+
+Open /dashboard?ai=1 on the local API port. Opening the panel and choosing an example incur no AI call. Sending a question incurs one. Ask whether a $1,000 budget covers three Apple shares. Expand the issuer breakdown and ask the same question on Solana. A quote may be unavailable or expire. Refresh uses the market APIs directly.
+
+Only the submitted question and the preceding question and structured response, if any, are shared with PPQ as conversation content. The provider also receives public product instructions and the enabled ticker list. Never submit sensitive information. The application does not persist conversations. Reload clears recent questions. Provider policies may apply.
+
+## Alerts
+
+A user must explicitly create a share alert from a fresh quote with known network cost. Alerts use the exact output in share equivalents, before network costs, assuming stablecoins at par. Displayed prices are rounded. The threshold is indicative because execution depends on size. Missing, stale or flagged estimates cannot trigger an alert.
+
+This browser stores up to four share alerts independently of reference-price alerts. A visible dashboard checks each approximately once a minute, including while the dialog is closed. No model calls are involved. A new observation for the same asset, ISIN, budget, issuer and network must meet the target. Each alert fires once. History and alerts lets the user inspect and remove alerts. Checks stop while the dashboard is hidden or closed. Storage restrictions can limit saved alerts to this tab.
+
+## Rollback
+
+Disable KERB_AI_ENABLED and restart the information service. Existing quote APIs and trading controls are unchanged. The AI endpoint returns 404, the navigation entry disappears on reload, and saved share rules remain local until removed.

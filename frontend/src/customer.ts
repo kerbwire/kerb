@@ -23,6 +23,7 @@ export function customerSession(origin: string, request: typeof fetch = fetch) {
   let pending: Promise<ApiConfig> | undefined;
   let comparisonOnly = false;
   let fallbackTokenCa: string | undefined;
+  let localAssistant = false;
 
   async function remoteConfig() {
     const config = await remote.config();
@@ -30,12 +31,16 @@ export function customerSession(origin: string, request: typeof fetch = fetch) {
     if (config.mode !== 'trade' || config.testerMode || !config.receiptSigner) {
       throw new Error('Public trading is unavailable.');
     }
-    return config.tokenCa || !fallbackTokenCa ? config : { ...config, tokenCa: fallbackTokenCa };
+    // Only the same-origin information service can enable the read-only assistant.
+    const { kerbAi: _remoteFlag, ...trading } = config;
+    return { ...trading, ...(!config.tokenCa && fallbackTokenCa ? { tokenCa: fallbackTokenCa } : {}),
+      ...(localAssistant ? { kerbAi: true as const } : {}) };
   }
 
   async function select() {
     const site = await local.config();
     fallbackTokenCa = site.tokenCa;
+    localAssistant = site.mode === 'data' && site.kerbAi === true;
     if (isMainTradingSite(origin) && site.customerTrading === true && site.mode === 'data' &&
         !site.routingEnabled && !site.testerMode && site.chainId === 4663) {
       try {

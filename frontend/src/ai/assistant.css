@@ -1,0 +1,230 @@
+@font-face { font-family: 'Kerb AI Geist'; src: url('/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap }
+.kai-brand, .desk-header .kai-trigger, .kai-panel button, .kai-toast, .kai-toast button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.desk-header .kai-brand { flex: none; justify-self: start; gap: clamp(10px,1.5vw,22px) }
+.desk-header .kai-trigger {
+  position: relative; white-space: nowrap; font: 540 14px/1 'Kerb AI Geist',sans-serif; letter-spacing: -.03em;
+  border: 1px solid #ffffff38; color: #f8f6f3; border-radius: 14px; padding: 0 15px; min-height: 37px;
+  background: linear-gradient(148deg,#353537,#222224); box-shadow: inset 0 1px #ffffff12,0 2px 4px #0003;
+}
+.desk-header .kai-trigger:hover,.desk-header .kai-trigger:focus-visible { background: #f3f0ea; color: #101012 }
+.kai-trigger i { position: absolute; right: 5px; top: 5px; background: currentColor; border-radius: 50%; width: 5px; height: 5px }
+.kai-toast {
+  position: fixed; z-index: 65; bottom: calc(var(--dock,0px) + 18px); right: 18px;
+  max-width: calc(100% - 36px); color: #171718; background: #f6f4ef; padding: 8px 14px;
+  font: 550 14px/1.3 'Kerb AI Geist',sans-serif; border-radius: 17px; box-shadow: 0 10px 40px #0004;
+}
+.kai-toast button { min-height: 38px; min-width: 30px }
+@media (max-width: 1140px) {
+  .desk-header:has(.kai-brand) .desk-nav a span { display: none }
+  .desk-header .kai-brand { gap: 9px }
+  .desk-header .kai-brand .brand { font-size: 19px }
+  .desk-header .kai-brand .brand img { width: 32px; height: 32px }
+  .desk-header .kai-trigger { min-height: 35px; padding-inline: 11px }
+}
+@media (min-width: 801px) and (max-width: 920px) {
+  .desk-header:has(.kai-brand) .desk-nav a { font-size: 12px; padding-inline: 6px }
+  .desk-header:has(.kai-brand) .desk-mode { gap: 5px; padding-left: 7px; font-size: 12px }
+}
+@media (max-width: 800px) {
+  .desk-header:has(.kai-brand) .desk-nav a span { display: flex }
+  .desk-header .kai-brand .brand { font-size: 17px }
+  .desk-header .kai-trigger { font-size: 13px; min-height: 36px; padding-inline: 11px }
+  .desk-header:has(.kai-brand) .desk-mode { padding-left: 10px; gap: 6px }
+}
+@media (max-width: 385px) {
+  .desk-header:has(.kai-brand) .desk-mode { font-size: 0; gap: 0; width: 27px }
+  .desk-header .kai-brand { gap: 7px }
+}
+/* Keep the full wallet state visible. The mascot is the home link on narrow trading headers. */
+@media (max-width: 445px) {
+  .desk-header:has(.wallet-control) .kai-brand .brand { font-size: 0; gap: 0 }
+  .desk-header:has(.kai-brand) .wallet-control > button { padding-inline: 10px; gap: 6px; font-size: 12px }
+}
+@media (max-width: 375px) {
+  .desk-header:has(.kai-brand):has(.wallet-control) { gap: 5px; padding-inline: 12px }
+  .desk-header:has(.kai-brand):has(.wallet-control) .desk-actions > a { width: 38px }
+  .desk-header:has(.kai-brand) .wallet-control > button { padding-inline: 7px; font-size: 11.5px; min-height: 36px }
+  .desk-header:has(.kai-brand) .wallet-control > button :is(svg,img) { display: none }
+}
+.kai-backdrop {
+  position: fixed; z-index: 200; inset: 0; background: #09090b9e; backdrop-filter: blur(10px) saturate(20%);
+  display: grid; place-items: center; overflow: auto; overscroll-behavior: contain; padding: 16px;
+}
+.kai-panel {
+  -webkit-font-smoothing: antialiased;
+  --panel: #101011; --subtle: #aaa9ad; --edge: #303032; --cream: #f6f4ef; --inset: 26px;
+  width: min(456px,100%); height: min(626px,calc(100dvh - 32px)); font: 420 15px/1.5 'Kerb AI Geist',system-ui,sans-serif;
+  letter-spacing: -.023em; font-variant-numeric: tabular-nums; color: #f0eff0; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid #454547; border-radius: 29px; overflow: hidden; color-scheme: dark;
+  box-shadow: 0 0 0 1px #101012,0 0 0 2px #ffffff26,0 4px 7px #15151628,0 28px 65px -14px #0e0e0f65,0 12px 24px -11px #0b0b0c38;
+}
+.kai-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.kai-panel p { color: #bfbfc1; line-height: 1.5; font-weight: 410 }
+.kai-panel button { line-height: 1.3 }
+.kai-panel button:focus-visible, .kai-panel a:focus-visible { outline: 2px solid #f0ede9; outline-offset: 2px }
+.kai-panel button:disabled { cursor: default }
+.kai-panel svg { flex: none }
+.kai-panel [hidden]{ display:none!important }
+.kai-panel button{ font-family:inherit; letter-spacing:-.021em; transition:background-color .18s,color .18s,transform .16s,box-shadow .16s }
+.kai-panel button:hover{ filter:none }
+.kai-panel button:focus-visible,.kai-panel textarea:focus-visible{ outline:2px solid #dedad4; outline-offset:2px }
+.kai-top,.kai-tools,.kai-wordmark,.kai-asset,.kai-result,.kai-venue,.kai-rate,.kai-row,.kai-field,.kai-examples,.kai-recent,.kai-asset>div{ display:flex; align-items:center }
+.kai-top,.kai-venue,.kai-rate,.kai-row,.kai-recent{ justify-content:space-between }
+.kai-top{ padding:13px calc(var(--inset) - 8px) 13px calc(var(--inset) - 3px); border-bottom:1px solid #252527 }
+.kai-wordmark{ gap:10px; font-weight:595; font-size:20px; letter-spacing:-.055em }
+.kai-wordmark .cat{ width:36px; height:36px; object-fit:cover; border-radius:50% }
+.kai-tools{ gap:3px }
+.kai-icon{ color:#bdbcc1; width:37px; height:37px; border-radius:50% }
+.kai-icon:hover,.kai-text:hover,.kai-prompt:hover{ color:#fff; background:#28282a }
+.kai-icon svg{ width:18px; height:18px; stroke-width:1.6 }
+.kai-middle{ padding:22px var(--inset) 0; flex:1; min-width:0; overflow-wrap:anywhere }
+.kai-question{ background:#262628; color:#f2f1f1; border:1px solid #2f2f32; border-radius:19px 19px 5px 19px; max-width:86%; width:fit-content; padding:12px 16px; line-height:1.47; margin-left:auto }
+.kai-reply{ margin-top:22px }
+.kai-copy{ color:#c5c4c7; font-size:16px; line-height:1.52; letter-spacing:-.026em; text-wrap:pretty }
+.kai-copy b{ color:#fff; font-weight:570 }
+.kai-card{ margin-top:17px; background:linear-gradient(117deg,#222223,#1b1b1d 66%,#1b1b1c) padding-box,linear-gradient(144deg,#454547,#2d2d2f 74%,#353537) border-box; border:1px solid transparent; padding:18px; border-radius:20px; box-shadow:inset 0 1px #ffffff03,0 4px 8px #0000000b }
+.kai-asset{ gap:11px }
+.kai-asset>.asset-logo{ width:38px; height:38px; border-radius:50%; object-fit:contain; background:#fff }
+.kai-asset>div{ flex-direction:column; line-height:1.3; align-items:start; gap:2px }
+.kai-asset>div.kai-price{ margin-left:auto; align-items:flex-end; flex:none }
+.kai-asset b,.kai-rate b{ font-weight:540; letter-spacing:-.026em }
+.kai-asset b{ font-size:16px }
+.kai-asset span,.kai-secondary small,.kai-rate small,.kai-note{ font-size:12px; color:var(--subtle); letter-spacing:-.01em }
+.kai-result{ align-items:baseline; gap:10px; margin-top:21px; flex-wrap:wrap; line-height:1.07 }
+.kai-result strong{ font-weight:485; color:#fff; font-size:43px; letter-spacing:-.071em }
+.kai-result span{ font-size:15px; color:#aaa9ac; letter-spacing:-.024em }
+.kai-meter{ display:flex; gap:4px; margin:14px 0 5px }
+.kai-meter i{ display:block; flex:auto; height:4px; background:linear-gradient(90deg,#ebe6db var(--pct),#49484a var(--pct)); border-radius:1px }
+.kai-venue{ font-size:13px; color:#b5b4b7; gap:8px }
+.kai-venue i{ font-style:normal; margin:0 2px; color:#868589 }
+.kai-fold{ min-height:42px; gap:4px; font-weight:470; color:#e7e6e5; white-space:nowrap }
+.kai-fold:hover{ color:#fff }
+.kai-fold svg{ width:14px; height:14px; transition:transform .18s }
+.kai-fold[aria-expanded=true] svg{ transform:rotate(180deg) }
+.kai-breakdown{ padding:6px 0 10px; border-top:1px solid #363638 }
+.kai-rate{ gap:8px; font-size:13px; min-height:32px }
+.kai-rate b{ white-space:nowrap }
+.kai-primary{ width:100%; font-size:14.5px; border-radius:13px; color:#161617; min-height:46px; gap:8px; margin-top:6px; font-weight:570; background:linear-gradient(177deg,#fcfbf8,#eeece8); box-shadow:inset 0 1px 0 #fff,0 2px 4px #0002 }
+.kai-primary svg{ width:17px; height:17px; stroke-width:1.8 }
+.kai-primary:hover{ background:#fff; box-shadow:0 0 18px #ffffff1a }
+.kai-compose{ padding:23px var(--inset) 15px }
+.kai-field{ padding:7px 8px 7px 16px; gap:10px; min-height:52px; border-radius:18px; background:#1b1b1c; border:1px solid #343436; align-items:center }
+.kai-field:focus-within{ border-color:#8b8a89 }
+.kai-field textarea{ color:#f4f4f3; font:inherit; resize:none; outline:none!important; border:0; background:none; letter-spacing:-.02em; line-height:22px; padding:0; min-height:22px; max-height:100px; display:block; width:100% }
+.kai-field textarea::placeholder{ color:#a3a2a5 }
+.kai-panel button.kai-send{ padding:0; min-height:35px; min-width:35px; border-radius:12px; background:#f4f2ec; color:#111113; flex:none }
+.kai-panel button.kai-send:disabled{ color:#c7c6c9; background:#373739; opacity:1 }
+.kai-send svg{ stroke-width:2 }
+.kai-note{ margin-top:11px; text-align:center; font-size:11.5px; color:#98989c }
+.kai-examples{ flex-wrap:wrap; gap:6px; margin-bottom:10px }
+.kai-prompt{ border:1px solid #333335; color:#d5d5d7; border-radius:11px; padding:7px 10px; font-size:13px; font-weight:430 }
+.kai-error:not(:empty){ color:#f3b7a8; font-size:13px; margin-bottom:10px }
+.kai-text{ margin:10px auto -5px; display:flex; min-height:36px; padding:0 14px; font-size:13px; color:#b5b4b6; border-radius:10px }
+.kai-notification{ padding:21px }
+.kai-row>span{ display:flex; gap:7px; align-items:center; font-size:13px; color:#bdbdc0 }
+.kai-row svg{ width:16px; height:16px }
+.kai-notification h2,.kai-empty h2,.kai-secondary h2{ font-size:26px; font-weight:505; line-height:1.15; letter-spacing:-.05em; margin:24px 0 10px }
+.kai-notification p,.kai-empty p{ color:#bfbfc1; margin-bottom:15px }
+.kai-empty{ margin:16% 0 20% }
+.kai-empty p{ max-width:300px }
+.kai-empty h2{ font-size:32px }
+.kai-secondary h2{ margin:0; font-size:22px }
+.kai-secondary{ padding-bottom:24px }
+.kai-recent{ border-bottom:1px solid var(--edge); text-align:left; width:100%; padding:16px 0; gap:16px }
+.kai-recent:hover{ color:#fff }
+.kai-recent small{ display:block; margin-top:4px }
+.kai-secondary>small{ display:block; margin-top:20px }
+@media(pointer:coarse){ .kai-icon{ width:44px; height:44px }
+.kai-prompt,.kai-fold,.kai-text{ min-height:44px }
+.kai-field textarea{ font-size:16px }
+.kai-panel button.kai-send{ min-width:44px; min-height:44px; border-radius:14px }
+.kai-field{ padding:5px 5px 5px 14px }
+ }
+@media(max-width:550px){ .kai-panel{ --inset:18px; font-size:15px }
+.kai-card{ padding:16px }
+.kai-top{ padding-block:10px }
+.kai-copy{ font-size:15.5px }
+.kai-result strong{ font-size:40px }
+.kai-result{ gap:8px }
+.kai-wordmark{ font-size:19px }
+.kai-middle{ padding-top:20px }
+.kai-question{ max-width:92%; padding:11px 14px }
+.kai-asset b{ font-size:15px }
+.kai-examples{ gap:5px }
+.kai-prompt{ font-size:12.5px }
+}
+.kai-panel .kai-middle { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #48484a transparent; padding-bottom: 3px }
+.kai-panel .kai-asset > .asset-logo { flex: none; padding: 0; display: inline-grid; place-items: center; overflow: hidden }
+.kai-asset .asset-logo img { width: 100%; height: 100%; object-fit: contain }
+.kai-asset > div { min-width: 0 }
+.kai-asset .kai-price { flex-shrink: 0 }
+.kai-result strong { letter-spacing: -.052em; font-variant-numeric: normal }
+.kai-wordmark { line-height: 1.3 }
+.kai-panel .kai-recent { justify-content: space-between }
+.kai-recent small { line-height: 1.6; font-size: 13px }
+.kai-panel .kai-recent .kai-icon { flex-shrink: 0 }
+.kai-panel .kai-breakdown p,.kai-panel .kai-warning { font-size: 12px; color: #bcbabd; margin: 8px 0 }
+.kai-panel .kai-rate { justify-content: space-between }
+.kai-panel .kai-empty { margin: 9% 0 0 }
+.kai-empty p { max-width: 290px; margin-bottom: 25px }
+.kai-empty h2 { margin-top: 0 }
+.kai-starters { display: grid; gap: 9px }
+.kai-panel .kai-starters button {
+  border: 1px solid #333335; background: linear-gradient(112deg,#202022,#1a1a1c);
+  justify-content: space-between; gap: 20px; padding: 13px 15px; line-height: 1.4; text-align: left;
+  border-radius: 15px; font-size: 14px; color: #e1dfe1;
+}
+.kai-starters button svg { color: #a4a2a6 }
+.kai-panel .kai-starters button:hover { background: #29292c; border-color: #48484d }
+.kai-expired .kai-asset { margin-bottom: 18px }
+.kai-note a:hover { color: #fff; text-decoration: underline }
+.kai-working { color: #aaa9ac; font-size: 16px }
+.kai-field textarea { overflow-y: auto; min-width: 0 }
+.kai-notification h2 span { font-size: 16px; letter-spacing: -.03em; color: #bfbec0 }
+.kai-secondary h2:not(:first-child) { margin-top: 34px }
+.kai-secondary p { margin-top: 12px }
+.kai-examples { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .kai-panel { animation: kai-in .24s cubic-bezier(.16,.75,.25,1) }
+  .kai-reply { animation: kai-in .32s ease-out }
+  .kai-working span { animation: kai-wait 1s infinite alternate }
+  @keyframes kai-in { from { opacity: 0; transform: translateY(8px) scale(.99) } }
+  @keyframes kai-wait { from { opacity: .2 } }
+}
+@media (max-width: 550px) {
+  .kai-backdrop { display: block; padding: 0; background: #101011 }
+  .kai-panel { height: 100dvh; width: 100%; border: 0; border-radius: 0; box-shadow: none;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom) }
+  .kai-panel .kai-empty { margin-top: 15% }
+  .kai-asset > div:first-of-type b { font-size: 15px }
+  .kai-field textarea { font-size: 16px }
+}
+@media (max-width: 370px) {
+  .kai-panel { --inset: 14px }
+  .kai-card { padding: 13px }
+  .kai-asset { gap: 8px }
+  .kai-panel .kai-asset>.asset-logo { width: 33px; height: 33px }
+  .kai-result strong { font-size: 36px }
+  .kai-result span { font-size: 14px }
+  .kai-venue { font-size: 12.5px }
+  .kai-copy { font-size: 15px }
+  .kai-examples button { flex: 1 }
+  .kai-question { max-width: 95% }
+}
+@media (max-width: 550px) and (min-height: 760px) {
+  .kai-middle { padding-top: 30px }
+  .kai-card { padding: 20px 18px; margin-top: 22px }
+  .kai-reply { margin-top: 27px }
+  .kai-result { margin-top: 24px }
+  .kai-venue { margin: 5px 0 3px }
+  .kai-examples { display: flex; margin-bottom: 13px }
+  .kai-copy { font-size: 16px; line-height: 1.55 }
+}
+@media (max-height: 540px) {
+  .kai-top { padding-block: 4px }
+  .kai-compose { padding-block: 8px }
+  .kai-note { margin-top: 6px }
+  .kai-panel .kai-empty { margin-top: 0 }
+}

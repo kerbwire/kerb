@@ -31,6 +31,10 @@ export function DocsPage({ path, config }: { path: string; config?: ApiConfig | 
      <p>Each hostname has separate local storage. {mainSite && 'For example, kerbfi.com and www.kerbfi.com keep separate lists. '}Saved references can include transaction hashes and unresolved wallet requests. {trade && 'Session storage can remember the wallet provider, address and network. '}Clearing browser data removes local copies. It does not erase server records or public blockchain activity.</p>
      <p>Keep trade references and downloaded records private. Never enter a private key or recovery phrase into Kerb.</p>
     </section>
+    {config?.kerbAi && <section id="kerb-ai"><h2>Kerb AI</h2>
+     <p>When you send a question, Kerb shares it and the previous exchange in this conversation with PPQ for processing by Claude Opus 5.6. Provider retention policies may apply. Leave out personal details, wallet addresses and credentials.</p>
+     <p>Chat history stays in page memory and clears on reload. Kerb reads market data separately. It does not attach your wallet or saved lists to AI requests. Quote alerts are stored in this browser and checked on a visible dashboard. You can remove them in Kerb AI.</p>
+    </section>}
     <section><h2>What the service receives</h2>
      {services}
      <p>The site receives market requests and uses IP and country information for rate limits and region checks. Hosts and data providers may keep access logs.</p>
