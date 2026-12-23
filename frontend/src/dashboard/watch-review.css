@@ -11,7 +11,7 @@
 .watch-review p,.watch-counts { font-size:14px; color:var(--kg-copy); margin:12px 0 }
 .watch-review p[role=alert] { color:#ffd19c }
 .watch-review strong { font-weight:550; color:var(--kg-ink); overflow-wrap:anywhere }
-.watch-review ul {
+.watch-review :is(ul,ol) {
   list-style:none; margin:0; padding:0; max-height:min(40dvh,370px); overflow:auto;
   overscroll-behavior:contain; border-bottom:1px solid var(--kg-stroke)
 }
@@ -26,4 +26,20 @@
   .save-visible { margin-left:0 }
   .dialog-content:has(.watch-review) { width:calc(100% - 24px); padding:20px 16px }
   .watch-actions button { padding-inline:10px; font-size:14px }
+}
+
+.watch-order[hidden] { display:none }
+.watch-order { container-type:inline-size }
+.watch-reorder { display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px; padding:0 5px; color:var(--kg-key) }
+.watch-reorder:disabled { opacity:.5; cursor:default }
+.watch-reorder:enabled:hover { text-decoration:underline }
+.watch-positions li>span { min-width:2ch; color:var(--kg-low); font-size:14px }
+.watch-positions strong { flex:1; min-width:0 }
+.watch-positions button {
+  display:grid; place-items:center; width:44px; height:44px; border-radius:10px; flex:none;
+  color:var(--kg-key); background:var(--kg-well); outline-offset:-2px
+}
+.watch-positions button:enabled:hover { background:var(--kg-active) }
+@container (max-width:335px) {
+  .watch-order:has(.watch-reorder)>span { display:none }
 }

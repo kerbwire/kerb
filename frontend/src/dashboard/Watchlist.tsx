@@ -4,6 +4,7 @@ import { Info, Plus, Search, Undo2, X } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
+import { WatchReorder } from './WatchReorder';
 import { WatchlistBackup } from './WatchlistBackup';
 import { WatchPlot } from './PriceHistory';
 import { BoardNotice, Filter, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
@@ -126,10 +127,15 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
         {alertTools}
         <a href="/dashboard" className="desk-outline" aria-label={localize("Add assets")}><span>{localize("Add")}</span><Plus size={17} /></a>
       </div>
-      {!discovering && <div className="watch-order">
+      <div className="watch-order" hidden={discovering}>
         <Filter label="Sort watchlist" values={watchOrders} value={order} onChange={value => setOrder(value as WatchOrder)}/>
+        {onSave && <WatchReorder assets={assets} watch={watch} disabled={saved.length < 2 || !!loadingReferences}
+          onSave={next => {
+            if (asset && !shown.some(a => a.ticker === selection)) setSelection(asset.ticker);
+            onSave(next);
+          }}/>}
         <span>{localize("Reference price")}</span>
-      </div>}
+      </div>
       {feedback}
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? localize("Saved assets unavailable.") : localize("Your watchlist is empty.")}</strong> {localize("Star an asset to save it here.")}
