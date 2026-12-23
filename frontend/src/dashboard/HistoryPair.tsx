@@ -67,22 +67,31 @@ export function pairChange(base: string, second: string) {
   return new Exact(second).minus(base);
 }
 
+type Group = { count: number; latest?: Observation };
+
 export function pairSummary(points: readonly Observation[], [a, b]: Pair) {
   let widest: Observation | undefined;
   let largest = new Decimal(0);
+  const groups: Record<'Below' | 'Equal' | 'Above', Group> = {
+    Below: { count: 0 }, Equal: { count: 0 }, Above: { count: 0 },
+  };
   if (issuer(a) !== issuer(b)) {
     for (const point of points) {
       const base = quote(point, a);
       const second = quote(point, b);
       if (!base || !second) continue;
-      const size = pairChange(base, second).abs();
+      const change = pairChange(base, second);
+      const group = groups[change.isZero() ? 'Equal' : change.isNegative() ? 'Below' : 'Above'];
+      group.count++;
+      if (!group.latest || point.time > group.latest.time) group.latest = point;
+      const size = change.abs();
       if (!widest || size.gt(largest) || (size.eq(largest) && point.time > widest.time)) {
         widest = point;
         largest = size;
       }
     }
   }
-  return { widest };
+  return { widest, groups };
 }
 
 export function pairDifference(sample: Observation, [a, b]: Pair) {
@@ -101,11 +110,35 @@ export function pairDifference(sample: Observation, [a, b]: Pair) {
 
 export type PairView = { choices: Choice[]; keys: Pair; select: (pair: Pair) => void };
 
+const name = (line: Choice) => line.label.replace(/ [^ ]+ (buy|sell)$/, '');
+function choiceLabel(line: Choice, choices: Choice[]) {
+  return choices.some(o => o !== line && issuer(o.key) === issuer(line.key)) ? line.label : name(line);
+}
+
+export function PairBreakdown({ view, groups, jump, id }: {
+  view: PairView; groups: ReturnType<typeof pairSummary>['groups']; jump: (time: number) => void; id: string;
+}) {
+  const labels = view.keys.map(key => choiceLabel(view.choices.find(line => line.key === key)!, view.choices));
+  return <div className="pair-breakdown" id={id} role="group" aria-labelledby={id + '-direction'} aria-describedby={id + '-hint'}>
+    <strong className="pair-direction" id={id + '-direction'}>{labels[1]} {localize("vs")} {labels[0]}</strong>
+    <span id={id + '-hint'}>{localize("Paired intervals only. Select a count to jump to the latest match.")}</span>
+    <div className="pair-groups">
+      {(['Below', 'Equal', 'Above'] as const).map(label => {
+        const { count, latest } = groups[label];
+        return <button type="button" key={label} disabled={!latest} aria-describedby={id + '-direction'}
+          onClick={() => latest && jump(latest.time)}>
+          {localize(label)} <strong>{count}</strong>
+          {latest && <span className="sr-only">{localize("Jump to latest match")}</span>}
+        </button>;
+      })}
+    </div>
+  </div>;
+}
+
 export function HistoryPair({ view, sample }: { view: PairView; sample: Observation }) {
   const { choices, keys, select } = view;
   const diff = pairDifference(sample, keys);
   const picked = keys.map(key => choices.find(c => c.key === key)!);
-  const name = (line: Choice) => line.label.replace(/ [^ ]+ (buy|sell)$/, '');
   const prices = picked.map(line => quote(sample, line.key));
   const rounded = prices.map(raw => raw && new Decimal(raw).toFixed(4, Decimal.ROUND_HALF_UP));
   const exact = (rounded[0] === rounded[1] && prices[0] !== prices[1]) || rounded.includes('0.0000');
@@ -117,7 +150,7 @@ export function HistoryPair({ view, sample }: { view: PairView; sample: Observat
           <select aria-label={i === 0 ? localize("Base issuer") : localize("Second issuer")} value={line.key}
             onChange={event => select(changePair(keys, i, event.target.value))}>
             {choices.map(c => <option key={c.key} value={c.key}>
-              {choices.some(o => o !== c && issuer(o.key) === issuer(c.key)) ? c.label : name(c)}
+              {choiceLabel(c, choices)}
             </option>)}
           </select>
         </label>

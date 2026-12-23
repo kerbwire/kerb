@@ -59,17 +59,31 @@
 }
 
 .pair-highlights {
-  display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--history-rule);
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--history-rule);
   color:var(--history-muted); font-size:13px; line-height:1.4
 }
-.pair-widest {
+.pair-widest,.pair-expand {
   display:flex; flex:none; align-items:center; justify-content:center; gap:6px; min-height:44px;
   border-radius:10px; padding:0 12px; color:var(--history-ink); background:var(--kg-well); font-weight:500
 }
-.pair-widest:enabled:hover,.pair-widest[aria-current] { background:var(--kg-active) }
+.pair-widest:enabled:hover,.pair-widest[aria-current],.pair-expand:hover,.pair-expand[aria-expanded=true] { background:var(--kg-active) }
 .pair-widest:disabled { opacity:.58; cursor:default }
-@container (max-width:440px) {
-  .pair-highlights { gap:8px }
-  .pair-highlights span { font-size:12px }
-  .pair-widest { padding-inline:8px }
+.pair-expand[aria-expanded=true] svg { transform:rotate(180deg) }
+.pair-breakdown { grid-column:1/-1; border-top:1px solid var(--history-rule); padding:12px 0 3px }
+.pair-direction { color:var(--history-ink); font-weight:550; margin-right:10px; overflow-wrap:anywhere }
+.pair-groups { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px }
+.pair-groups button {
+  display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:48px; padding:6px 14px;
+  color:var(--history-muted); background:var(--kg-well); border-radius:10px; border:1px solid var(--history-rule)
+}
+.pair-groups button:enabled:hover { background:var(--kg-active) }
+.pair-groups strong { font-size:18px; color:var(--history-ink); font-weight:550; font-variant-numeric:tabular-nums }
+.pair-groups button:disabled { cursor:default; background:transparent }
+.pair-groups button:disabled strong { color:var(--history-muted) }
+@container (max-width:570px) {
+  .pair-highlights { grid-template-columns:1fr 1fr; gap:8px }
+  .pair-highlights>span { grid-column:1/-1; grid-row:2; font-size:12px }
+  .pair-widest,.pair-expand { padding-inline:4px; gap:3px; font-size:12px }
+  .pair-direction { display:block; margin:0 0 4px }
+  .pair-groups button { flex-direction:column; gap:0; padding:6px 2px }
 }

@@ -1,10 +1,10 @@
 import { localize } from '../locale';
 import { memo, useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileSpreadsheet, MoveHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, MoveHorizontal } from 'lucide-react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
-import { HistoryPair, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
+import { HistoryPair, PairBreakdown, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
 import { HistoryRanges, type PriceWindow } from './HistoryRanges';
 import { pairCsv, type PairHistory } from './pairCsv';
 import { downloadCsv } from './csv';
@@ -165,7 +165,7 @@ function PairExport({ history, disabled }: { history: PairHistory; disabled: boo
 
 function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
   ticker: string; side: Side;
-  pair?: PairView;
+  pair?: PairView & { expanded: boolean; expand: (open: boolean) => void };
   plot: Plot; watch: boolean; lines: Trace[]; toggle: (key: string) => void;
 }) {
   const shade = useId();
@@ -290,13 +290,18 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
         </button>
       </div>
     </div>}
-    {summary && <div className="pair-highlights">
+    {pair && summary && <div className="pair-highlights">
       <button type="button" className="pair-widest" disabled={!summary.widest}
         aria-describedby={shade + '-widest'} aria-current={summary.widest?.time === time ? 'time' : undefined}
         onClick={() => select(summary.widest?.time)}>
         <MoveHorizontal size={16} aria-hidden/>{localize("Widest pair")}
       </button>
       <span id={shade + '-widest'}>{localize("Largest absolute USD difference per share. Latest interval on ties.")}</span>
+      <button type="button" className="pair-expand" aria-expanded={pair.expanded}
+        aria-controls={pair.expanded ? shade + '-groups' : undefined} onClick={() => pair.expand(!pair.expanded)}>
+        {localize("Pair breakdown")}<ChevronDown size={16} aria-hidden/>
+      </button>
+      {pair.expanded && <PairBreakdown id={shade + '-groups'} view={pair} groups={summary.groups} jump={select}/>}
     </div>}
   </>;
 }
@@ -346,14 +351,15 @@ const StableTable = memo(PriceTable);
 function useComparison() {
   const [side, chooseSide] = useState<Side>('buy');
   const [pair, choosePair] = useState<Pair | null>(null);
-  return { side, chooseSide, pair, choosePair };
+  const [expanded, expand] = useState(false);
+  return { side, chooseSide, pair, choosePair, expanded, expand };
 }
 
 function IssuerChart({ history, rows, watch, recorded, comparison }: {
   history: PremiumHistory; rows: HistoryRow[]; watch: boolean; recorded: boolean;
   comparison: ReturnType<typeof useComparison>;
 }) {
-  const { side, chooseSide, pair, choosePair } = comparison;
+  const { side, chooseSide, pair, choosePair, expanded, expand } = comparison;
   const [hidden, hide] = useState<string[]>([]);
   const complete = useMemo(() => makePlot(history, rows, watch, recorded, side),
     [history, rows, watch, recorded, side]);
@@ -384,13 +390,13 @@ function IssuerChart({ history, rows, watch, recorded, comparison }: {
           onClick={() => { if (s !== side) { chooseSide(s); hide([]); } }}>{s === 'buy' ? localize("Buy") : localize("Sell")}</button>)}
       </div>
       {firstPair && <button className="pair-toggle" type="button" aria-pressed={!!paired}
-        onClick={() => choosePair(paired ? null : firstPair)}>{paired ? localize("Close comparison") : localize("Compare two")}</button>}
+        onClick={() => { expand(false); choosePair(paired ? null : firstPair); }}>{paired ? localize("Close comparison") : localize("Compare two")}</button>}
       {!paired && complete && plot && (complete.series.length > plot.series.length ?
         <button type="button" className="show-traces" onClick={() => hide([])}>{localize("Show all lines")}</button>
         : <span>{complete.series.length > 1 ? localize("Select a line to hide it") : localize("One line available")}</span>)}
     </div>
     {plot && complete ? <HistoryPlot key={side} side={side} ticker={history.ticker} plot={paired ?? plot} watch={watch} lines={complete.series} toggle={toggle}
-      pair={paired && pair ? { choices, keys: pair, select: choosePair } : undefined}/> :
+      pair={paired && pair ? { choices, keys: pair, select: choosePair, expanded, expand } : undefined}/> :
       <p role="status">{watch ? localize("No price samples in this range.") : 'No reference or ' + side + ' prices for this period.'}</p>}
     <details className="issuer-history-source">
       <summary>{localize("Price sources and gaps")}</summary>

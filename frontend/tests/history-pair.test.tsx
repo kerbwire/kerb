@@ -111,3 +111,29 @@ test('widest handles no pairs, a single pair and all equal prices', () => {
   expect(pairSummary(points.slice(0, 2), keys).widest).toBe(points[1]);
   expect(pairSummary(points, keys).widest).toBe(points[2]);
 });
+
+test('breakdown counts raw second versus base and finds the latest of each group', () => {
+  const points = [sample(10, '1', '0.9'), sample(8, '10.000000000000000001', '10'),
+    sample(14, '22.00', '22'), sample(16, '22', '22.000000000000000001'), sample(4, '40', '41'),
+    sample(18, '0', '4'), sample(19), sample(21, '1', 'bad'), sample(22, '4')];
+  const { groups } = pairSummary(points, keys);
+  expect(groups).toEqual({
+    Below: { count: 2, latest: points[0] },
+    Equal: { count: 1, latest: points[2] },
+    Above: { count: 2, latest: points[3] },
+  });
+  expect(pairSummary(points, [keys[1], keys[0]]).groups).toEqual({
+    Below: groups.Above, Equal: groups.Equal, Above: groups.Below,
+  });
+  expect(Object.values(groups).reduce((n, group) => n + group.count, 0)).toBe(pairNavigation(points, keys, 0).count);
+});
+
+test('breakdown clears missing groups when listings or observations change', () => {
+  const points = [sample(1, '4', '4'), sample(2, '8', '8')];
+  const none = { Below: { count: 0 }, Equal: { count: 0 }, Above: { count: 0 } };
+  expect(pairSummary([], keys).groups).toEqual(none);
+  expect(pairSummary(points, [keys[0], 'third:OTHER']).groups).toEqual(none);
+  expect(pairSummary(points, [keys[0], keys[0]]).groups).toEqual(none);
+  expect(pairSummary(points, keys).groups).toEqual({ ...none, Equal: { count: 2, latest: points[1] } });
+  expect(pairSummary([sample(1, '4', '3')], keys).groups.Below.count).toBe(1);
+});
