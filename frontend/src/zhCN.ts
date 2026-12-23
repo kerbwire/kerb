@@ -381,6 +381,7 @@ export const messages: Readonly<Record<string, string>> = {
   "Includes the Kerb fee and estimated network costs.": "包含 Kerb 费用及预计网络费。",
   "Download gaps in basis points": "以基点为单位下载价差",
   "No rows to export": "暂无可导出的行",
+  "Export Tape CSV": "导出实时行情 CSV",
   "Export CSV": "导出 CSV",
   "row": "行",
   "rows": "行",

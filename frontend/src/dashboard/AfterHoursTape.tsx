@@ -1,7 +1,7 @@
 import { localize } from '../locale';
 import './after-hours.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, Star, TrendingDown } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Clock3, FileSpreadsheet, RefreshCw, Star, TrendingDown } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -22,6 +22,7 @@ import {
   type AfterHoursFilter,
   type AfterHoursTapeRow,
 } from './afterHoursModel';
+import { downloadTape } from './tapeCsv';
 import { KerbMark } from './KerbMark';
 import { relativeAge } from './presentation';
 import { useBoardClock } from './priceAvailability';
@@ -100,6 +101,22 @@ function VsWallStreetCell({ row }: { row: AfterHoursTapeRow }) {
       </span>
     </div>
   );
+}
+
+function TapeExport({ rows, boardTime }: { rows: AfterHoursTapeRow[]; boardTime?: string }) {
+  const [failed, setFailed] = useState(false);
+  function download() {
+    if (!boardTime) return;
+    try { downloadTape(rows, boardTime); setFailed(false); }
+    catch { setFailed(true); }
+  }
+  return <>
+    <button type="button" className="desk-outline" onClick={download}
+      disabled={!boardTime || !rows.length} aria-describedby="tape-scope">
+      <FileSpreadsheet size={17} aria-hidden/>{localize("Export Tape CSV")}
+    </button>
+    {failed && <p role="alert">{localize("Couldn’t export this selection safely. Try another filter.")}</p>}
+  </>;
 }
 
 export function AfterHoursTape({
@@ -385,9 +402,11 @@ export function AfterHoursTape({
 
       <div className="ah-search" ref={searchArea}>
         <SearchBox value={search} onChange={setSearch} label="Search live Tape table" placeholder="Ticker, company or ticker list" />
-        <span role="status" aria-atomic="true">
+        <span id="tape-scope" role="status" aria-atomic="true">
           {localize("Live table only")} · <strong>{visibleRows.length} / {ranked.length}</strong> {localize("rows")}
         </span>
+        <TapeExport key={JSON.stringify([filter, savedOnly, search])}
+          rows={visibleRows} boardTime={hasAsOf ? board?.asOf : undefined} />
       </div>
 
       {search.trim() && !visibleRows.length ? (
