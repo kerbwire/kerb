@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { offerKey } from '../../../src/markets/model';
 import { OtherRows } from './Markets';
 import { groupOffers, NetworkLinks } from './NetworkLinks';
@@ -85,17 +86,17 @@ export function ComparisonAnalysis({
   const missing = 'No current price for ' + asset.ticker + '. Try refreshing in a moment.';
   const showRef = reference && stocks;
   return (
-    <section className="desk-analysis" aria-label="Issuer offers" aria-busy={!!pending}>
+    <section className="desk-analysis" aria-label={localize("Issuer offers")} aria-busy={!!pending}>
       <QuoteChecks wide={wide} refusals={unavailable} selected={routes.find(r => r.routeId === selectedId)}
         current={!expired && !loading && !error} />
       <div className="deal-columns">
-        <span>{offers.length ? 'Network and issuer' : 'Issuer'}</span>
-        <span>{cost ? 'Network fee' : 'Price / ' + unit}</span>
-        <div className="desk-segments" role="group" aria-label="Comparison measure">
+        <span>{offers.length ? localize("Network and issuer") : localize("Issuer")}</span>
+        <span>{cost ? localize("Network fee") : localize('Price / ') + localize(unit)}</span>
+        <div className="desk-segments" role="group" aria-label={localize("Comparison measure")}>
           <button aria-pressed={!cost} onClick={() => setMetric('output')}>
-            {buy ? (stocks ? 'Shares' : unit === 'troy oz' ? 'Oz' : 'Units') : 'USD'}
+            {buy ? (stocks ? localize('Shares') : unit === 'troy oz' ? 'Oz' : localize('Units')) : 'USD'}
           </button>
-          <button aria-pressed={cost} onClick={() => setMetric('cost')}>Costs</button>
+          <button aria-pressed={cost} onClick={() => setMetric('cost')}>{localize("Costs")}</button>
         </div>
       </div>
       <div className="deal-offers">
@@ -117,7 +118,7 @@ export function ComparisonAnalysis({
                   route={routes.some(r => r !== route && r.listingId === route.listingId) ? route.routeLabel : undefined}
                   cost={cost} active={selectedId === route.routeId} expired={expired}>
                   {!other && advantage && route === routes[0] &&
-                    <span className="best-price">{buy ? 'Lower cost' : 'Higher return'} · RHC</span>}
+                    <span className="best-price">{buy ? localize("Lower cost") : localize("Higher return")} · RHC</span>}
                 </OfferLine>
               </button>;
             })}
@@ -130,23 +131,23 @@ export function ComparisonAnalysis({
           </div>}
           {other?.data && offers.length > 0 && <OtherRows {...other} data={{ ...other.data, offers }} cost={cost}/>}
         </div> : <div className="deal-loading" role="status">
-          {pending ? 'Loading live routes…' : noPrices ? missing : !stocks && other?.failed ? 'Other markets unavailable. Try refreshing.' :
-            quote || error || other?.data ? 'No routes available for this amount.' : 'Enter an amount to compare quotes.'}
+          {pending ? localize("Loading live routes…") : noPrices ? missing : !stocks && other?.failed ? localize("Other markets unavailable. Try refreshing.") :
+            quote || error || other?.data ? localize("No routes available for this amount.") : localize("Enter an amount to compare quotes.")}
         </div>}
       </div>
       <div className="deal-note">
         {stocks && !statusAnnounced && <span className="sr-only">{showRef ?
           referencePriceLabel(reference.source) + ' · $' + decimal(reference.mid) + ' · ' + relativeAge(reference.generatedAt)
-          : priceLoading ? 'Loading prices…' : 'Reference price unavailable'}</span>}
-        {count > 0 && pending && <p role="status" className="sr-only">{quote ? 'Refreshing quote…' : 'Loading live routes…'}</p>}
-        {quote && error && !loading && <p role="status">Refresh failed. Try refreshing the quote.</p>}
-        {stocks && !quote && error && <p>No quote for this amount on Robinhood Chain.</p>}
-        {stocks && !noPrices && !routes.length && !!quote && !!count && <p>No routes available on Robinhood Chain.</p>}
-        {other?.failed && !!count && <p role="status">Other markets unavailable. Try refreshing.</p>}
+          : priceLoading ? localize("Loading prices…") : localize("Reference price unavailable")}</span>}
+        {count > 0 && pending && <p role="status" className="sr-only">{quote ? localize("Refreshing quote…") : localize("Loading live routes…")}</p>}
+        {quote && error && !loading && <p role="status">{localize("Refresh failed. Try refreshing the quote.")}</p>}
+        {stocks && !quote && error && <p>{localize("No quote for this amount on Robinhood Chain.")}</p>}
+        {stocks && !noPrices && !routes.length && !!quote && !!count && <p>{localize("No routes available on Robinhood Chain.")}</p>}
+        {other?.failed && !!count && <p role="status">{localize("Other markets unavailable. Try refreshing.")}</p>}
       {noPrices && count > 0 && <p role="status">{missing}</p>}
       {other && prices.length > 0 && (
         <p className="analysis-note">
-          Venue fees included. Network fees are separate.
+          {localize("Venue fees included. Network fees are separate.")}
         </p>
       )}
       {!!quote?.routes.length && !other && (
@@ -154,16 +155,16 @@ export function ComparisonAnalysis({
           {advantage
             ? `${issuerName(quote.routes[0].issuer)} is ${advantage}`
             : metric === 'output'
-              ? 'Estimates after fees. Network costs may change.'
-              : 'Includes the Kerb fee and estimated network costs.'}
+              ? localize("Estimates after fees. Network costs may change.")
+              : localize("Includes the Kerb fee and estimated network costs.")}
         </p>
       )}
       {!other && !!quote?.refusals.length && (
         <details className="dashboard-disclosure">
-          <summary>Unavailable options</summary>
+          <summary>{localize("Unavailable options")}</summary>
           {quote.refusals.map((refusal) => (
             <p key={`${refusal.listingId}-${refusal.code}`}>
-              {refusal.symbol}: {quoteRefusalMessage(refusal.code)}
+              {refusal.symbol}: {localize(quoteRefusalMessage(refusal.code))}
             </p>
           ))}
         </details>

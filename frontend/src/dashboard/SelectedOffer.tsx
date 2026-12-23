@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { Info, LockKeyhole, ShieldCheck } from 'lucide-react';
 import type { Eligibility, Offer, Quote } from '../../../src/client';
 import { quoteCurrency } from '../../../src/markets/model';
@@ -67,20 +68,20 @@ export function SelectedOffer({ route, offer, unavailableIssuer, expired, unit, 
   const review = !!status?.ready;
   return <>
     {status && <div className="offer-access" role="status" aria-atomic="true" data-ready={review}>
-      <strong><status.icon aria-hidden="true" size={16}/>{status.title}{region && <span><span className="sr-only">Network region </span>{region}</span>}</strong>
+      <strong><status.icon aria-hidden="true" size={16}/>{status.title}{region && <span><span className="sr-only">{localize("Network region")} </span>{region}</span>}</strong>
       {status.detail && <p>{status.detail}</p>}
     </div>}
     <div className="picked-offer" data-external={!!offer} data-selling={!buy}>
       <dl>
-        <div><dt>Selected offer</dt><dd>{name ?? '—'}</dd></div>
-        <div><dt>{buy ? 'Token amount' : 'Tokens to sell'}</dt>
+        <div><dt>{localize("Selected offer")}</dt><dd>{name ?? '—'}</dd></div>
+        <div><dt>{buy ? localize("Token amount") : localize("Tokens to sell")}</dt>
           <dd title={unavailable ? undefined : token}>{unavailable ? '—' : shortValue(token, 6) + ' ' + symbol}</dd></div>
-        <div><dt>{!buy ? 'Est. proceeds' : unit === 'share' ? 'Share equivalent' : 'Output (' + unit + ')'}</dt>
+        <div><dt>{!buy ? localize("Est. proceeds") : unit === 'share' ? localize("Share equivalent") : 'Output (' + unit + ')'}</dt>
           <dd title={unavailable ? undefined : net ?? undefined}>{unavailable || !net ? '—' : shortValue(net, 5) + (buy ? '' : route ? ' USDG' : offer ? ' ' + quoteCurrency(offer) : '')}</dd></div>
-        <div><dt>Network fee</dt><dd title={!unavailable && gas ? '$' + gas : 'Fee unavailable'}>{unavailable ? '—' : networkCost(gas ?? null)}</dd></div>
+        <div><dt>{localize("Network fee")}</dt><dd title={!unavailable && gas ? '$' + gas : localize("Fee unavailable")}>{unavailable ? '—' : networkCost(gas ?? null)}</dd></div>
       </dl>
       <button type="button" className="desk-cta" onClick={onToggle} aria-controls="desk-quote" aria-expanded={open}>
-        {open ? 'Hide quote details' : review ? 'Review route and risks' : 'Quote details and risks'}
+        {open ? localize("Hide quote details") : review ? localize("Review route and risks") : localize("Quote details and risks")}
       </button>
     </div>
   </>;

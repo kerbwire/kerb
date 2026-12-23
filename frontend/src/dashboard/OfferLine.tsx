@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Decimal } from '../../../src/normalize/units';
@@ -42,9 +43,9 @@ export function OfferLine({ issuer, symbol, network, currency, unit, price, outp
     </span>
     <span className="offer-numbers">
       {!status && <span className="offer-unit" title={cost ? (networkUsd ? '$' + networkUsd : 'Fee unavailable') : '$' + price}>
-        {secondary}<span>{cost ? ' network fee' : ' / ' + unit}</span>
+        {secondary}<span>{cost ? localize("network fee") : ' / ' + unit}</span>
       </span>}
-      <strong data-message={!!status} title={status || exact} aria-label={status || exact}>{status || value}</strong>
+      <strong data-message={!!status} title={status || exact} aria-label={status || exact}>{localize(status) || value}</strong>
     </span>
     <span className="offer-check" aria-hidden="true">{active && <Check size={14}/>}</span>
   </>;

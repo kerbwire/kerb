@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import type { Depth } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
@@ -16,11 +17,11 @@ function listingLabel(listing: Listing) {
 
 function DepthTable({ depth }: { depth: Depth }) {
   return <details className="market-disclosure market-depth-details">
-    <summary>View exact prices and methodology</summary>
+    <summary>{localize("View exact prices and methodology")}</summary>
     <p>{depth.note}</p>
-    {depth.listings.length > 0 && <div className="market-table-scroll" role="region" aria-label="Depth price table" tabIndex={0}>
+    {depth.listings.length > 0 && <div className="market-table-scroll" role="region" aria-label={localize("Depth price table")} tabIndex={0}>
       <table>
-        <thead><tr><th scope="col">Issuer / token</th><th scope="col">Size (USD)</th><th scope="col">Buy (USD/share)</th><th scope="col">Sell (USD/share)</th></tr></thead>
+        <thead><tr><th scope="col">{localize("Issuer / token")}</th><th scope="col">{localize("Size (USD)")}</th><th scope="col">{localize("Buy (USD/share)")}</th><th scope="col">{localize("Sell (USD/share)")}</th></tr></thead>
         <tbody>{depth.listings.flatMap(listing => listing.levels.length ? listing.levels.map(level =>
           <tr key={`${listing.listingId}-${level.usd}`}><th scope="row">{listingLabel(listing)}</th><td>{decimal(level.usd)}</td><td>{decimal(level.buyPerShare)}</td><td>{decimal(level.sellPerShare)}</td></tr>
         ) : [<tr key={listing.listingId}><th scope="row">{listingLabel(listing)}</th><td>—</td><td>—</td><td>—</td></tr>])}</tbody>
@@ -30,7 +31,7 @@ function DepthTable({ depth }: { depth: Depth }) {
 }
 
 export function MarketDepth({ depth }: { depth: Depth | null }) {
-  if (!depth) return <div className="market-section market-depth"><h4>Depth</h4><p>Depth unavailable.</p></div>;
+  if (!depth) return <div className="market-section market-depth"><h4>{localize("Depth")}</h4><p>{localize("Depth unavailable.")}</p></div>;
 
   const sizes = depth.sizesUsd;
   let low = Infinity;
@@ -59,9 +60,9 @@ export function MarketDepth({ depth }: { depth: Depth | null }) {
   const y = (price: number) => flat ? 50 : (high - price) / (high - low) * 100;
 
   return <div className="market-section market-depth">
-    <h4>Depth <small>· {relativeAge(depth.asOf)}</small></h4>
+    <h4>{localize("Depth")} <small>· {relativeAge(depth.asOf)}</small></h4>
     {showPlots && <div className="market-depth-key">
-      <p>Pool prices at sampled trade sizes · USD/share before fees and gas</p>
+      <p>{localize("Pool prices at sampled trade sizes · USD/share before fees and gas")}</p>
       <div className="market-depth-legend">{[...sides].reverse().map(({ side, label }) =>
         listings.some(({ series }) => series.some(line => line.side === side && line.hasPrices)) &&
         <span key={side}><i className={`market-depth-mark is-${side}`} aria-hidden="true" />{label}</span>
@@ -90,11 +91,11 @@ export function MarketDepth({ depth }: { depth: Depth | null }) {
               {sizes.map(size => <span key={size}>${decimal(size)}</span>)}
             </div>
           </div>
-          {series.map(({ side, label, hasPrices }) => !hasPrices && <p key={side} className="market-depth-status">{label} prices unavailable.</p>)}
-        </> : <p className="market-depth-status">{listing.unavailable ? 'Depth unavailable.' : 'No price estimates for these trade sizes.'}</p>}
+          {series.map(({ side, label, hasPrices }) => !hasPrices && <p key={side} className="market-depth-status">{label} {localize("prices unavailable.")}</p>)}
+        </> : <p className="market-depth-status">{listing.unavailable ? localize("Depth unavailable.") : localize("No price estimates for these trade sizes.")}</p>}
       </div>)}
-    </div> : <p>No depth observations.</p>}
-    {showPlots && <p className="market-depth-caption">Same price scale across issuers. Missing estimates are not plotted.</p>}
+    </div> : <p>{localize("No depth observations.")}</p>}
+    {showPlots && <p className="market-depth-caption">{localize("Same price scale across issuers. Missing estimates are not plotted.")}</p>}
     <DepthTable depth={depth} />
   </div>;
 }

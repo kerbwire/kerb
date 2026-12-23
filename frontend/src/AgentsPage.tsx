@@ -1,3 +1,4 @@
+import { localize } from './locale';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -413,7 +414,7 @@ export function AgentsPage({ config }: { config?: ApiConfig | null } = {}) {
                     setSelectedPresetId(null);
                   }}
                 >
-                  Buy
+                  {localize("Buy")}
                 </button>
                 <button
                   type="button"
@@ -423,13 +424,13 @@ export function AgentsPage({ config }: { config?: ApiConfig | null } = {}) {
                     setSelectedPresetId(null);
                   }}
                 >
-                  Sell
+                  {localize("Sell")}
                 </button>
               </div>
 
               <label className="agents-field">
                 <span className="agents-field-label">
-                  {side === 'buy' ? 'USD' : ticker === 'XAU' ? 'Troy oz' : 'Shares'}
+                  {side === 'buy' ? 'USD' : ticker === 'XAU' ? 'Troy oz' : localize("Shares")}
                 </span>
                 <input
                   type="text"

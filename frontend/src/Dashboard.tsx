@@ -1,3 +1,4 @@
+import { localize } from './locale';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, LoaderCircle, ChartNoAxesCombined, ChevronDown } from 'lucide-react';
 import { customer as client, isMainTradingSite } from './customer';
@@ -268,13 +269,13 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
     <WalletControl lifecycle={lifecycle} view={walletView} open={walletOpen} onOpenChange={setWalletOpen} />
   </ConsoleHeader>
   <main id="main" className="desk-content">
-    <h1 className="sr-only">{page === '/compare' ? (referenceAsset ? 'Reference price' : 'Compare issuers') : page === '/baskets' ? 'Stock Baskets' : page === '/after-hours' ? '24/7 Tape' : page === '/watchlist' ? 'Watchlist' : page === '/receipts' ? 'Receipts' : 'Browse markets'}</h1>
+    <h1 className="sr-only">{page === '/compare' ? localize(referenceAsset ? 'Reference price' : 'Compare issuers') : page === '/baskets' ? localize("Stock Baskets") : page === '/after-hours' ? localize("24/7 Tape") : page === '/watchlist' ? localize("Watchlist") : page === '/receipts' ? localize("Receipts") : localize("Browse markets")}</h1>
     <div className="desk-alerts">
      {page !== '/watchlist' && alertTools}
-     {configError && <p role="alert">{configError} <button className="underline" onClick={() => window.location.reload()}>Reload market</button></p>}
+     {configError && <p role="alert">{configError} <button className="underline" onClick={() => window.location.reload()}>{localize("Reload market")}</button></p>}
      {notice && <p className="notice" role="alert">{notice}</p>}
-     {page === '/compare' && !!ticker && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={refreshBoard} disabled={boardRefreshing}>Refresh prices</Button></p>}
-     {page === '/compare' && tracked.some(r => r.pending) && <p className="notice" role="alert">A wallet request is unresolved. <a href="/dashboard/receipts">Check it in Receipts</a> before sending again.</p>}
+     {page === '/compare' && !!ticker && boardError && !quote?.reference && !extra && <p className="notice" role="status">{boardError} <Button variant="outline" size="sm" onClick={refreshBoard} disabled={boardRefreshing}>{localize("Refresh prices")}</Button></p>}
+     {page === '/compare' && tracked.some(r => r.pending) && <p className="notice" role="alert">{localize("A wallet request is unresolved.")} <a href="/dashboard/receipts">{localize("Check it in Receipts")}</a> {localize("before sending again.")}</p>}
      {page === '/receipts' && !activeId && recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
      {page === '/receipts' && tracked.filter(r => r.pending).map(r => <PendingRecovery
        key={r.id + ':' + r.pending} item={r} onResolved={(items, message) => {
@@ -282,13 +283,13 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        }}/>)}
     </div>
     {page === '/receipts' ? <Receipts tracked={tracked} assets={assets} config={config} onOpen={openTrade} latest={record}
-      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>Market catalog unavailable.</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">Loading stocks…</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/baskets' ? <Baskets assets={assets} {...directoryBoard} config={config} url={url} onNavigate={navigate} /> : page === '/after-hours' ? <AfterHoursTape watch={watch} assets={directory} {...directoryBoard} /> : page === '/watchlist' ? <Watchlist onSave={setWatch} assets={directory} alertTools={alertTools} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>Can’t open this draft</h2><p>Check the link or start a new comparison.</p><Button asChild><a href="/dashboard/compare">Browse assets</a></Button></div> :
+      search={{query: recordId, onQuery: id => { setRecordId(id); setRecordError(''); }, onFind: openId, error: activeId ? '' : recordError}}/> : catalogError ? <div className="empty-state layer-frame" role="alert"><h2>{localize("Market catalog unavailable.")}</h2><p>{catalogError}</p></div> : !assets ? <div className="empty-state layer-frame" role="status">{localize("Loading stocks…")}</div> : page === '' ? <Overview assets={directory} {...directoryBoard} watch={watch} activity={tracked.length ? activity : null} toggleWatch={toggleWatch} /> : page === '/baskets' ? <Baskets assets={assets} {...directoryBoard} config={config} url={url} onNavigate={navigate} /> : page === '/after-hours' ? <AfterHoursTape watch={watch} assets={directory} {...directoryBoard} /> : page === '/watchlist' ? <Watchlist onSave={setWatch} assets={directory} alertTools={alertTools} loadingReferences={waitingForReferences} {...directoryBoard} watch={watch} toggleWatch={toggleWatch} /> : invalidReview ? <div className="empty-state layer-frame" role="alert"><h2>{localize("Can’t open this draft")}</h2><p>{localize("Check the link or start a new comparison.")}</p><Button asChild><a href="/dashboard/compare">{localize("Browse assets")}</a></Button></div> :
       referenceAsset ? <ReferenceDetail key={referenceAsset.ticker} asset={referenceAsset} saved={watch.includes(referenceAsset.ticker)} toggleWatch={toggleWatch} /> :
-      invalidQuery && waitingForReferences ? <div role="status" className="empty-state layer-frame">Checking the market directory…</div> :
-      invalidQuery && catalog.feed.failed ? <div role="status" className="empty-state layer-frame"><h2>Reference prices unavailable.</h2><button className="desk-outline" onClick={catalog.feed.refresh}>Retry</button></div> :
-      invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>Ticker not available.</h2><p>We couldn’t find {query}.</p><Button asChild><a href="/dashboard/compare">Browse supported tickers</a></Button></div> : asset ? <>
+      invalidQuery && waitingForReferences ? <div role="status" className="empty-state layer-frame">{localize("Checking the market directory…")}</div> :
+      invalidQuery && catalog.feed.failed ? <div role="status" className="empty-state layer-frame"><h2>{localize("Reference prices unavailable.")}</h2><button className="desk-outline" onClick={catalog.feed.refresh}>{localize("Retry")}</button></div> :
+      invalidQuery ? <div className="empty-state layer-frame"><Search size={30} /><h2>{localize("Ticker not available.")}</h2><p>{localize("We couldn’t find")} {query}.</p><Button asChild><a href="/dashboard/compare">{localize("Browse supported tickers")}</a></Button></div> : asset ? <>
      <BasketQueueBar url={url} onNavigate={navigate} />
-     {draft && <p className="draft-notice" role="status"><strong>Original draft</strong> {draft.side === 'buy' ? 'Buy with ' + draft.amount + ' USDG' : 'Sell ' + draft.amount + ' shares'} · {draft.ticker} · {issuerName(draft.issuer)}. Check the latest price and fees. Nothing was sent.</p>}
+     {draft && <p className="draft-notice" role="status"><strong>{localize("Original draft")}</strong> {draft.side === 'buy' ? 'Buy with ' + draft.amount + ' USDG' : 'Sell ' + draft.amount + ' shares'} · {draft.ticker} · {issuerName(draft.issuer)}{localize(". Check the latest price and fees. Nothing was sent.")}</p>}
      <div className="deal-flow">
      <CompareControls reference={displayReference?.mid} priceStatus={displayedStatus} asset={asset} assets={directory} watch={watch} onStar={toggleWatch}
       onPick={t=>{setChoice(null);setMaxSell(null);setMore(false);setTab('Issuers');navigate('/dashboard/compare?ticker='+encodeURIComponent(t))}}
@@ -311,47 +312,47 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
        markets: external.failed || external.loading ? null : external.data }} now={now}/>}
       <aside id="desk-quote" className="route-panel desk-quote" hidden={!quoteOpen}><div className="panel-heading"><h2>{outside?.issuer??(selected?issuerName(selected.issuer):'Quote details')}</h2></div>
        <Access key={ticker} eligibility={eligibility} external={comparing} error={eligibilityError} trade={config?.mode==='trade'}/>
-       {comparing ? outside ? <OtherDetails offer={outside} unit={unit} now={now} buy={side==='buy'}/> : <p className="quote-status">{external.loading?'Checking prices…':invalidAmount?'Enter an amount.':'Select an available quote or refresh.'}</p> : <>
+       {comparing ? outside ? <OtherDetails offer={outside} unit={unit} now={now} buy={side==='buy'}/> : <p className="quote-status">{external.loading?localize("Checking prices…"):invalidAmount?localize("Enter an amount."):localize("Select an available quote or refresh.")}</p> : <>
        {side === 'sell' && config?.mode === 'trade' && <SellBalances key={ticker} asset={asset} wallet={wallet} config={config} passports={currentDetails?.passports ?? null} prices={boardRow(board, ticker)?.listings} referencePrice={reference?.mid ?? null} refresh={balanceRefresh} quote={client.quote} onMax={(listingId, result) => {
         const current = requestRef.current;
         if (!wallet || current.wallet !== wallet || current.key !== quoteKey || current.refresh !== quoteRefresh || current.page !== '/compare') return;
         setMaxSell({ wallet, ticker, listingId, seed: { ...result, refresh: quoteRefresh } });
         setAmount(result.amount);
        }} />}
-       {sellTarget && <div className="sell-target"><p className="amount-hint" role="status">Selling {sellTarget.symbol} · {issuerName(sellTarget.issuer)}.{sellSeed?.limited && <> Limited to ${config?.maxTradeUsd} per trade.</>}</p><Button type="button" variant="ghost" size="sm" onClick={() => { setMaxSell(null); setAmount('') }}>Compare all issuers</Button></div>}
+       {sellTarget && <div className="sell-target"><p className="amount-hint" role="status">{localize("Selling")} {sellTarget.symbol} · {issuerName(sellTarget.issuer)}.{sellSeed?.limited && <> {localize("Limited to $")}{config?.maxTradeUsd} {localize("per trade.")}</>}</p><Button type="button" variant="ghost" size="sm" onClick={() => { setMaxSell(null); setAmount('') }}>{localize("Compare all issuers")}</Button></div>}
 
        <div className="receive-box">
-        <span>Estimated output <small>Robinhood Chain</small></span>
+        <span>{localize("Estimated output")} <small>Robinhood Chain</small></span>
         <strong className="estimated-output" title={exactOutput}>{compactDecimal(exactOutput, 8)} {priced && <small>{side === 'buy' ? priced.symbol : 'USDG'}</small>}</strong>
-        {priced && side === 'buy' && <p>Equivalent to {shareEquivalent(priced.expectedShares, ticker)}</p>}
+        {priced && side === 'buy' && <p>{localize("Equivalent to")} {shareEquivalent(priced.expectedShares, ticker)}</p>}
        </div>
-       {quote && (quoting || (expired && !quoteError)) && <p className="quote-status" role="status">{quoting ? 'Refreshing quote…' : 'Quote expired. Refresh it to continue.'}</p>}
+       {quote && (quoting || (expired && !quoteError)) && <p className="quote-status" role="status">{quoting ? localize("Refreshing quote…") : localize("Quote expired. Refresh it to continue.")}</p>}
        {priced?.flags.map(flag => <p className="route-disclaimer" role="status" key={flag}>{quoteFlagMessage(flag)}</p>)}
        {quoteError && !quoteError.field && !quote && <p className="field-error" role="alert">{quoteError.message}</p>}
-       {(expired || quoteError?.retry || (quote && quoteError) || eligibilityError) && <Button variant="outline" disabled={buildOpen} onClick={() => { setQuoteRefresh(n => n + 1); setRefresh(n => n + 1) }}>{eligibilityError ? 'Refresh quote and eligibility' : 'Refresh quote'}</Button>}
-       {config?.mode === 'trade' && <Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>Review route</Button>}
+       {(expired || quoteError?.retry || (quote && quoteError) || eligibilityError) && <Button variant="outline" disabled={buildOpen} onClick={() => { setQuoteRefresh(n => n + 1); setRefresh(n => n + 1) }}>{eligibilityError ? localize("Refresh quote and eligibility") : localize("Refresh quote")}</Button>}
+       {config?.mode === 'trade' && <Button className="build-button" disabled={!reviewAllowed} onClick={() => { if (!reviewAllowed || wallet?.isActive?.() === false || !quote || !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now()) { setNow(Date.now()); return } setBuildOpen(true) }}>{localize("Review route")}</Button>}
        {quote && <><div className="dashboard-disclosure market-disclosure">
-        {priced && selected && <dl className="quote-details"><div><dt>Quote time</dt><dd>{new Date(quote.createdAt).toLocaleTimeString()}</dd></div><div><dt>Exact estimated output</dt><dd>{exactOutput} {side === 'buy' ? selected.symbol : 'USDG'}</dd></div><div><dt>Minimum received</dt><dd>{side === 'buy' ? `${rawUnits(selected.minOutRaw, selected.decimals)} ${selected.symbol}` : `${decimal(selected.minNetUsd)} USDG`}</dd></div><div><dt>Kerb fee</dt><dd>{decimal(selected.kerbFee.usd)} USDG</dd></div><div><dt>Estimated network fee</dt><dd>{decimal(selected.gas.eth)} ETH{selected.gas.usd !== null && ` · ${decimal(selected.gas.usd)} USD`}</dd></div><div><dt>Route</dt><dd>{selected.routeLabel}</dd></div><div><dt>Price tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div><div><dt>Shares per token</dt><dd>{decimal(selected.sharesPerToken)}</dd></div><div><dt>Quote expires</dt><dd><time dateTime={quote.expiresAt}>{new Date(quote.expiresAt).toLocaleTimeString()}</time></dd></div></dl>}
+        {priced && selected && <dl className="quote-details"><div><dt>{localize("Quote time")}</dt><dd>{new Date(quote.createdAt).toLocaleTimeString()}</dd></div><div><dt>{localize("Exact estimated output")}</dt><dd>{exactOutput} {side === 'buy' ? selected.symbol : 'USDG'}</dd></div><div><dt>{localize("Minimum received")}</dt><dd>{side === 'buy' ? `${rawUnits(selected.minOutRaw, selected.decimals)} ${selected.symbol}` : `${decimal(selected.minNetUsd)} USDG`}</dd></div><div><dt>{localize("Kerb fee")}</dt><dd>{decimal(selected.kerbFee.usd)} USDG</dd></div><div><dt>{localize("Estimated network fee")}</dt><dd>{decimal(selected.gas.eth)} ETH{selected.gas.usd !== null && ` · ${decimal(selected.gas.usd)} USD`}</dd></div><div><dt>{localize("Route")}</dt><dd>{selected.routeLabel}</dd></div><div><dt>{localize("Price tolerance")}</dt><dd>{quote.slippageBps / 100}%</dd></div><div><dt>{localize("Shares per token")}</dt><dd>{decimal(selected.sharesPerToken)}</dd></div><div><dt>{localize("Quote expires")}</dt><dd><time dateTime={quote.expiresAt}>{new Date(quote.expiresAt).toLocaleTimeString()}</time></dd></div></dl>}
         {quote.disclosures.map(d => <p key={d}>{d}</p>)}
        </div></>}</>}       {!!quote?.refusals.length && <details className="dashboard-disclosure">
-         <summary>Unavailable options</summary>
+         <summary>{localize("Unavailable options")}</summary>
          {quote.refusals.map(r => <p key={r.listingId + r.code}>{r.symbol}: {quoteRefusalMessage(r.code)}</p>)}
        </details>}
-       {unit === 'share' && <p className="desk-assumption">USDG and USDC are each valued at $1 for comparison.</p>}
+       {unit === 'share' && <p className="desk-assumption">{localize("USDG and USDC are each valued at $1 for comparison.")}</p>}
       </aside>
       {!extra&&<details key={ticker} open={more} onToggle={e=>setMore(e.currentTarget.open)} className="desk-market issuer-panel">
-       <summary><ChartNoAxesCombined size={18}/>Market details<ChevronDown size={16}/></summary><div className="desk-market-body"><h3>Robinhood Chain</h3>
-       <div className="data-tabs" role="tablist" aria-label="Ticker detail views">{['Issuers', 'Reference marks', 'Rules'].map(t => <button key={t} role="tab" aria-selected={tab === t} aria-controls="ticker-panel" id={'view-' + t.replaceAll(' ', '-')} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={e => { const views = ['Issuers', 'Reference marks', 'Rules']; let index = views.indexOf(t); if (e.key === 'ArrowRight') index = (index + 1) % views.length; else if (e.key === 'ArrowLeft') index = (index + views.length - 1) % views.length; else if (e.key === 'Home') index = 0; else if (e.key === 'End') index = views.length - 1; else return; e.preventDefault(); setTab(views[index]); document.getElementById('view-' + views[index].replaceAll(' ', '-'))?.focus() }}>{t}</button>)}</div>
+       <summary><ChartNoAxesCombined size={18}/>{localize("Market details")}<ChevronDown size={16}/></summary><div className="desk-market-body"><h3>Robinhood Chain</h3>
+       <div className="data-tabs" role="tablist" aria-label={localize("Ticker detail views")}>{['Issuers', 'Reference marks', 'Rules'].map(t => <button key={t} role="tab" aria-selected={tab === t} aria-controls="ticker-panel" id={'view-' + t.replaceAll(' ', '-')} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={e => { const views = ['Issuers', 'Reference marks', 'Rules']; let index = views.indexOf(t); if (e.key === 'ArrowRight') index = (index + 1) % views.length; else if (e.key === 'ArrowLeft') index = (index + views.length - 1) % views.length; else if (e.key === 'Home') index = 0; else if (e.key === 'End') index = views.length - 1; else return; e.preventDefault(); setTab(views[index]); document.getElementById('view-' + views[index].replaceAll(' ', '-'))?.focus() }}>{t}</button>)}</div>
        <div role="tabpanel" id="ticker-panel" aria-labelledby={'view-' + tab.replaceAll(' ', '-')}>{tab === 'Issuers' ? <>
-        <div className="issuer-labels"><span>Issuer / token</span><span>Network</span><span>Routes</span><span /></div>
-        {asset.listings.map(l => { const routes = quote?.routes.filter(r => r.listingId === l.listingId) || []; return <div className="issuer-row" key={l.listingId}><span className="issuer-identity"><IssuerLogo issuer={issuerName(l.issuer)} /><span><strong>{issuerName(l.issuer)}</strong><small>{l.symbol}</small></span></span><span className="chain-tag">Robinhood Chain</span><span className="shares-value">{quoting ? 'Checking…' : quote ? routes.length : '—'}{!l.verified && <small>Token conversion not verified</small>}</span></div> })}
+        <div className="issuer-labels"><span>{localize("Issuer / token")}</span><span>{localize("Network")}</span><span>{localize("Routes")}</span><span /></div>
+        {asset.listings.map(l => { const routes = quote?.routes.filter(r => r.listingId === l.listingId) || []; return <div className="issuer-row" key={l.listingId}><span className="issuer-identity"><IssuerLogo issuer={issuerName(l.issuer)} /><span><strong>{issuerName(l.issuer)}</strong><small>{l.symbol}</small></span></span><span className="chain-tag">Robinhood Chain</span><span className="shares-value">{quoting ? localize("Checking…") : quote ? routes.length : '—'}{!l.verified && <small>{localize("Token conversion not verified")}</small>}</span></div> })}
        </> : tab === 'Reference marks' ? <div className="marks-list">
-        {displayReference ? <div><div><strong>{referencePriceLabel(displayReference.source)}</strong><span>USD per underlying share · {age(displayReference.generatedAt)}</span></div><strong>${decimal(displayReference.mid)}</strong></div> : waitingForPrice ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />Loading prices…</p> : <p>Reference price {priceStatus?.toLowerCase()}.</p>}
-        {quote?.chainlink.map(m => { const symbol = asset.listings.find(l => l.listingId === m.listingId)?.symbol; return <div key={m.listingId}><div><strong>{symbol ? `Chainlink · ${symbol}` : 'Chainlink'}</strong><span>USD per token · {age(m.updatedAt)}</span></div><strong>${decimal(m.price)}</strong></div> })}
-       </div> : <div className="rules-list">{!currentDetails ? <p>Loading issuer details…</p> : <><PassportFacts passports={currentDetails.passports} /><div><strong>Eligibility</strong><span>{config?.mode === 'data' ? 'Trading is unavailable.' : eligibilityMessage(eligibility, eligibilityError, !!config?.routingEnabled, !!wallet)}</span></div></>}</div>}
+        {displayReference ? <div><div><strong>{referencePriceLabel(displayReference.source)}</strong><span>{localize("USD per underlying share ·")} {age(displayReference.generatedAt)}</span></div><strong>${decimal(displayReference.mid)}</strong></div> : waitingForPrice ? <p className="loading-cue"><LoaderCircle size={13} aria-hidden="true" />{localize("Loading prices…")}</p> : <p>{localize("Reference price")} {priceStatus?.toLowerCase()}.</p>}
+        {quote?.chainlink.map(m => { const symbol = asset.listings.find(l => l.listingId === m.listingId)?.symbol; return <div key={m.listingId}><div><strong>{symbol ? `Chainlink · ${symbol}` : 'Chainlink'}</strong><span>{localize("USD per token ·")} {age(m.updatedAt)}</span></div><strong>${decimal(m.price)}</strong></div> })}
+       </div> : <div className="rules-list">{!currentDetails ? <p>{localize("Loading issuer details…")}</p> : <><PassportFacts passports={currentDetails.passports} /><div><strong>{localize("Eligibility")}</strong><span>{config?.mode === 'data' ? localize("Trading is unavailable.") : eligibilityMessage(eligibility, eligibilityError, !!config?.routingEnabled, !!wallet)}</span></div></>}</div>}
         {currentDetails && <MarketContext chart={chart} depth={currentDetails.depth} actions={currentDetails.actions} />}
        </div></div></details>}
-     </> : <div className="empty-state layer-frame">No stocks are available.</div>}
+     </> : <div className="empty-state layer-frame">{localize("No stocks are available.")}</div>}
   </main>
   <ConsoleFooter page={page} mixed={page === '' && references.length > 0} asOf={referenceAsset ? undefined : page === '/compare' ? outside?.result?.observedAt ?? quote?.createdAt ?? board?.asOf : board?.asOf}/>
   {activeId && <Dialog open onOpenChange={open => {
@@ -361,16 +362,16 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
    setHashInput('');
    setRecoveryMessage('');
    requestAnimationFrame(() => receiptTriggerRef.current?.focus());
-  }} title={currentReceipt ? 'Trade receipt' : 'Trade details'} description={currentReceipt ? 'Amounts and fees for this trade.' : 'Check the status of your trade.'}>
+  }} title={currentReceipt ? localize("Trade receipt") : localize("Trade details")} description={currentReceipt ? localize("Amounts and fees for this trade.") : localize("Check the status of your trade.")}>
    {recordError && <p className="field-error" role="alert">{recordError}</p>}
    {recoveryMessage && <p role="status">{recoveryMessage}</p>}
-   {recordLoading ? <p role="status">Checking trade status…</p> : config?.mode === 'data' ?
+   {recordLoading ? <p role="status">{localize("Checking trade status…")}</p> : config?.mode === 'data' ?
     <div className="ledger-local">
-      <p>Saved on this device. Check your wallet for the current status.</p>
+      <p>{localize("Saved on this device. Check your wallet for the current status.")}</p>
       <dl className="quote-details">
-        <div><dt>Reference</dt><dd>{activeId}</dd></div>
-        {activeTracked?.txHash && <div><dt>Transaction</dt><dd>{activeTracked.txHash}</dd></div>}
-        {activeTracked?.approvalHash && <div><dt>Approval</dt><dd>{activeTracked.approvalHash}</dd></div>}
+        <div><dt>{localize("Trade reference")}</dt><dd>{activeId}</dd></div>
+        {activeTracked?.txHash && <div><dt>{localize("Transaction")}</dt><dd>{activeTracked.txHash}</dd></div>}
+        {activeTracked?.approvalHash && <div><dt>{localize("Approval")}</dt><dd>{activeTracked.approvalHash}</dd></div>}
       </dl>
     </div> : currentReceipt ?
     <ReceiptDetails receipt={currentReceipt} config={config} assets={assets} verification={verification} allowSuccess={status === 'Trade settled'} /> :
@@ -379,17 +380,17 @@ export function Dashboard({ url, wallet, onWallet, lifecycle, walletView }: { ur
       <div className="trade-summary-heading"><AssetLogo ticker={requested.ticker} /><div><h3>{requested.title}</h3><small>{requested.subtitle}</small></div></div>
       <p>{requested.amount}</p>
      </div>}
-     <p role="status">{status}. No receipt is available yet.</p>
+     <p role="status">{status}{localize(". No receipt is available yet.")}</p>
     </>}
    <div className="receipt-actions">
-    {currentReceipt && <Button onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>Download receipt</Button>}
-    {config?.mode === 'trade' && status !== 'Trade settled' && <Button variant="outline" disabled={recordLoading} onClick={() => setRefresh(n => n + 1)}>Refresh status</Button>}
+    {currentReceipt && <Button onClick={() => exportRecord(currentReceipt, currentReceipt.id)}>{localize("Download receipt")}</Button>}
+    {config?.mode === 'trade' && status !== 'Trade settled' && <Button variant="outline" disabled={recordLoading} onClick={() => setRefresh(n => n + 1)}>{localize("Refresh status")}</Button>}
    </div>
    {config?.mode === 'trade' && !currentReceipt && !recordLoading && !activeTracked?.pending && currentRecord && <details className="dashboard-disclosure">
-    <summary>Recover an interrupted trade</summary>
-    {activeTracked?.txHash && <Button variant="outline" size="sm" onClick={() => recover(activeTracked)}>Report saved hash</Button>}
-    <p>Use the original transaction hash from your wallet. Do not send again.</p>
-    {!activeTracked?.txHash && <><label className="field-label" htmlFor="recovery-hash">Original transaction hash</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>Save and report</Button></div></>}
+    <summary>{localize("Recover an interrupted trade")}</summary>
+    {activeTracked?.txHash && <Button variant="outline" size="sm" onClick={() => recover(activeTracked)}>{localize("Report saved hash")}</Button>}
+    <p>{localize("Use the original transaction hash from your wallet. Do not send again.")}</p>
+    {!activeTracked?.txHash && <><label className="field-label" htmlFor="recovery-hash">{localize("Original transaction hash")}</label><div className="recovery-action-row"><input id="recovery-hash" value={hashInput} onChange={e => setHashInput(e.target.value)} placeholder="0x…" /><Button size="sm" onClick={recoverEntered}>{localize("Save and report")}</Button></div></>}
    </details>}
   </Dialog>}
   {page === '/compare' && config?.mode === 'trade' && wallet && quote && selected && <TradeDialog key={`${quote.quoteId}:${selected.routeId}`} open={buildOpen} onOpenChange={open => { setBuildOpen(open); if (!open && side === 'sell') setBalanceRefresh(n => n + 1) }} config={config} assets={assets} quote={quote} route={selected} wallet={wallet} onWallet={onWallet} onConnect={() => { setBuildOpen(false); setWalletOpen(true) }} onTracked={track} />}

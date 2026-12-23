@@ -1,0 +1,29 @@
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kg-ink);
+  border: 1px solid var(--kg-stroke);
+  border-radius: 8px;
+  background: var(--kg-panel);
+  flex: 0 0 auto;
+  min-width: 42px;
+  min-height: 34px;
+  font: 500 13px/1.25 var(--kg-font);
+  cursor: pointer;
+}
+.language-switch:hover { background: var(--kg-hover) }
+.language-switch:focus-visible { outline: 2px solid var(--kg-ink); outline-offset: 2px }
+html:lang(zh-CN) { --kg-font: Geist, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif }
+html:lang(zh-CN) :is(.desk-header, .navbar, h1, h2, h3, button, input, select, p) { letter-spacing: normal }
+@media (max-width: 450px) {
+  .desk-header .desk-actions { gap: 2px }
+  .desk-header .desk-actions>a { width: 32px }
+  .nav-actions { gap: 6px }
+}
+@media (max-width: 365px) {
+  .desk-header .desk-actions .language-switch { min-width: 36px; padding: 0 3px }
+  .desk-header .kai-brand { gap: 3px }
+  .desk-header { padding-inline: 8px; column-gap: 4px }
+  .desk-header .desk-actions>a { width: 29px }
+}

@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { Asset } from '../../../src/client';
@@ -32,23 +33,23 @@ function ReferenceSnapshot({ ticker, price, refresh, pending }: SnapshotProps) {
   return <div className="reference-snapshot">
     <div className="reference-tools">
       <div className="reference-state" role="status">
-        <span>Reference only</span>
-        {match?.halted && <span>Trading halted</span>}
-        {match?.stale && <span>Stale price</span>}
+        <span>{localize("Reference only")}</span>
+        {match?.halted && <span>{localize("Trading halted")}</span>}
+        {match?.stale && <span>{localize("Stale price")}</span>}
       </div>
       <button type="button" className="reference-refresh" onClick={refresh} disabled={loading}
-        aria-label={snapshot || loading ? 'Refresh reference price' : 'Retry reference price'}>
-        <RefreshCw size={16} aria-hidden="true"/>{snapshot || loading ? 'Refresh' : 'Retry'}
+        aria-label={snapshot || loading ? localize("Refresh reference price") : localize("Retry reference price")}>
+        <RefreshCw size={16} aria-hidden="true"/>{snapshot || loading ? localize("Refresh") : localize("Retry")}
       </button>
     </div>
     <div aria-live="polite" aria-busy={pending}>
-      {snapshot ? <dl className="reference-numbers" aria-label="Reference price per share in USD">
-        <div><dt>Mid</dt><dd>{usd.format(Number(snapshot.mid))}</dd></div>
-        <div><dt>Bid</dt><dd>{usd.format(Number(snapshot.bid))}</dd></div>
-        <div><dt>Ask</dt><dd>{usd.format(Number(snapshot.ask))}</dd></div>
-      </dl> : <p className="reference-empty">{loading ? 'Loading price…' : 'Price unavailable'}</p>}
+      {snapshot ? <dl className="reference-numbers" aria-label={localize("Reference price per share in USD")}>
+        <div><dt>{localize("Mid")}</dt><dd>{usd.format(Number(snapshot.mid))}</dd></div>
+        <div><dt>{localize("Bid")}</dt><dd>{usd.format(Number(snapshot.bid))}</dd></div>
+        <div><dt>{localize("Ask")}</dt><dd>{usd.format(Number(snapshot.ask))}</dd></div>
+      </dl> : <p className="reference-empty">{loading ? localize("Loading price…") : localize("Price unavailable")}</p>}
       <p className="reference-source">
-        <span>Robinhood · USD per share</span>
+        <span>{localize("Robinhood · USD per share")}</span>
         {snapshot && <time dateTime={snapshot.generatedAt}>{utc.format(time)} UTC</time>}
       </p>
     </div>
@@ -63,7 +64,7 @@ export function ReferenceDetail({ asset, saved, toggleWatch, inWatchlist = false
   const { prices, refresh, pending } = useReferencePrices(tickers);
   return <div className="reference-detail">
     {!inWatchlist && <a href="/dashboard" className="reference-back">
-      Back to markets
+      {localize("Back to markets")}
     </a>}
     <div className="reference-heading">
       <AssetLogo ticker={ticker}/>

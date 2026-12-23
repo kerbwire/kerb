@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import { gapDate, GapTrend } from './GapTrend';
@@ -19,11 +20,11 @@ function GapExport({ rows }: { rows: GapIndex['rows'] }) {
   }
   return <>
     <button type="button" onClick={download} disabled={!count}
-      title={count ? 'Download gaps in basis points' : 'No rows to export'}>
-      <FileSpreadsheet size={17} aria-hidden/>Export CSV
-      {count > 0 && <span>{count}<span className="sr-only"> {count === 1 ? 'row' : 'rows'}</span></span>}
+      title={count ? localize("Download gaps in basis points") : localize("No rows to export")}>
+      <FileSpreadsheet size={17} aria-hidden/>{localize("Export CSV")}
+      {count > 0 && <span>{count}<span className="sr-only"> {count === 1 ? localize("row") : localize("rows")}</span></span>}
     </button>
-    {failed && <p role="alert">Couldn’t export this selection safely. Try another filter.</p>}
+    {failed && <p role="alert">{localize("Couldn’t export this selection safely. Try another filter.")}</p>}
   </>;
 }
 
@@ -42,7 +43,7 @@ export function DailyGaps({ data }: { data: GapIndex }) {
   const day = days.includes(picked) ? picked : days[0];
   const ranked = dailyRanking(data.rows, day, side, sort, ticker);
   const trend = expanded && ranked.includes(expanded) ? expanded : null;
-  if (!day) return <p>No paired prices in the past seven days.</p>;
+  if (!day) return <p>{localize("No paired prices in the past seven days.")}</p>;
   const baseline = dailyRanking(data.rows, day, side, 'discount');
   const discounts = baseline.filter(r => r.median < 0);
   const premiums = baseline.filter(r => r.median > 0);
@@ -55,16 +56,16 @@ export function DailyGaps({ data }: { data: GapIndex }) {
     <div className="daily-overview">
       <div className="daily-legend">
         <div><span>{gapDate(day)} UTC{data.asOf.startsWith(day) && ' · so far'}</span>
-          <strong>{baseline.length} {baseline.length === 1 ? 'listing' : 'listings'}</strong>
+          <strong>{baseline.length} {baseline.length === 1 ? localize("listing") : localize("listings")}</strong>
         </div>
-        <div className="daily-days" role="group" aria-label="Choose a UTC day">
+        <div className="daily-days" role="group" aria-label={localize("Choose a UTC day")}>
           {days.slice().reverse().map(d => <button key={d} type="button" aria-pressed={day === d}
             onClick={() => { expand(null); pick(d); }}>{gapDate(d)}</button>)}
         </div>
       </div>
       {!!baseline.length && <>
         <div className="daily-extremes">{edges.map((r,i) =>
-          <div key={i}><span>{i ? 'Largest premium' : 'Largest discount'}</span>
+          <div key={i}><span>{i ? localize("Largest premium") : localize("Largest discount")}</span>
             {r ? <strong><AssetLogo ticker={r.ticker}/>{r.symbol}
               <span data-sign={Math.sign(r.median)}>{percent(r.median)}</span></strong> : <strong>—</strong>}
           </div>)}
@@ -73,32 +74,32 @@ export function DailyGaps({ data }: { data: GapIndex }) {
           {baseline.map(r => <i key={r.symbol + r.issuer} data-sign={Math.sign(r.median)}
             style={{ left: position(r.median) }} title={r.symbol + ' · ' + percent(r.median)} />)}
         </div>
-        <div className="daily-distribution"><span>{discounts.length} below</span><span>Reference</span><span>{premiums.length} above</span></div>
+        <div className="daily-distribution"><span>{discounts.length} {localize("below")}</span><span>{localize("Reference")}</span><span>{premiums.length} {localize("above")}</span></div>
       </>}
     </div>
     <div className="daily-controls" onChange={() => expand(null)}>
-      <label>UTC day<select value={day} onChange={e => pick(e.target.value)}>
+      <label>{localize("UTC day")}<select value={day} onChange={e => pick(e.target.value)}>
         {days.map(d => <option key={d} value={d}>{gapDate(d)}{data.asOf.startsWith(d) && ' · so far'}</option>)}
       </select></label>
-      <label>Stock<select value={ticker} onChange={e => setTicker(e.target.value)}>
-        <option value="">All tickers</option>
+      <label>{localize("Stock")}<select value={ticker} onChange={e => setTicker(e.target.value)}>
+        <option value="">{localize("All tickers")}</option>
         {[...new Set(data.rows.map(r => r.ticker))].sort().map(t => <option key={t}>{t}</option>)}
       </select></label>
-      <label>Side<select value={side} onChange={e => setSide(e.target.value === 'buy' ? 'buy' : 'sell')}>
-        <option value="buy">Buy</option><option value="sell">Sell</option>
+      <label>{localize("Side")}<select value={side} onChange={e => setSide(e.target.value === 'buy' ? 'buy' : 'sell')}>
+        <option value="buy">{localize("Buy")}</option><option value="sell">{localize("Sell")}</option>
       </select></label>
-      <label>Sort by<select value={sort} onChange={e => setSort(e.target.value === 'discount' ? 'discount' : 'premium')}>
-        <option value="discount">Discount first</option><option value="premium">Premium first</option>
+      <label>{localize("Sort by")}<select value={sort} onChange={e => setSort(e.target.value === 'discount' ? 'discount' : 'premium')}>
+        <option value="discount">{localize("Discount first")}</option><option value="premium">{localize("Premium first")}</option>
       </select></label>
     </div>
     <div className="daily-export">
-      <p>Median {side} gap<span> to the share reference</span> · {gapDate(day)} UTC</p>
+      <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>
       <GapExport key={[data.asOf, day, ticker, side, sort].join(':')} rows={ranked}/>
     </div>
     {trend && <GapTrend data={data} listing={trend} close={closeTrend}/>}
-    {ranked.length ? <div className="daily-table" role="region" aria-label="Daily issuer rankings" tabIndex={0}>
+    {ranked.length ? <div className="daily-table" role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
       <table>
-        <thead><tr><th>Listing</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>Median</th><th>Low / high</th><th>Samples</th><th>Latest UTC</th></tr></thead>
+        <thead><tr><th>{localize("Listing")}</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
         <tbody>{ranked.map((r,i) => <tr key={JSON.stringify([r.ticker, r.symbol, r.issuer, i])}>
           <th scope="row"><div className="daily-listing">
             <a href={compareLink(r.ticker)}>
@@ -109,7 +110,7 @@ export function DailyGaps({ data }: { data: GapIndex }) {
               onClick={event => {
                 trigger.current = event.currentTarget;
                 expand(trend === r ? null : r);
-              }}>7d</button>
+              }}>{localize("7d")}</button>
           </div></th>
           <td data-sign={Math.sign(r.median)}>
             <span className="daily-bar" aria-hidden="true"><i style={{ width: Math.abs(r.median) * 50 / max + '%' }}/></span>
@@ -120,11 +121,9 @@ export function DailyGaps({ data }: { data: GapIndex }) {
           <td><time dateTime={r.last}>{r.last.slice(11, 16)}</time></td>
         </tr>)}</tbody>
       </table>
-    </div> : <p role="status">No paired {side} prices for this selection.</p>}
-    <details className="daily-method"><summary>How the index works</summary>
-      <p>Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old.
-        Negative means a discount, positive means a premium. The overview covers all listings for the selected side.
-        Samples can cover only part of the day. Through {data.asOf.slice(0, 16).replace('T', ' ')} UTC.</p>
+    </div> : <p role="status">{localize("No paired")} {localize(side)} {localize("prices for this selection.")}</p>}
+    <details className="daily-method"><summary>{localize("How the index works")}</summary>
+      <p>{localize("Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old. Negative means a discount, positive means a premium. The overview covers all listings for the selected side. Samples can cover only part of the day. Through")} {data.asOf.slice(0, 16).replace('T', ' ')} {localize("UTC.")}</p>
     </details>
   </>;
 }
@@ -151,11 +150,11 @@ export function DailyGapIndex() {
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [open, refresh]);
   return <details className="daily-gaps" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>Daily Gap Index<span>7 days · by issuer</span></summary>
+    <summary>{localize("Daily Gap Index")}<span>{localize("7 days · by issuer")}</span></summary>
     <div className="daily-status">
-      <p role="status">{busy ? 'Loading daily prices…' : failed ?
-        'Couldn’t refresh the index.' + (data ? ' Showing the last snapshot.' : '') : 'Robinhood Chain · by issuer'}</p>
-      <button type="button" disabled={busy} onClick={() => reload(n => n + 1)}>Refresh index</button>
+      <p role="status">{busy ? localize("Loading daily prices…") : failed ?
+        'Couldn’t refresh the index.' + (data ? ' Showing the last snapshot.' : '') : localize("Robinhood Chain · by issuer")}</p>
+      <button type="button" disabled={busy} onClick={() => reload(n => n + 1)}>{localize("Refresh index")}</button>
     </div>
     {data && <DailyGaps data={data}/>}
   </details>;

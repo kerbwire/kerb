@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, FileCheck2, FileSearch } from 'lucide-react';
 import { compareRelease, maxRecordBytes, mirror, ReleaseError } from './release-record';
@@ -36,7 +37,7 @@ export function ReleaseCheck() {
     <p>Download <code>kerb-release.json</code> from the latest GitHub release. Choose that file below to compare it with the running site. Your file stays in this browser.</p>
     <div className="release-actions">
       <a href={mirror + '/releases/latest'} target="_blank" rel="noopener noreferrer">1. Open release <ArrowUpRight size={15} aria-hidden/></a>
-      <label className={busy ? 'checking' : ''}><FileSearch size={16} aria-hidden/>{busy ? 'Checking…' : '2. Choose record'}
+      <label className={busy ? 'checking' : ''}><FileSearch size={16} aria-hidden/>{busy ? localize("Checking…") : '2. Choose record'}
         <input aria-label="Choose release record" type="file" accept=".json,application/json" disabled={busy}
           onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void choose(file); }} />
       </label>

@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useState } from 'react';
 import { createKerbClient, type PremiumHistory } from '../../../src/client';
 
@@ -82,7 +83,7 @@ export function usePriceWindow(ticker: string, initial: ChartRange) {
 export type PriceWindow = ReturnType<typeof usePriceWindow>;
 
 export function HistoryRanges({ range, select }: Pick<PriceWindow, 'range' | 'select'>) {
-  return <div role="group" aria-label="Chart time range" className="history-ranges">
+  return <div role="group" aria-label={localize("Chart time range")} className="history-ranges">
     {(Object.keys(ranges) as ChartRange[]).map(r => <button type="button" key={r} title={ranges[r]}
       aria-pressed={range === r} onClick={() => select(r)}>{r}</button>)}
   </div>;

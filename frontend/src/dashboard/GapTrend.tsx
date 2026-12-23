@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { indexDays, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
@@ -46,27 +47,27 @@ export function GapTrend({ data, listing, close }: {
     aria-labelledby="gap-trend-title" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
     <header>
       <div>
-        <h3 id="gap-trend-title">{listing.symbol} · {issuerName(listing.issuer)} · {listing.side === 'buy' ? 'Buy' : 'Sell'}</h3>
-        <p>{listing.ticker} · 7 days UTC · Through {gapDate(data.asOf.slice(0, 10))} at {data.asOf.slice(11, 16)}</p>
+        <h3 id="gap-trend-title">{listing.symbol} · {issuerName(listing.issuer)} · {listing.side === 'buy' ? localize("Buy") : localize("Sell")}</h3>
+        <p>{listing.ticker} {localize("· 7 days UTC · Through")} {gapDate(data.asOf.slice(0, 10))} {localize("at")} {data.asOf.slice(11, 16)}</p>
       </div>
-      <button type="button" aria-label="Close gap trend" onClick={close}><X size={18} aria-hidden/></button>
+      <button type="button" aria-label={localize("Close gap trend")} onClick={close}><X size={18} aria-hidden/></button>
     </header>
     <div className="trend-change">
-      {change ? <>Median change · {gapDate(change.from)} to {gapDate(change.to)}
-        <strong>{change.bps} bps</strong></> : 'Median change needs two days with samples.'}
+      {change ? <>{localize("Median change ·")} {gapDate(change.from)} {localize("to")} {gapDate(change.to)}
+        <strong>{change.bps} {localize("bps")}</strong></> : localize("Median change needs two days with samples.")}
     </div>
-    <table aria-label="Daily median gaps in basis points">
-      <thead><tr><th scope="col">Day UTC</th><th scope="col">Daily median (bps)</th><th scope="col">Samples</th></tr></thead>
+    <table aria-label={localize("Daily median gaps in basis points")}>
+      <thead><tr><th scope="col">{localize("Day UTC")}</th><th scope="col">{localize("Daily median (bps)")}</th><th scope="col">{localize("Samples")}</th></tr></thead>
       <tbody>{days.map(({ day, row, partial, ambiguous }) =>
         <tr key={day}>
-          <th scope="row"><time dateTime={day}>{gapDate(day)}</time>{partial && <small>Partial</small>}</th>
+          <th scope="row"><time dateTime={day}>{gapDate(day)}</time>{partial && <small>{localize("Partial")}</small>}</th>
           {row ? <>
             <td data-sign={Math.sign(row.median)}>
               <span className="trend-axis" aria-hidden="true"><i style={{ width: Math.abs(row.median) / scale * 50 + '%' }}/></span>
               {bps(new Decimal(row.median))}
             </td>
             <td>{row.samples.toLocaleString('en-US')}</td>
-          </> : <><td>{ambiguous ? 'Conflicting data' : 'No data'}</td><td>—</td></>}
+          </> : <><td>{ambiguous ? localize("Conflicting data") : localize("No data")}</td><td>—</td></>}
         </tr>)}</tbody>
     </table>
   </section>;

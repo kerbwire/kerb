@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { Decimal } from '../../../src/normalize/units';
 import { decimal } from '../live';
 import './history-pair.css';
@@ -65,12 +66,12 @@ export function HistoryPair({ view, sample }: { view: PairView; sample: Observat
   const prices = picked.map(line => quote(sample, line.key));
   const rounded = prices.map(raw => raw && new Decimal(raw).toFixed(4, Decimal.ROUND_HALF_UP));
   const exact = (rounded[0] === rounded[1] && prices[0] !== prices[1]) || rounded.includes('0.0000');
-  return <div className="history-pair" role="group" aria-label="Paired prices per share">
+  return <div className="history-pair" role="group" aria-label={localize("Paired prices per share")}>
     {picked.map((line, i) => {
       const price = exact ? prices[i] : rounded[i];
       return <div key={i} className={line.className}>
         <label><i aria-hidden/>
-          <select aria-label={i === 0 ? 'Base issuer' : 'Second issuer'} value={line.key}
+          <select aria-label={i === 0 ? localize("Base issuer") : localize("Second issuer")} value={line.key}
             onChange={event => select(changePair(keys, i, event.target.value))}>
             {choices.map(c => <option key={c.key} value={c.key}>
               {choices.some(o => o !== c && issuer(o.key) === issuer(c.key)) ? c.label : name(c)}
@@ -78,13 +79,13 @@ export function HistoryPair({ view, sample }: { view: PairView; sample: Observat
           </select>
         </label>
         <strong title={prices[i] ? '$' + decimal(prices[i]) + ' per share' : undefined}>
-          {price ? '$' + decimal(price) : 'No sample'}
+          {price ? '$' + decimal(price) : localize("No sample")}
         </strong>
       </div>;
     })}
     <div className="pair-difference">
-      <span>vs {name(picked[0])}</span>
-      {diff ? <strong>{diff.usd} <small>{diff.percent}</small></strong> : <strong>No pair</strong>}
+      <span>{localize("vs")} {name(picked[0])}</span>
+      {diff ? <strong>{diff.usd} <small>{diff.percent}</small></strong> : <strong>{localize("No pair")}</strong>}
     </div>
   </div>;
 }

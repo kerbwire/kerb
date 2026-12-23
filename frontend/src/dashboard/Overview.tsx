@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { isReference, ReferenceContext } from './references';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
@@ -31,20 +32,20 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   return <section className="desk-overview">
     <div className="directory-tools">
       <div className="directory-folds" aria-hidden="true" />
-      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder="Search name or ticker" />
+      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder={localize("Search name or ticker")} />
       <div className="directory-filters">{filters}</div>
-      <button className="directory-filter-btn" ref={filterTrigger} aria-label="Market filters" aria-haspopup="dialog" aria-expanded={filtersOpen}
+      <button className="directory-filter-btn" ref={filterTrigger} aria-label={localize("Market filters")} aria-haspopup="dialog" aria-expanded={filtersOpen}
         data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
       <ContractCheck assets={assets} search={search}/>
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} returnFocus={filterTrigger} title="Market filters" description="Narrow the list by asset or issuer.">
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen} returnFocus={filterTrigger} title={localize("Market filters")} description={localize("Narrow the list by asset or issuer.")}>
         <div className="directory-mobile-filters">{filters}
-          <button className="desk-cta" onClick={() => setFiltersOpen(false)}>Show {filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}</button>
+          <button className="desk-cta" onClick={() => setFiltersOpen(false)}>{localize("Show")} {filtered.length} {filtered.length === 1 ? localize("asset") : localize("assets")}</button>
         </div>
       </Dialog>
     </div>
     <div className="directory-summary">
       <div className="directory-saved">
-        <a href="/dashboard/watchlist" aria-label="Open watchlist"><Star size={20} fill="currentColor" /><span>Watchlist</span><b>Saved</b></a>
+        <a href="/dashboard/watchlist" aria-label={localize("Open watchlist")}><Star size={20} fill="currentColor" /><span>{localize("Watchlist")}</span><b>{localize("Saved")}</b></a>
         {saved.length ? <>
           {saved.slice(0,5).map(t => {
             const referenceOnly = isReference(assets.find(a => a.ticker === t));
@@ -54,23 +55,23 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
             </a>;
           })}
           {saved.length > 3 && <a className="directory-more" href="/dashboard/watchlist">+{saved.length - 3}</a>}
-          <a className="directory-all" href="/dashboard/watchlist">View all</a>
-        </> : <span>Star an asset to save it here.</span>}
+          <a className="directory-all" href="/dashboard/watchlist">{localize("View all")}</a>
+        </> : <span>{localize("Star an asset to save it here.")}</span>}
       </div>
       <div className="directory-recent">
-        <a href="/dashboard/receipts" aria-label="Open receipts"><History size={21}/> Recent activity</a>
-        {activity ?? <a className="directory-none" href="/dashboard/receipts">No trades on this device yet</a>}
+        <a href="/dashboard/receipts" aria-label={localize("Open receipts")}><History size={21}/> {localize("Recent activity")}</a>
+        {activity ?? <a className="directory-none" href="/dashboard/receipts">{localize("No trades on this device yet")}</a>}
       </div>
     </div>
-    <div className="directory-tabs" role="group" aria-label="Asset type">
-      {groups.map(g => <button key={g} onClick={() => setCategory(g)} aria-pressed={category === g}>{g}</button>)}
+    <div className="directory-tabs" role="group" aria-label={localize("Asset type")}>
+      {groups.map(g => <button key={g} onClick={() => setCategory(g)} aria-pressed={category === g}>{localize(g)}</button>)}
     </div>
-    {(feed.failed || (expanded && !assets.some(a => isReference(a) && feed.prices[a.ticker]))) && <p role="status">Additional share prices unavailable. <button className="underline" onClick={feed.refresh} disabled={feed.pending}>Retry</button></p>}
+    {(feed.failed || (expanded && !assets.some(a => isReference(a) && feed.prices[a.ticker]))) && <p role="status">{localize("Additional share prices unavailable.")} <button className="underline" onClick={feed.refresh} disabled={feed.pending}>{localize("Retry")}</button></p>}
     <BoardNotice assets={filtered} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
-    <div className="directory-labels"><span>Asset <span aria-live="polite">· {filtered.length}</span></span>
-      <span className="directory-type">Type</span><span title="Supported issuers. Quote availability varies.">Issuers</span><span>Reference<span className="directory-wide"> price</span></span>
-      <span className="directory-stamp">As of (UTC)</span></div>
-    {filtered.length ? <div key={JSON.stringify([category,issuer,search])} className="directory-rows desk-scroll" role="region" aria-label="Asset directory" tabIndex={0}>
+    <div className="directory-labels"><span>{localize("Asset")} <span aria-live="polite">· {filtered.length}</span></span>
+      <span className="directory-type">{localize("Type")}</span><span title={localize("Supported issuers. Quote availability varies.")}>{localize("Issuers")}</span><span>{localize("Reference")}<span className="directory-wide"> {localize("price")}</span></span>
+      <span className="directory-stamp">{localize("As of (UTC)")}</span></div>
+    {filtered.length ? <div key={JSON.stringify([category,issuer,search])} className="directory-rows desk-scroll" role="region" aria-label={localize("Asset directory")} tabIndex={0}>
       {filtered.map(asset => {
         const referenceOnly = isReference(asset);
         const mark = markFor(asset);
@@ -84,16 +85,16 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
           <a className="directory-row" href={compareLink(asset.ticker)} aria-label={label}>
             <span className="directory-asset"><AssetLogo ticker={asset.ticker}/><span>
               <strong>{asset.ticker}</strong>{asset.ticker !== asset.name.toUpperCase() && <small title={asset.name}>{asset.name}</small>}</span></span>
-            <span className="directory-type">{typeOf(asset)}</span>
-            <span className="directory-issuers" title={referenceOnly ? 'Underlying price only' : names.join(', ')}>
-              {referenceOnly ? <span className="directory-reference">Price only</span> : names.map(name => <IssuerLogo issuer={name} key={name}/>)}
+            <span className="directory-type">{localize(typeOf(asset))}</span>
+            <span className="directory-issuers" title={referenceOnly ? localize("Underlying price only") : names.join(', ')}>
+              {referenceOnly ? <span className="directory-reference">{localize("Price only")}</span> : names.map(name => <IssuerLogo issuer={name} key={name}/>)}
             </span>
             <span className="directory-value"><ReferenceMark mark={mark}/></span>
             <time className="directory-stamp" dateTime={asOf}>{asOf && Number.isFinite(Date.parse(asOf)) ? utc.format(Date.parse(asOf)) : '—'}</time>
-            <span className="directory-compare">{referenceOnly ? 'Details' : 'Compare'}</span>
+            <span className="directory-compare">{referenceOnly ? localize("Details") : localize("Compare")}</span>
           </a>
         </div>;
       })}
-    </div> : <div className="desk-empty"><h2>No matching assets.</h2><p>Try a different ticker or issuer.</p><button className="desk-outline" onClick={clear}>Clear filters</button></div>}
+    </div> : <div className="desk-empty"><h2>{localize("No matching assets.")}</h2><p>{localize("Try a different ticker or issuer.")}</p><button className="desk-outline" onClick={clear}>{localize("Clear filters")}</button></div>}
   </section>;
 }

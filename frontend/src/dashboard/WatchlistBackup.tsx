@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useRef, useState } from 'react';
 import { Check, Copy, Files } from 'lucide-react';
 import { Dialog } from '../components/ui/dialog';
@@ -10,12 +11,12 @@ export function WatchlistBackup(props: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="watch-backup" aria-label="Watchlist backup" title="Watchlist backup"
+    <button type="button" className="watch-backup" aria-label={localize("Watchlist backup")} title={localize("Watchlist backup")}
       ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <Files size={16} aria-hidden/><span>Backup</span>
+      <Files size={16} aria-hidden/><span>{localize("Backup")}</span>
     </button>
-    <Dialog open={open} onOpenChange={setOpen} title="Watchlist backup" returnFocus={trigger}
-      description="Tickers only. Your stars and alerts stay in place.">
+    <Dialog open={open} onOpenChange={setOpen} title={localize("Watchlist backup")} returnFocus={trigger}
+      description={localize("Tickers only. Your stars and alerts stay in place.")}>
       {open && <BackupEditor {...props}/>}
     </Dialog>
   </>;
@@ -48,30 +49,30 @@ function BackupEditor({ assets, watch, loading, onSave }: Props) {
 
   return <div className="backup-editor">
     <div className="backup-source">
-      <div><strong>{loading ? 'Checking tickers…' : label(saved.length)}</strong>
-        <small>{saved.length < new Set(watch).size ? 'Unavailable symbols excluded' : 'Saved on this device'}</small>
+      <div><strong>{loading ? localize("Checking tickers…") : label(saved.length)}</strong>
+        <small>{saved.length < new Set(watch).size ? localize("Unavailable symbols excluded") : localize("Saved on this device")}</small>
       </div>
       <button type="button" onClick={copyTickers} disabled={loading || !list} aria-live="polite">
-        {copy === 'copied' ? <><Check size={16}/>Copied</> : <><Copy size={16}/>Copy list</>}
+        {copy === 'copied' ? <><Check size={16}/>{localize("Copied")}</> : <><Copy size={16}/>{localize("Copy list")}</>}
       </button>
     </div>
-    {copy === 'manual' && <label>Copy these tickers manually
+    {copy === 'manual' && <label>{localize("Copy these tickers manually")}
       <textarea readOnly value={list} onFocus={event => event.currentTarget.select()} rows={3}/>
     </label>}
-    <label>Paste tickers
+    <label>{localize("Paste tickers")}
       <textarea value={text} onChange={e => { setText(e.target.value); setResult(''); }}
         rows={3} placeholder="AAPL, NVDA, SPY" autoComplete="off" autoCorrect="off" spellCheck={false}/>
     </label>
     <p role="status">{result || (tooLong ? 'List too long. Paste up to 600 short tickers at a time.'
       : loading ? 'Checking the directory…' : rows.length ? count + ' new · ' + (rows.length - count) + ' skipped'
       : 'Separate with spaces, commas or new lines.')}</p>
-    {!loading && rows.length > 0 && <ul aria-label="Import preview" tabIndex={0}>
+    {!loading && rows.length > 0 && <ul aria-label={localize("Import preview")} tabIndex={0}>
       {rows.map(({ label, status }, i) => <li key={i} data-status={status}>
         <strong dir="ltr">{label}</strong><span>{status === 'New' && <Check size={15}/>}{status}</span>
       </li>)}
     </ul>}
     <button type="button" className="backup-add" disabled={loading || !count} onClick={add}>
-      {count ? 'Add ' + label(count) : 'Add tickers'}
+      {count ? 'Add ' + label(count) : localize("Add tickers")}
     </button>
   </div>;
 }

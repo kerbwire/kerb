@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useState } from 'react';
 import { createKerbClient, type Board } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
@@ -118,27 +119,27 @@ export function LandingComparison({ board, selection, select, retry, refreshing,
   const count = row?.listings.length;
   const unavailable = row && (row.error || !row.listings.some(l => !l.unavailable && l.buyPerShare !== null));
 
-  return <section id="example" className="issuer-comparison" aria-label="Issuer comparison" tabIndex={-1}>
+  return <section id="example" className="issuer-comparison" aria-label={localize("Issuer comparison")} tabIndex={-1}>
     {!board || !row ? <>
-      <h2>Compare issuers.</h2>
+      <h2>{localize("Compare issuers.")}</h2>
       <div className="comparison-actions">
-        <span role="status">{board === undefined || refreshing ? 'Loading prices…' : 'Prices are temporarily unavailable.'}</span>
-        {board === null && !refreshing && <button onClick={retry}>Try again</button>}
-        <a href="/dashboard">Explore markets</a>
+        <span role="status">{board === undefined || refreshing ? localize("Loading prices…") : localize("Prices are temporarily unavailable.")}</span>
+        {board === null && !refreshing && <button onClick={retry}>{localize("Try again")}</button>}
+        <a href="/dashboard">{localize("Explore markets")}</a>
       </div>
     </> : <>
       <div className="comparison-lead">
         <div className="comparison-title">
-          <h2 aria-live="polite">{row.ticker}. <em>{count === 2 ? 'Two issuers.' : count === 1 ? 'One listing.' : 'Issuer prices.'}</em></h2>
-          <p>{count === 1 ? 'One issuer is listed on this network.' : 'A token can represent more than one share. Compare the price per share to see the difference.'}</p>
+          <h2 aria-live="polite">{row.ticker}. <em>{count === 2 ? localize("Two issuers.") : count === 1 ? localize("One listing.") : localize("Issuer prices.")}</em></h2>
+          <p>{count === 1 ? localize("One issuer is listed on this network.") : localize("A token can represent more than one share. Compare the price per share to see the difference.")}</p>
         </div>
-        <div className="ticker-options" role="group" aria-label="Stocks">
+        <div className="ticker-options" role="group" aria-label={localize("Stocks")}>
           {quick.map(({ticker}) => <button key={ticker} aria-pressed={row.ticker === ticker} onClick={() => select(ticker)}>
             <AssetLogo ticker={ticker} />{ticker}
           </button>)}
           {board.rows.length > quick.length && <label className="ticker-picker">
-            {quick.some(item => item.ticker === row.ticker) ? 'More' : row.ticker}
-            <select aria-label="Choose a stock" value={row.ticker} onChange={event => select(event.target.value)}>
+            {quick.some(item => item.ticker === row.ticker) ? localize("More") : row.ticker}
+            <select aria-label={localize("Choose a stock")} value={row.ticker} onChange={event => select(event.target.value)}>
               {board.rows.map(r => <option key={r.ticker} value={r.ticker}>{r.ticker} · {r.name}</option>)}
             </select>
           </label>}
@@ -146,34 +147,33 @@ export function LandingComparison({ board, selection, select, retry, refreshing,
       </div>
       <div className="comparison-note">
         <span>Robinhood Chain</span>
-        <time dateTime={board.asOf}>As of {new Date(board.asOf).toLocaleString()}</time>
+        <time dateTime={board.asOf}>{localize("As of")} {new Date(board.asOf).toLocaleString()}</time>
       </div>
       {!unavailable && (refreshFailed || isStaleBoard(board.asOf, now)) && <div className="comparison-actions">
-        <span role="status">Last known prices. {refreshing ? 'Refreshing…' : refreshFailed ? 'Update failed.' : 'Prices may be stale.'}</span>
-        <button disabled={refreshing} onClick={retry}>Refresh prices</button>
+        <span role="status">{localize("Last known prices.")} {refreshing ? localize("Refreshing…") : refreshFailed ? localize("Update failed.") : localize("Prices may be stale.")}</span>
+        <button disabled={refreshing} onClick={retry}>{localize("Refresh prices")}</button>
       </div>}
-      {unavailable ? <div className="comparison-actions"><span role="status">Prices unavailable for {row.ticker}.</span><button disabled={refreshing} onClick={retry}>Try again</button></div> :
+      {unavailable ? <div className="comparison-actions"><span role="status">{localize("Prices unavailable for")} {row.ticker}.</span><button disabled={refreshing} onClick={retry}>{localize("Try again")}</button></div> :
         <table aria-label={row.ticker + ' issuer prices'}>
-          <thead><tr><th>Issuer</th><th>Token</th><th>Shares per token</th><th>Price per share</th></tr></thead>
+          <thead><tr><th>{localize("Issuer")}</th><th>{localize("Token")}</th><th>{localize("Shares per token")}</th><th>{localize("Price per share")}</th></tr></thead>
           <tbody>{row.listings.map(listing => {
             const name = issuerName(listing.issuer);
             return <tr key={listing.listingId}>
               <td><span className="issuer-field"><IssuerLogo issuer={name} /><span>{name}<small>{listing.symbol}</small></span></span></td>
               <td>{listing.symbol}</td>
               <td>{amount(listing.sharesPerToken, 5)}</td>
-              <td>{listing.unavailable || listing.buyPerShare === null ? 'Unavailable' : amount(listing.buyPerShare, 3, '$')}</td>
+              <td>{listing.unavailable || listing.buyPerShare === null ? localize("Unavailable") : amount(listing.buyPerShare, 3, '$')}</td>
             </tr>;
           })}</tbody>
         </table>}
       <div className="comparison-actions">
         <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="comparison-help">
-          {expanded ? 'Hide details' : 'How to read this'}
+          {expanded ? localize("Hide details") : localize("How to read this")}
         </button>
-        <a href={'/dashboard/compare?ticker=' + encodeURIComponent(row.ticker)}>Compare {row.ticker}</a>
+        <a href={'/dashboard/compare?ticker=' + encodeURIComponent(row.ticker)}>{localize("Compare")} {row.ticker}</a>
       </div>
       <p id="comparison-help" className="comparison-help" hidden={!expanded}>
-        Shares per token measures exposure to {row.name}. Issuer terms and shareholder rights vary.
-        Prices estimate the cost per share for a ${decimal(board.probeUsd)} purchase. Network fees are separate.
+        {localize("Shares per token measures exposure to")} {row.name}{localize(". Issuer terms and shareholder rights vary. Prices estimate the cost per share for a $")}{decimal(board.probeUsd)} {localize("purchase. Network fees are separate.")}
       </p>
     </>}
   </section>;

@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bell, BellRing, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
@@ -152,29 +153,29 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
     });
   }
   return <div className="alert-toolbar">
-    <button ref={trigger} title="Price and gap alerts" type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => { cancel(); setOpen(true); }}>
+    <button ref={trigger} title={localize("Price and gap alerts")} type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => { cancel(); setOpen(true); }}>
       {unread.length ? <BellRing size={19} aria-hidden/> : <Bell size={19} aria-hidden/>}
-      <span className={manage ? 'sr-only' : ''}>Price and gap alerts</span>
+      <span className={manage ? 'sr-only' : ''}>{localize("Price and gap alerts")}</span>
       {state.rules.length > 0 && <span className="alert-count">{state.rules.length}</span>}
     </button>
     {!!unread.length && <div role="status"><strong>{outstanding}</strong>
-      <button type="button" onClick={dismiss}>Dismiss</button></div>}
-    <Dialog title={editing ? 'Edit alert' : 'Price and gap alerts'} open={open} onOpenChange={setOpen} returnFocus={trigger}
+      <button type="button" onClick={dismiss}>{localize("Dismiss")}</button></div>}
+    <Dialog title={editing ? localize("Edit alert") : localize("Price and gap alerts")} open={open} onOpenChange={setOpen} returnFocus={trigger}
       description={editing ? describe(editing) + (editing.paused ? ' · Stays paused after editing.' :
         ' · Changes take effect on the next fresh reading.') :
-        'Checks run while the dashboard is visible, except on Receipts. Each alert fires once.'}>
+        localize("Checks run while the dashboard is visible, except on Receipts. Each alert fires once.")}>
       <div className="alert-editor">
-        {temporary && <p role="status">Storage unavailable. Changes last only in this tab.</p>}
+        {temporary && <p role="status">{localize("Storage unavailable. Changes last only in this tab.")}</p>}
         {listing ? <>
           <div className="alert-heading">
-            <span>{temporary ? 'This tab' : 'This device'} · {state.rules.length}</span>
+            <span>{temporary ? localize("This tab") : localize("This device")} · {state.rules.length}</span>
             {typeof Notification !== 'undefined' && <button type="button" onClick={toggleDesktop}
-              aria-pressed={state.desktop} aria-label="System notifications">
+              aria-pressed={state.desktop} aria-label={localize("System notifications")}>
               {state.desktop ? <BellRing size={15} aria-hidden/> : <Bell size={15} aria-hidden/>}
-              Notifications {state.desktop ? Notification.permission === 'granted' ? 'on' : 'blocked' : 'off'}
+              {localize("Notifications")} {state.desktop ? Notification.permission === 'granted' ? localize("on") : localize("blocked") : localize("off")}
             </button>}
           </div>
-          <ul aria-label="Saved alerts">{state.rules.map(rule => {
+          <ul aria-label={localize("Saved alerts")}>{state.rules.map(rule => {
             const stock = choices.find(a => a.ticker === rule.ticker && a.isin === rule.isin);
             const reading = stock && alertValue(stock, rule.condition, board, prices, now);
             const action = rule.hit ? 'Rearm' : rule.paused ? 'Resume' : 'Pause';
@@ -184,11 +185,11 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
                 <strong>{describe(rule)}</strong>
                 <small>{rule.hit ? 'Reached ' + amount(rule.hit.value, rule.condition === 'gap') + ' · ' +
                   new Date(rule.hit.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) :
-                  rule.paused ? 'Paused' : !stock ? 'Listing unavailable' :
-                    !reading || (rule.after && Date.parse(reading.at) <= Date.parse(rule.after)) ? 'Waiting for prices' :
+                  rule.paused ? localize("Paused") : !stock ? localize("Listing unavailable") :
+                    !reading || (rule.after && Date.parse(reading.at) <= Date.parse(rule.after)) ? localize("Waiting for prices") :
                       (rule.condition === 'gap' ? 'Buy gap ' : 'Price ') + amount(reading.value.toFixed(), rule.condition === 'gap')}</small>
               </div>
-              <button className="alert-edit" type="button" aria-label={'Edit ' + describe(rule)} title="Edit alert"
+              <button className="alert-edit" type="button" aria-label={'Edit ' + describe(rule)} title={localize("Edit alert")}
                 onClick={() => {
                   edit(rule); select(rule.ticker); setKind(rule.condition); setInput(rule.target); fail('');
                 }}>
@@ -198,7 +199,7 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
                 aria-label={action + ' ' + describe(rule)} title={action}
                 aria-pressed={rule.hit ? undefined : !rule.paused}
                 onClick={() => update(r => r.id !== rule.id ? r : toggleAlert(r))}>
-                {rule.hit ? 'Rearm' : <span aria-hidden="true"/>}
+                {rule.hit ? localize("Rearm") : <span aria-hidden="true"/>}
               </button>
               <button className="alert-remove" type="button" aria-label={'Remove ' + describe(rule)}
                 onClick={() => { update(r => r.id === rule.id ? null : r); saved.current?.focus({ preventScroll: true }); }}>
@@ -208,13 +209,13 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
           })}</ul>
           <button className="alert-primary" type="button" ref={saved}
             onClick={() => { setInput(''); fail(''); create(true); }}>
-            <Plus size={17} aria-hidden/> New alert
+            <Plus size={17} aria-hidden/> {localize("New alert")}
           </button>
         </> : unavailable ? <>
-          <p role="alert">This listing is unavailable. Your alert has not changed.</p>
-          <button type="button" className="alert-cancel" onClick={cancel}>Cancel</button>
+          <p role="alert">{localize("This listing is unavailable. Your alert has not changed.")}</p>
+          <button type="button" className="alert-cancel" onClick={cancel}>{localize("Cancel")}</button>
         </> : asset ? <form onSubmit={save}>
-          <label>Stock or ETF<span className="alert-stock">
+          <label>{localize("Stock or ETF")}<span className="alert-stock">
             <AssetLogo ticker={asset.ticker}/>
             <select ref={stockPicker} value={asset.ticker} onChange={e => {
               select(e.target.value); setKind('above'); setInput(''); fail('');
@@ -222,26 +223,26 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
               {choices.map(a => <option key={a.ticker} value={a.ticker}>{a.ticker} · {a.name}</option>)}
             </select></span>
           </label>
-          <div className="alert-conditions" role="group" aria-label="Trigger">
+          <div className="alert-conditions" role="group" aria-label={localize("Trigger")}>
             {(['above', 'below', 'gap'] as const).map(c =>
               (c !== 'gap' || canGap || condition === 'gap') && <button key={c} type="button" aria-pressed={condition === c}
                 onClick={() => { if (c !== condition) { setKind(c); setInput(''); fail(''); } }}>
-                {c === 'gap' ? 'Issuer gap' : c === 'above' ? 'Price rises' : 'Price falls'}
+                {c === 'gap' ? localize("Issuer gap") : c === 'above' ? localize("Price rises") : localize("Price falls")}
               </button>)}
           </div>
-          <label>{condition === 'gap' ? 'Buy gap at least (%)' : condition === 'above' ? 'Price at or above ($)' : 'Price at or below ($)'}
+          <label>{condition === 'gap' ? localize("Buy gap at least (%)") : condition === 'above' ? localize("Price at or above ($)") : localize("Price at or below ($)")}
             <input required inputMode="decimal" maxLength={19} placeholder="0.00" value={input} autoComplete="off"
               onChange={e => { setInput(e.target.value); fail(''); }}/>
           </label>
-          <p>{condition === 'gap' ? 'Buy gap on Robinhood Chain' : 'Share reference'} · {current ?
-            amount(current.value.toFixed(), condition === 'gap') : 'Waiting for fresh prices'}</p>
+          <p>{condition === 'gap' ? localize("Buy gap on Robinhood Chain") : localize("Share reference")} · {current ?
+            amount(current.value.toFixed(), condition === 'gap') : localize("Waiting for fresh prices")}</p>
           {error && <p role="alert">{error}</p>}
-          {condition === 'gap' && !canGap && <p role="alert">Issuer gap unavailable. Choose a price or cancel.</p>}
+          {condition === 'gap' && !canGap && <p role="alert">{localize("Issuer gap unavailable. Choose a price or cancel.")}</p>}
           <button type="submit" disabled={condition === 'gap' && !canGap} className="alert-primary">
-            {editing ? 'Save changes' : 'Add alert'}
+            {editing ? localize("Save changes") : localize("Add alert")}
           </button>
-          {(editing || state.rules.length > 0) && <button type="button" className="alert-cancel" onClick={cancel}>Cancel</button>}
-        </form> : <p>Waiting for the stock directory.</p>}
+          {(editing || state.rules.length > 0) && <button type="button" className="alert-cancel" onClick={cancel}>{localize("Cancel")}</button>}
+        </form> : <p>{localize("Waiting for the stock directory.")}</p>}
         {notice && <p role="status">{notice}</p>}
       </div>
     </Dialog>

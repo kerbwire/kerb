@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
 import type { QuoteRequest } from '../../../src/client';
@@ -25,32 +26,32 @@ function leadBy(data: Ranking) {
 }
 
 function Breakdown({ data, buy }: { data: Ranking; buy: boolean }) {
-  if (!data.rows.length) return <p role="status">No fresh estimates. Refresh prices to try again.</p>;
+  if (!data.rows.length) return <p role="status">{localize("No fresh estimates. Refresh prices to try again.")}</p>;
   const delta = leadBy(data);
   return <>
     <div className="rank-head">
-      {data.leader && delta ? <><span>{buy ? 'Lowest cost' : 'Highest return'}</span>
+      {data.leader && delta ? <><span>{buy ? localize("Lowest cost") : localize("Highest return")}</span>
         <strong>{data.leader.issuer} · {data.leader.network}</strong>
-        <em>{delta} {buy ? 'lower' : 'higher'} than next</em></> :
-        <span role="status">{data.wide ? 'Prices differ by over 3%. Check liquidity before comparing.'
-          : data.rows.filter(r => !r.reason).length < 2 ? 'Two quotes with known costs are needed to rank.' : 'No clear leader'}</span>}
+        <em>{delta} {buy ? localize("lower") : localize("higher")} {localize("than next")}</em></> :
+        <span role="status">{data.wide ? localize("Prices differ by over 3%. Check liquidity before comparing.")
+          : data.rows.filter(r => !r.reason).length < 2 ? localize("Two quotes with known costs are needed to rank.") : localize("No clear leader")}</span>}
     </div>
     <div className="rank-columns" aria-hidden="true">
-      <span>Issuer and network</span><span>{buy ? 'Shares' : 'Proceeds'}</span><span>Gas</span>
-      <span>{buy ? 'Cost' : 'Return'} / share</span>
+      <span>{localize("Issuer and network")}</span><span>{buy ? localize("Shares") : localize("Proceeds")}</span><span>{localize("Gas")}</span>
+      <span>{buy ? localize("Cost") : localize("Return")} {localize("/ share")}</span>
     </div>
     <ol>{data.rows.map((r, i) =>
       <li key={r.network + r.issuer + i} data-best={r === data.leader}>
         <span className="rank-issuer"><IssuerLogo issuer={r.issuer}/>
           <span>{r.issuer}<small>{r.network}</small></span></span>
-        <span>{fmt(r.output, buy ? 7 : 4)}<span className="rank-mobile"> {buy ? 'shares' : 'USD'}</span>
-          <small>{r.minimum ? 'Min. ' + fmt(r.minimum, buy ? 7 : 4) : 'No minimum quoted'}</small>
+        <span>{fmt(r.output, buy ? 7 : 4)}<span className="rank-mobile"> {buy ? localize("shares") : 'USD'}</span>
+          <small>{r.minimum ? 'Min. ' + fmt(r.minimum, buy ? 7 : 4) : localize("No minimum quoted")}</small>
         </span>
-        <span>{r.gas === null ? 'Gas unknown' : '$' + fmt(r.gas, 6)}{r.gas !== null && <span className="rank-mobile"> gas</span>}
-          <small>{r.fees == null ? 'Venue fees included' : '$' + fmt(r.fees, 6) + ' Kerb fee included'}</small>
+        <span>{r.gas === null ? localize("Gas unknown") : '$' + fmt(r.gas, 6)}{r.gas !== null && <span className="rank-mobile"> {localize("gas")}</span>}
+          <small>{r.fees == null ? localize("Venue fees included") : '$' + fmt(r.fees, 6) + ' Kerb fee included'}</small>
         </span>
         <span><strong>{r.gas === null ? '—' : '$' + fmt(r.price)}</strong>
-          {r.gas !== null && <span className="rank-mobile"> / share</span>}
+          {r.gas !== null && <span className="rank-mobile"> {localize("/ share")}</span>}
           <small>{r.reason || (r.minPrice ? 'At minimum $' + fmt(r.minPrice) : 'Estimate only')}</small>
         </span>
       </li>
@@ -101,17 +102,17 @@ export function PriceRanking({ request, current, now }: {
       controller.current?.abort(); controller.current = null; setBusy(false); setSamples(null);
     }
   }}>
-    <summary>Price ranking <span>{active?.leader && (buy ? 'Lowest cost' : 'Highest return') + ' · ' +
+    <summary>{localize("Price ranking")} <span>{active?.leader && localize(buy ? 'Lowest cost' : 'Highest return') + ' · ' +
       active.leader.issuer + ' on ' + active.leader.network}</span></summary>
     <div className="rank-tools">
-      <strong>{request.ticker} · {buy ? 'Buy' : 'Sell'} {buy && '$'}{decimal(samples ? selectedSize : request.amount)}{!buy && ' shares'}</strong>
+      <strong>{request.ticker} · {buy ? localize("Buy") : localize("Sell")} {buy && '$'}{decimal(samples ? selectedSize : request.amount)}{!buy && ' shares'}</strong>
       {pin.button}
       {buy && <button type="button" disabled={busy} onClick={check}>
         {samples && <RefreshCw aria-hidden="true" size={14}/>}
-        {busy ? 'Checking sizes…' : samples ? 'Refresh sizes' : 'Compare $100, $1,000 and $5,000'}
+        {busy ? localize("Checking sizes…") : samples ? localize("Refresh sizes") : localize("Compare $100, $1,000 and $5,000")}
       </button>}
     </div>
-    {samples && <div className="rank-sizes" role="group" aria-label="Inspect a buy size" aria-busy={busy}>
+    {samples && <div className="rank-sizes" role="group" aria-label={localize("Inspect a buy size")} aria-busy={busy}>
       {amounts.map(size => {
         const data = rankAt(size);
         const best = data?.leader;
@@ -119,16 +120,15 @@ export function PriceRanking({ request, current, now }: {
         return <button type="button" key={size} aria-pressed={chosen} disabled={!data} onClick={() => select(size)}>
           <span><strong>${decimal(size)}</strong>{chosen && <Check size={16} aria-hidden="true"/>}</span>
           {best ? <><span><IssuerLogo issuer={best.issuer}/>{best.issuer} · {best.network}</span>
-            <small>${fmt(best.price)} / share</small></> :
-            <small>{!data ? 'Checking…' : data.rows.length ? 'No clear leader' : 'Unavailable or expired'}</small>}
+            <small>${fmt(best.price)} {localize("/ share")}</small></> :
+            <small>{!data ? localize("Checking…") : data.rows.length ? localize("No clear leader") : localize("Unavailable or expired")}</small>}
         </button>;
       })}
     </div>}
     {pin.error && <p role="alert">{pin.error}</p>}
     {pin.panel ?? (active && <Breakdown data={active} buy={buy}/>)}
-    <details className="rank-basis"><summary>How costs are ranked</summary>
-      <p>Estimated {buy ? 'cost' : 'return'} per share includes known fees and gas. When available, the minimum shows the effect of slippage.
-        We exclude price warnings and missing gas from the ranking. Stablecoins count as $1. Transfers and approvals may cost extra.</p>
+    <details className="rank-basis"><summary>{localize("How costs are ranked")}</summary>
+      <p>{localize("Estimated")} {buy ? localize("cost") : localize("return")} {localize("per share includes known fees and gas. When available, the minimum shows the effect of slippage. We exclude price warnings and missing gas from the ranking. Stablecoins count as $1. Transfers and approvals may cost extra.")}</p>
     </details>
   </details>;
 }

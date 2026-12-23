@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { Check, Fingerprint, Layers, ShieldCheck, Route, Terminal, Receipt } from 'lucide-react';
@@ -21,9 +22,9 @@ export function Roadmap({ note = 'Live comparisons are available now. Public tra
  const stage = stages[selected], Icon = stage.icon;
  const select = (index: number, focus = false) => { setSelected(index); if (focus) document.getElementById(`roadmap-stop-${index}`)?.focus() };
  return <section className="section roadmap-section snake-section" id="roadmap">
-  <Reveal><span className="eyebrow">THE ROADMAP</span><div className="roadmap-heading"><h2>From verified data<br />to <em>your signature.</em></h2><p>Follow the planned milestones.<br />Choose a stop to explore what comes next.</p></div></Reveal>
+  <Reveal><span className="eyebrow">{localize("THE ROADMAP")}</span><div className="roadmap-heading"><h2>{localize("From verified data")}<br />{localize("to")} <em>{localize("your signature.")}</em></h2><p>{localize("Follow the planned milestones.")}<br />{localize("Choose a stop to explore what comes next.")}</p></div></Reveal>
   <div className="snake-layout" ref={ref}>
-   <div className="snake-canvas" role="tablist" aria-label="Planned roadmap milestones" data-paused={paused || reduced || !inView || !visible}>
+   <div className="snake-canvas" role="tablist" aria-label={localize("Planned roadmap milestones")} data-paused={paused || reduced || !inView || !visible}>
     <img className="snake-art snake-art-top" src="/media/border-corner-v2.png" alt="" loading="lazy" />
     <img className="snake-art snake-art-bottom" src="/media/border-corner-v2.png" alt="" loading="lazy" />
     <svg viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
@@ -35,19 +36,19 @@ export function Roadmap({ note = 'Live comparisons are available now. Public tra
     </svg>
     {stages.map((item, i) => {
      const Mark = item.icon; return <button key={item.id} id={`roadmap-stop-${i}`} className={`snake-stop ${selected === i ? 'selected' : ''}`} style={{ left: positions[i][0] + '%', top: positions[i][1] + '%' }} role="tab" aria-selected={selected === i} aria-controls="roadmap-detail" tabIndex={selected === i ? 0 : -1} onClick={() => select(i)} onKeyDown={e => { let next = i; if (['ArrowRight', 'ArrowDown'].includes(e.key)) next = (i + 1) % stages.length; else if (['ArrowLeft', 'ArrowUp'].includes(e.key)) next = (i + stages.length - 1) % stages.length; else if (e.key === 'Home') next = 0; else if (e.key === 'End') next = stages.length - 1; else return; e.preventDefault(); select(next, true) }}>
-      <span className="stop-orbit" /><span className="stop-core"><Mark size={22} /></span><span className="stop-caption"><strong>{item.label}</strong></span>
+      <span className="stop-orbit" /><span className="stop-core"><Mark size={22} /></span><span className="stop-caption"><strong>{localize(item.label)}</strong></span>
      </button>
     })}
    </div>
    <div className="roadmap-detail layer-frame" id="roadmap-detail" role="tabpanel" aria-labelledby={`roadmap-stop-${selected}`} tabIndex={0}>
-    <div className="roadmap-detail-top"><span className="planned-pill">Planned</span></div>
+    <div className="roadmap-detail-top"><span className="planned-pill">{localize("Planned")}</span></div>
     <motion.div key={stage.id} initial={{ opacity: 0, y: reduced ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25 }}>
-     <span className="roadmap-detail-icon"><Icon size={28} /></span><h3>{stage.title}</h3><p>{stage.description}</p><span className="detail-label">COMPLETION CHECKS</span><ul>{stage.checks.map(check => <li key={check}><Check size={14} />{check}</li>)}</ul>
-     <a className="text-link" href={'/docs#' + stage.link}>Read the approach</a>
+     <span className="roadmap-detail-icon"><Icon size={28} /></span><h3>{localize(stage.title)}</h3><p>{localize(stage.description)}</p><span className="detail-label">{localize("COMPLETION CHECKS")}</span><ul>{stage.checks.map(check => <li key={check}><Check size={14} />{localize(check)}</li>)}</ul>
+     <a className="text-link" href={'/docs#' + stage.link}>{localize("Read the approach")}</a>
     </motion.div>
-    <div className="roadmap-step-controls"><button aria-label="Previous milestone" disabled={selected === 0} onClick={() => select(selected - 1)}>Previous</button><button aria-label="Next milestone" disabled={selected === 5} onClick={() => select(selected + 1)}>Next</button></div>
+    <div className="roadmap-step-controls"><button aria-label={localize("Previous milestone")} disabled={selected === 0} onClick={() => select(selected - 1)}>{localize("Previous")}</button><button aria-label={localize("Next milestone")} disabled={selected === 5} onClick={() => select(selected + 1)}>{localize("Next")}</button></div>
    </div>
   </div>
-  <p className="roadmap-note">{note}</p>
+  <p className="roadmap-note">{localize(note)}</p>
  </section>;
 }

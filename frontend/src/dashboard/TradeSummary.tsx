@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
@@ -24,9 +25,9 @@ export function TradeSummary({ settled, ticker, title, subtitle, received, paid,
       </div>
     </div>
     <dl className="trade-summary-amounts">
-      <div><dt>{settled ? 'Amount received' : 'Estimated to receive'}</dt><dd>{received}</dd></div>
+      <div><dt>{settled ? localize("Amount received") : 'Estimated to receive'}</dt><dd>{received}</dd></div>
       <div><dt>{settled ? 'Amount paid' : 'You pay'}</dt><dd>{paid}</dd></div>
-      {shares !== null && <div><dt>Share equivalent</dt><dd>{shareEquivalent(shares, ticker)}</dd></div>}
+      {shares !== null && <div><dt>{localize("Share equivalent")}</dt><dd>{shareEquivalent(shares, ticker)}</dd></div>}
     </dl>
   </div>;
 }

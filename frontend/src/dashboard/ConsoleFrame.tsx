@@ -1,3 +1,5 @@
+import { LanguageSwitch } from '../components/LanguageSwitch';
+import { localize } from '../locale';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowRightLeft, BookOpen, Clock3, Info, Layers, LayoutGrid, LockKeyhole, MoonStar, ReceiptText, Star, Terminal } from 'lucide-react';
 import { Brand, TradingAccessLink } from '../components/shared';
@@ -26,18 +28,18 @@ export function ConsoleHeader({ page, config, children }: {
     {config?.kerbAi ? <div className="kai-brand"><Brand />
       <Suspense fallback={null}><Assistant /></Suspense>
     </div> : <Brand />}
-    <nav aria-label="Console navigation" className="desk-nav">
+    <nav aria-label={localize("Console navigation")} className="desk-nav">
       {pages.map(([path, title, Icon]) =>
         <a key={path} href={'/dashboard' + path} aria-current={page === path ? 'page' : undefined}>
-          <span><Icon aria-hidden="true" size={17} /></span>{title}
+          <span><Icon aria-hidden="true" size={17} /></span>{localize(title)}
         </a>)}
     </nav>
-    <div className="desk-actions">
-      <a href="/agents" aria-label="AI Agents MCP Hub"><Terminal size={18} /><span>Agents</span></a>
-      <a href="/docs" aria-label="Documentation"><BookOpen size={18} /><span>Docs</span></a>
+    <div className="desk-actions"><LanguageSwitch />
+      <a href="/agents" aria-label={localize("AI Agents MCP Hub")}><Terminal size={18} /><span>{localize("Agents")}</span></a>
+      <a href="/docs" aria-label={localize("Documentation")}><BookOpen size={18} /><span>{localize("Docs")}</span></a>
       {config?.mode === 'trade' ? children :
-        <span className="desk-mode" title="Market information only. Trading is unavailable.">
-          <LockKeyhole size={15} /> {config ? 'View only' : 'Connecting…'}
+        <span className="desk-mode" title={localize("Market information only. Trading is unavailable.")}>
+          <LockKeyhole size={15} /> {config ? localize("View only") : localize("Connecting…")}
         </span>}
     </div>
   </header>
@@ -55,13 +57,13 @@ export function ConsoleFooter({ page, asOf, mixed }: { page: string; asOf?: stri
   const [, , , title, hash] = pages.find(([path]) => path === page) ?? pages[0];
   const time = asOf ? Date.parse(asOf) : NaN;
   return <><div className="desk-foot">
-    {page === '/receipts' ? <span><Info size={16} />Only trades saved on this device appear here</span> :
+    {page === '/receipts' ? <span><Info size={16} />{localize("Only trades saved on this device appear here")}</span> :
       <span>{Number.isFinite(time) && <>
-        <Clock3 size={16} /> {mixed ? 'Issuer snapshot' : 'Snapshot'}
+        <Clock3 size={16} /> {mixed ? localize("Issuer snapshot") : localize("Snapshot")}
         <time dateTime={asOf}>{date.format(time)} · {clock.format(time)} UTC</time>
       </>}</span>}
-    <a href={'/docs#' + hash}>{title}</a>
+    <a href={'/docs#' + hash}>{localize(title)}</a>
   </div>
   <SocialLinks placement="console" />
-  <p className="issuer-note">Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.</p></>;
+  <p className="issuer-note">{localize("Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied.")}</p></>;
 }

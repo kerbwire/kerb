@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { isTransactionHash, resolveTrackedSend } from '../storage';
@@ -33,24 +34,24 @@ export function PendingRecovery({ item, onResolved }: Props) {
     }
   }
   return <section className="desk-recovery" aria-labelledby={field + '-title'}>
-    <h2 id={field + '-title'}><CircleAlert size={19} aria-hidden/>{approval ? 'Approval' : 'Trade'} status unknown</h2>
+    <h2 id={field + '-title'}><CircleAlert size={19} aria-hidden/>{approval ? localize("Approval") : localize("Trade")} {localize("status unknown")}</h2>
     <code>{item.id}</code>
-    <p>Check your wallet before sending again.</p>
+    <p>{localize("Check your wallet before sending again.")}</p>
     <form onSubmit={e => { e.preventDefault(); void resolve(value.trim()) }}>
-      <label htmlFor={field}>Original {approval ? 'approval' : 'trade'} transaction hash</label>
+      <label htmlFor={field}>{localize("Original")} {approval ? localize("approval") : localize("trade")} {localize("transaction hash")}</label>
       <div className="recovery-action-row">
         <input id={field} value={value} onChange={e => { setValue(e.target.value); setError(''); setConfirm(false); }}
           autoComplete="off" spellCheck={false} placeholder="0x…" disabled={busy}/>
-        <button type="submit" className="desk-cta" disabled={busy}>Save original hash</button>
+        <button type="submit" className="desk-cta" disabled={busy}>{localize("Save original hash")}</button>
       </div>
     </form>
     {error && <p role="alert" className="field-error">{error}</p>}
     {confirm ? <>
-      <p role="status">Only clear this if your wallet shows nothing was sent.</p>
+      <p role="status">{localize("Only clear this if your wallet shows nothing was sent.")}</p>
       <div className="recovery-action-row">
-        <button className="desk-outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
-        <button className="desk-outline" disabled={busy} onClick={() => void resolve()}>Confirm nothing was sent</button>
+        <button className="desk-outline" disabled={busy} onClick={() => setConfirm(false)}>{localize("Cancel")}</button>
+        <button className="desk-outline" disabled={busy} onClick={() => void resolve()}>{localize("Confirm nothing was sent")}</button>
       </div>
-    </> : <button className="recovery-clear" disabled={busy} onClick={() => setConfirm(true)}>I checked my wallet. Nothing was sent.</button>}
+    </> : <button className="recovery-clear" disabled={busy} onClick={() => setConfirm(true)}>{localize("I checked my wallet. Nothing was sent.")}</button>}
   </section>;
 }

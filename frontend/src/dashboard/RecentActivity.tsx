@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { Check, CircleCheck, CircleHelp, CircleX, Clock3, Copy, Receipt, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { customer } from '../customer';
@@ -123,7 +124,7 @@ function ReferenceCopy({ value, label }: { value: string; label: string }) {
       try { await navigator.clipboard.writeText(value); setStatus('copied'); }
       catch { setStatus('manual'); }
     }}>
-    <span aria-live="polite">{status === 'copied' ? 'Copied' : value.length > 12 ? value.slice(0,4) + '…' + value.slice(-4) : value}</span>
+    <span aria-live="polite">{status === 'copied' ? localize("Copied") : value.length > 12 ? value.slice(0,4) + '…' + value.slice(-4) : value}</span>
     {status === 'copied' ? <Check size={16}/> : <Copy size={16}/>}
   </button>;
 }
@@ -133,8 +134,8 @@ export function Receipts({ search, ...props }: Omit<Props, 'compact'> & { search
   const button = useRef<HTMLButtonElement>(null);
   return <section className="desk-receipts">
     <form className="ledger-find" onSubmit={e => { e.preventDefault(); if (button.current) search.onFind(button.current); }}>
-      <SearchBox label="Trade reference" placeholder={props.config?.mode === 'trade' ? 'Find a trade by reference' : 'Find a saved reference'} value={search.query} onChange={search.onQuery} />
-      <button ref={button} type="submit" className="desk-cta">Find<span> trade</span></button>
+      <SearchBox label="Trade reference" placeholder={props.config?.mode === 'trade' ? localize("Find a trade by reference") : localize("Find a saved reference")} value={search.query} onChange={search.onQuery} />
+      <button ref={button} type="submit" className="desk-cta">{localize("Find")}<span> {localize("trade")}</span></button>
     </form>
     {search.error && <p className="field-error" role="alert">{search.error}</p>}
     <RecentActivity {...props} compact={false}/>
@@ -165,36 +166,36 @@ export function RecentActivity({ tracked, config, assets, compact, onOpen, lates
   </>;
   return <>
     <div className="ledger-tools">
-      <div className="ledger-tabs" role="group" aria-label="Activity type">
+      <div className="ledger-tabs" role="group" aria-label={localize("Activity type")}>
         {['Trades','Token approvals'].map((name,i) => <button key={name} aria-pressed={approvals === !!i} onClick={() => {
           setApprovals(!!i); clear(); setCount(10);
         }}>{name}</button>)}
       </div>
       {items.length > 0 && !approvals && <>
         <div className="ledger-filters">{filters}</div>
-        <button className="ledger-filter" aria-label="Filter trades" aria-haspopup="dialog" onClick={() => setShowFilters(true)}><SlidersHorizontal size={18}/></button>
-        <Dialog open={showFilters} onOpenChange={setShowFilters} title="Filter trades" description="Filter the trades loaded on this device.">
+        <button className="ledger-filter" aria-label={localize("Filter trades")} aria-haspopup="dialog" onClick={() => setShowFilters(true)}><SlidersHorizontal size={18}/></button>
+        <Dialog open={showFilters} onOpenChange={setShowFilters} title={localize("Filter trades")} description={localize("Filter the trades loaded on this device.")}>
           <div className="directory-mobile-filters">{filters}
-            <button className="desk-cta" onClick={() => setShowFilters(false)}>Show results</button>
+            <button className="desk-cta" onClick={() => setShowFilters(false)}>{localize("Show results")}</button>
           </div>
         </Dialog>
       </>}
     </div>
     {!items.length ? <div className="ledger-empty">
       <img src="/media/mission-poster.jpg" width="270" height="270" alt=""/>
-      <h2>{approvals ? 'No token approvals on this device' : 'No trades on this device yet'}</h2>
-      <p>{approvals ? 'Wallet approvals are separate from trades.' :
-        config?.mode !== 'trade' ? 'Only trade references saved in this browser are available here.' :
-        <><span>Your receipts will appear here. Use a trade reference to find one.</span><span>Find a missing trade with its reference.</span></>}</p>
+      <h2>{approvals ? localize("No token approvals on this device") : localize("No trades on this device yet")}</h2>
+      <p>{approvals ? localize("Wallet approvals are separate from trades.") :
+        config?.mode !== 'trade' ? localize("Only trade references saved in this browser are available here.") :
+        <><span>{localize("Your receipts will appear here. Use a trade reference to find one.")}</span><span>{localize("Find a missing trade with its reference.")}</span></>}</p>
       <a className="desk-cta" href="/dashboard/compare">Compare stocks</a>
     </div> : approvals ? <div className="ledger-approvals">
-      <p>Approvals are separate from trades. Check each transaction in your wallet.</p>
+      <p>{localize("Approvals are separate from trades. Check each transaction in your wallet.")}</p>
       {items.map(item => <div key={item.id}>
-        <button aria-haspopup="dialog" onClick={e => onOpen(item.id, e.currentTarget)}>Trade {item.id}</button>
+        <button aria-haspopup="dialog" onClick={e => onOpen(item.id, e.currentTarget)}>{localize("Trade")} {item.id}</button>
         <ReferenceCopy label="approval hash" value={item.approvalHash!} />
       </div>)}
     </div> : filtered.length ? <>
-      <div className="ledger-labels"><span>Issued (UTC)</span><span>Activity</span><span>Amount</span><span>Trade reference</span><span>Status</span></div>
+      <div className="ledger-labels"><span>{localize("Issued (UTC)")}</span><span>{localize("Activity")}</span><span>{localize("Amount")}</span><span>{localize("Trade reference")}</span><span>{localize("Status")}</span></div>
       {filtered.map(({ item, trade, stamp, label, icon: Icon, group }) =>
         <div key={item.id} className="ledger-row">
           <button className="ledger-open" aria-haspopup="dialog" onClick={e => onOpen(item.id,e.currentTarget)}>
@@ -208,7 +209,7 @@ export function RecentActivity({ tracked, config, assets, compact, onOpen, lates
           </button>
           <ReferenceCopy value={item.id} label="trade reference"/>
         </div>)}
-    </> : <div className="desk-empty"><h2>No matching trades.</h2><button onClick={clear}>Clear filters</button></div>}
-    {eligible.length > count && <button className="desk-outline" onClick={() => setCount(count + 10)}>Show more {approvals ? 'approvals' : 'trades'}</button>}
+    </> : <div className="desk-empty"><h2>{localize("No matching trades.")}</h2><button onClick={clear}>{localize("Clear filters")}</button></div>}
+    {eligible.length > count && <button className="desk-outline" onClick={() => setCount(count + 10)}>{localize("Show more")} {approvals ? localize("approvals") : localize("trades")}</button>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { localize } from './locale';
 import type { ApiConfig } from '../../src/client';
 import { isMainTradingSite } from './customer';
 import { accessMode } from './components/accessMode';
@@ -22,7 +23,7 @@ export function DocsPage({ path, config }: { path: string; config?: ApiConfig | 
  const eligibility = 'Kerb checks the detected country, regional restrictions and service status. A trade also requires a matching wallet-signed declaration that you are outside excluded jurisdictions and are not a US person. A declaration alone does not establish eligibility.';
 
  return <><Navbar config={config} /><main id="main" className="docs-layout">
-  <aside className="docs-nav"><span className="eyebrow">THE KERB FIELD GUIDE</span>{sections.map(([id, label]) => (data || id !== 'verify') && <a key={id} href={'/docs#' + id}>{label}</a>)}<a href="/dashboard">Open console</a><a href="/">Back home</a></aside>
+  <aside className="docs-nav"><span className="eyebrow">THE KERB FIELD GUIDE</span>{sections.map(([id, label]) => (data || id !== 'verify') && <a key={id} href={'/docs#' + id}>{label}</a>)}<a href="/dashboard">{localize("Open console")}</a><a href="/">Back home</a></aside>
   <article className="docs-content">
    {privacy ? <>
     <span className="eyebrow">KERB AGENTS</span><h1>Privacy and<br /><em>your data.</em></h1>
@@ -58,13 +59,13 @@ export function DocsPage({ path, config }: { path: string; config?: ApiConfig | 
     <section id="resolve"><h2>Start with the underlying.</h2>
      <p>Kerb compares Robinhood Stock Tokens and Ondo tokens on Robinhood Chain. Kerb is independent of Robinhood Markets, Inc. No affiliation or endorsement is implied. A matching symbol alone does not establish an authentic contract. Check the issuer, contract and conversion model.</p>
      <p>Compare also checks xStocks and Ondo on Solana, Ethereum and BNB Chain where available. Maple vault shares (syrupUSDC) are listed on Ethereum and Base. Gold (XAU) and Ondo yield (USDY) use Ethereum. These markets are comparison only.</p>
-     {catalog && <p>Choose <strong>Reference only</strong> for additional stocks. Robinhood provides the bid and ask per underlying share. The midpoint is their average. Check the observation time and any stale or halted label. These prices are for comparison only. They have no issuer quote or order route.</p>}
+     {catalog && <p>Choose <strong>{localize("Reference only")}</strong> for additional stocks. Robinhood provides the bid and ask per underlying share. The midpoint is their average. Check the observation time and any stale or halted label. These prices are for comparison only. They have no issuer quote or order route.</p>}
     </section>
     <section id="price"><h2>Compare what the quote buys.</h2>
      <p>One token can represent a fraction or multiple of a share. Kerb uses Robinhood’s multiplier or Ondo’s shares-per-token conversion to compare prices per share.</p>
      <p>Buy estimates use USDG on Robinhood Chain and USDC elsewhere, each valued at one dollar. Sell amounts use underlying shares. The expected output and the minimum after slippage are separate figures.</p>
     </section>
-    <section id="rules"><h2>Eligibility</h2>
+    <section id="rules"><h2>{localize("Eligibility")}</h2>
      {routed ? <><p>{eligibility}</p><p>Changing accounts requires a declaration for the new wallet. A pause, expired quote or failed simulation can prevent a trade.</p></>
       : <p>{access} A quote does not establish eligibility.</p>}
     </section>
@@ -84,7 +85,7 @@ export function DocsPage({ path, config }: { path: string; config?: ApiConfig | 
      <p>{data ? 'The public dashboard has no Kerb execution fee.' : 'Trading quotes show any Kerb fee in USDG, separate from network fees.'} Pool fees are already included in quoted output.</p>
      <table><thead><tr><th>Current access</th><th>Policy</th></tr></thead><tbody><tr><td>Catalog, quotes and data API</td><td>Region and request limits apply</td></tr><tr><td>Trade preparation</td><td>{preparation}</td></tr></tbody></table>
     </section>
-    <section id="market"><h2>Market data</h2>
+    <section id="market"><h2>{localize("Market data")}</h2>
      <div className="doc-callout"><p>The reference price tracks the underlying stock. Your quote reflects the token, trade size and fees. Missing prices are shown as unavailable.</p><p>Open Market details for price history and market depth where available.</p></div>
      <a className="text-link" href="/dashboard/compare">Compare stocks</a>
     </section>

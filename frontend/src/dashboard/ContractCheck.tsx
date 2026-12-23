@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useRef, useState } from 'react';
 import { AlertTriangle, CircleCheck, ScanSearch, Search, X } from 'lucide-react';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -28,33 +29,33 @@ export function ContractLookup({ assets, initial = '' }: { assets: Asset[]; init
   return <div className="contract-lookup">
     <div className="contract-search">
       <Search size={18} aria-hidden="true"/>
-      <textarea ref={field} aria-label="Token address or mint" rows={2} spellCheck={false}
-        autoCapitalize="none" autoComplete="off" value={input} placeholder="Paste a contract or Solana mint"
+      <textarea ref={field} aria-label={localize("Token address or mint")} rows={2} spellCheck={false}
+        autoCapitalize="none" autoComplete="off" value={input} placeholder={localize("Paste a contract or Solana mint")}
         onChange={e => setInput(e.target.value)}/>
-      {input && <button type="button" aria-label="Clear address" onClick={() => {
+      {input && <button type="button" aria-label={localize("Clear address")} onClick={() => {
         setInput(''); field.current?.focus();
       }}><X size={17}/></button>}
     </div>
-    <div role="group" aria-label="Network" className="contract-networks">
+    <div role="group" aria-label={localize("Network")} className="contract-networks">
       {networks.map(n => <button type="button" key={n} aria-pressed={n === network}
         onClick={() => setNetwork(n)}>{n}</button>)}
     </div>
-    <label className="contract-ticker">Expected ticker
+    <label className="contract-ticker">{localize("Expected ticker")}
       <select value={expected} onChange={e => setExpected(e.target.value)}>
-        <option value="">Any ticker</option>
+        <option value="">{localize("Any ticker")}</option>
         {tickers.map(t => <option key={t}>{t}</option>)}
       </select>
     </label>
     <section role="status" aria-live="polite" data-state={result.state}>
-      {!registry.length ? 'Directory unavailable. Try again when the markets load.' :
+      {!registry.length ? localize("Directory unavailable. Try again when the markets load.") :
         result.state === 'empty' ? <div className="contract-counts">
-          <span><strong>{tickers.length}</strong>Stocks and ETFs</span>
-          <span><strong>{registry.length}</strong>Listings</span>
-          <span><strong>{new Set(registry.map(r => r.network)).size}</strong>Networks</span>
+          <span><strong>{tickers.length}</strong>{localize("Stocks and ETFs")}</span>
+          <span><strong>{registry.length}</strong>{localize("Listings")}</span>
+          <span><strong>{new Set(registry.map(r => r.network)).size}</strong>{localize("Networks")}</span>
         </div> : <>
           <div className="contract-signal">
             {result.state === 'match' ? <CircleCheck size={19} aria-hidden="true"/> : <AlertTriangle size={18} aria-hidden="true"/>}
-            <strong>{result.state === 'match' ? 'Address matches the directory' :
+            <strong>{result.state === 'match' ? localize("Address matches the directory") :
               result.state === 'mismatch' ? 'Ticker mismatch. Expected ' + expected + ', found ' + result.entry.ticker + '.' :
               result.state === 'network' ? 'Network mismatch. Listed on ' + result.alternatives.join(' and ') + '.' :
               messages[result.state]}</strong>
@@ -64,10 +65,10 @@ export function ContractLookup({ assets, initial = '' }: { assets: Asset[]; init
             <div><strong>{entry.symbol}</strong><span>{security?.name} · {network}</span></div>
             <div><IssuerLogo issuer={entry.issuer}/>{entry.issuer}</div>
           </div>}
-          {entry?.conversion === false && <p>Share conversion unverified.</p>}
+          {entry?.conversion === false && <p>{localize("Share conversion unverified.")}</p>}
         </>}
     </section>
-    <small>A directory match can’t guarantee safety or liquidity.</small>
+    <small>{localize("A directory match can’t guarantee safety or liquidity.")}</small>
   </div>;
 }
 
@@ -76,12 +77,12 @@ export function ContractCheck({ assets, search }: { assets: Asset[]; search: str
   const trigger = useRef<HTMLButtonElement>(null);
   const initial = /^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(search.trim()) ? search.trim() : '';
   return <>
-    <button ref={trigger} type="button" className="check-stock" aria-label="Check token address"
-      title="Check token address" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <ScanSearch size={18} aria-hidden="true"/><span>Check token</span>
+    <button ref={trigger} type="button" className="check-stock" aria-label={localize("Check token address")}
+      title={localize("Check token address")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <ScanSearch size={18} aria-hidden="true"/><span>{localize("Check token")}</span>
     </button>
-    <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title="Check token address"
-      description="Check a stock token or ETF on this device.">
+    <Dialog open={open} onOpenChange={setOpen} returnFocus={trigger} title={localize("Check token address")}
+      description={localize("Check a stock token or ETF on this device.")}>
       {open && <ContractLookup assets={assets} initial={initial}/>}
     </Dialog>
   </>;

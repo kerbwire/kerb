@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
@@ -358,30 +359,30 @@ export function Baskets({
   const maxTradeLimit = config?.maxTradeUsd;
 
   return (
-    <section className="desk-baskets" aria-label="Stock Baskets">
+    <section className="desk-baskets" aria-label={localize("Stock Baskets")}>
       <header className="basket-hero">
         <div className="basket-hero-copy">
-          <h2>Stock Baskets</h2>
-          <p>Split one budget across multiple stocks — every leg auto-routes to the cheapest live issuer.</p>
+          <h2>{localize("Stock Baskets")}</h2>
+          <p>{localize("Split one budget across multiple stocks — every leg auto-routes to the cheapest live issuer.")}</p>
         </div>
         <button
           type="button"
           className="basket-share-btn"
           data-copied={copied ? 'true' : 'false'}
           onClick={() => void handleCopyShareLink()}
-          aria-label={copied ? 'Basket link copied' : 'Copy share link'}
+          aria-label={copied ? localize("Basket link copied") : localize("Copy share link")}
         >
           {copied ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
-          <span>{copied ? 'Copied ✓' : 'Copy share link'}</span>
+          <span>{copied ? 'Copied ✓' : localize("Copy share link")}</span>
           <span className="sr-only" aria-live="polite">
-            {copied ? 'Share link copied to clipboard' : ''}
+            {copied ? localize("Share link copied to clipboard") : ''}
           </span>
         </button>
       </header>
 
       <div className="basket-controls">
         <div className="basket-control-row">
-          <div className="basket-presets" role="group" aria-label="Basket presets">
+          <div className="basket-presets" role="group" aria-label={localize("Basket presets")}>
             {BASKET_PRESETS.map((preset) => (
               <button
                 key={preset.id}
@@ -399,19 +400,19 @@ export function Baskets({
               aria-pressed={draft.preset === null}
               onClick={enterCustomMode}
             >
-              Custom
+              {localize("Custom")}
             </button>
           </div>
 
           {draft.preset === null ? (
             <div className="basket-custom-name">
-              <label htmlFor="basket-name-input">Name</label>
+              <label htmlFor="basket-name-input">{localize("Name")}</label>
               <input
                 id="basket-name-input"
                 type="text"
                 maxLength={BASKET_MAX_NAME_LENGTH}
                 value={draft.name}
-                placeholder="Custom Basket"
+                placeholder={localize("Custom Basket")}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, name: event.target.value }))
                 }
@@ -430,7 +431,7 @@ export function Baskets({
 
         <div className="basket-budget-bar">
           <div className="basket-budget-label">
-            <span>Total budget (USDG)</span>
+            <span>{localize("Total budget (USDG)")}</span>
             <small>
               {amountHint ? (
                 <span className="field-error" role="alert">{amountHint}</span>
@@ -441,7 +442,7 @@ export function Baskets({
           </div>
 
           <div className="basket-budget-inputs">
-            <div className="basket-budget-pills" role="group" aria-label="Budget presets">
+            <div className="basket-budget-pills" role="group" aria-label={localize("Budget presets")}>
               {BASKET_BUDGET_PRESETS.map((presetAmount) => (
                 <button
                   key={presetAmount}
@@ -454,7 +455,7 @@ export function Baskets({
               ))}
             </div>
 
-            <label className="basket-amount-field" aria-label="Custom budget in USD">
+            <label className="basket-amount-field" aria-label={localize("Custom budget in USD")}>
               <span aria-hidden="true">$</span>
               <input
                 type="text"
@@ -475,27 +476,27 @@ export function Baskets({
           {refreshBoard && (
             <button type="button" onClick={refreshBoard} disabled={boardRefreshing}>
               <RefreshCw size={14} aria-hidden="true" />
-              {boardRefreshing ? 'Refreshing…' : 'Refresh prices'}
+              {boardRefreshing ? localize("Refreshing…") : localize("Refresh prices")}
             </button>
           )}
         </div>
       )}
 
-      <div className="basket-summary-grid" aria-label="Basket summary">
+      <div className="basket-summary-grid" aria-label={localize("Basket summary")}>
         <div className="basket-stat-card">
-          <span className="basket-stat-label">Total Budget</span>
+          <span className="basket-stat-label">{localize("Total Budget")}</span>
           <strong className="basket-stat-value">{formatBudgetHeadline(routed.totalBudget)}</strong>
           <span className="basket-stat-sub">
-            {routed.legs.length} {routed.legs.length === 1 ? 'stock' : 'stocks'} ·{' '}
-            {routed.isEqualWeighted ? 'Equal weight' : 'Custom weights'}
+            {routed.legs.length} {routed.legs.length === 1 ? localize("stock") : localize("stocks")} ·{' '}
+            {routed.isEqualWeighted ? localize("Equal weight") : localize("Custom weights")}
           </span>
         </div>
 
         <div className="basket-stat-card">
-          <span className="basket-stat-label">Active Routed Legs</span>
+          <span className="basket-stat-label">{localize("Active Routed Legs")}</span>
           <strong className="basket-stat-value">
             {boardLoading && !board ? (
-              <span className="price-placeholder" aria-label="Loading routed legs" />
+              <span className="price-placeholder" aria-label={localize("Loading routed legs")} />
             ) : (
               `${routed.routedCount} / ${routed.legs.length}`
             )}
@@ -507,19 +508,19 @@ export function Baskets({
           className="basket-stat-card"
           data-accent={routed.totalSavingsUsd > 0 ? 'jade' : undefined}
         >
-          <span className="basket-stat-label">Est. Savings vs Costliest Issuer</span>
+          <span className="basket-stat-label">{localize("Est. Savings vs Costliest Issuer")}</span>
           <strong className="basket-stat-value">
             <span>{savingsDisplay}</span>
             {routed.weightedSavingsBps > 0 && (
-              <span className="basket-bps-pill">+{routed.weightedSavingsBps} bps</span>
+              <span className="basket-bps-pill">+{routed.weightedSavingsBps} {localize("bps")}</span>
             )}
           </strong>
           <span className="basket-stat-sub">
             {routed.comparedCount > 0
               ? `${routed.comparedCount} multi-issuer ${routed.comparedCount === 1 ? 'leg' : 'legs'} compared`
               : routed.routedCount > 0
-                ? 'Single-issuer legs only'
-                : 'Waiting for live board'}
+                ? localize("Single-issuer legs only")
+                : localize("Waiting for live board")}
           </span>
         </div>
       </div>
@@ -529,28 +530,28 @@ export function Baskets({
           {routed.firstReviewHref && routed.firstRoutedTicker ? (
             <>
               <strong>
-                Ready to review {routed.routedCount} {routed.routedCount === 1 ? 'leg' : 'legs'} in sequence
+                {localize("Ready to review")} {routed.routedCount} {routed.routedCount === 1 ? localize("leg") : localize("legs")} {localize("in sequence")}
               </strong>
               <p>
                 {skippedCount > 0
                   ? `${skippedCount} ${skippedCount === 1 ? 'leg has' : 'legs have'} no live buy quote right now and will be skipped.`
-                  : 'Opens Compare on leg 1 with the cheapest live issuer pre-selected. Step through each leg at your own pace.'}
+                  : localize("Opens Compare on leg 1 with the cheapest live issuer pre-selected. Step through each leg at your own pace.")}
               </p>
               {routed.hasLimitWarning && maxTradeLimit && (
                 <p className="basket-action-warning">
-                  One or more legs exceed the {wholeUsdFormatter.format(maxTradeLimit)} single-trade limit or sit below $1.
+                  {localize("One or more legs exceed the")} {wholeUsdFormatter.format(maxTradeLimit)} {localize("single-trade limit or sit below $1.")}
                 </p>
               )}
             </>
           ) : boardLoading && !board ? (
             <>
-              <strong>Fetching live issuer quotes…</strong>
-              <p>Checking Robinhood Chain buy prices across supported issuers.</p>
+              <strong>{localize("Fetching live issuer quotes…")}</strong>
+              <p>{localize("Checking Robinhood Chain buy prices across supported issuers.")}</p>
             </>
           ) : (
             <>
-              <strong>Live basket routing unavailable</strong>
-              <p>No legs currently have an active live buy quote. Refresh prices or inspect an individual ticker in Compare.</p>
+              <strong>{localize("Live basket routing unavailable")}</strong>
+              <p>{localize("No legs currently have an active live buy quote. Refresh prices or inspect an individual ticker in Compare.")}</p>
             </>
           )}
         </div>
@@ -563,7 +564,7 @@ export function Baskets({
               handleLaunchReview(routed.firstReviewHref!, routed.firstRoutedTicker!, event)
             }
           >
-            <span>Start Basket Review (1/{routed.routedCount})</span>
+            <span>{localize("Start Basket Review (1/")}{routed.routedCount})</span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>
         ) : (
@@ -574,12 +575,12 @@ export function Baskets({
             onClick={() => refreshBoard?.()}
           >
             {boardLoading && !board
-              ? 'Loading live prices…'
+              ? localize("Loading live prices…")
               : refreshBoard
                 ? boardRefreshing
-                  ? 'Refreshing prices…'
-                  : 'Refresh live prices'
-                : 'Live quotes unavailable'}
+                  ? localize("Refreshing prices…")
+                  : localize("Refresh live prices")
+                : localize("Live quotes unavailable")}
           </button>
         )}
       </div>
@@ -587,13 +588,13 @@ export function Baskets({
       <div className="basket-table-section">
         <div className="basket-table-toolbar">
           <div className="basket-table-heading">
-            <h3>Legs &amp; Auto-Routing</h3>
+            <h3>{localize("Legs & Auto-Routing")}</h3>
             <span className="basket-leg-count">
-              {routed.legs.length} / {BASKET_MAX_LEGS} legs
+              {routed.legs.length} / {BASKET_MAX_LEGS} {localize("legs")}
             </span>
             {routed.totalWeight !== 100 && !routed.isEqualWeighted && (
               <span className="basket-weight-note">
-                Normalized from {routed.totalWeight} weight pts
+                {localize("Normalized from")} {routed.totalWeight} {localize("weight pts")}
               </span>
             )}
           </div>
@@ -601,17 +602,17 @@ export function Baskets({
           <div className="basket-table-actions">
             <div className="basket-add-select">
               <select
-                aria-label="Add stock to basket"
+                aria-label={localize("Add stock to basket")}
                 value=""
                 disabled={draft.legs.length >= BASKET_MAX_LEGS || availableToAdd.length === 0}
                 onChange={(event) => handleAddTicker(event.target.value)}
               >
                 <option value="">
                   {draft.legs.length >= BASKET_MAX_LEGS
-                    ? 'Max 12 legs reached'
+                    ? localize("Max 12 legs reached")
                     : availableToAdd.length === 0
-                      ? 'All stocks added'
-                      : 'Add stock…'}
+                      ? localize("All stocks added")
+                      : localize("Add stock…")}
                 </option>
                 {availableToAdd.map((asset) => (
                   <option key={asset.ticker} value={asset.ticker}>
@@ -629,19 +630,19 @@ export function Baskets({
               disabled={routed.legs.length <= 1}
             >
               <Scale size={15} aria-hidden="true" />
-              <span>Equalize</span>
+              <span>{localize("Equalize")}</span>
             </button>
           </div>
         </div>
 
-        <div className="basket-table" role="region" aria-label="Basket legs">
+        <div className="basket-table" role="region" aria-label={localize("Basket legs")}>
           <div className="basket-table-head" aria-hidden="true">
-            <span>Stock</span>
-            <span>Weight</span>
-            <span>USD share</span>
-            <span>Best live issuer</span>
-            <span>Spread saved</span>
-            <span>Action</span>
+            <span>{localize("Stock")}</span>
+            <span>{localize("Weight")}</span>
+            <span>{localize("USD share")}</span>
+            <span>{localize("Best live issuer")}</span>
+            <span>{localize("Spread saved")}</span>
+            <span>{localize("Action")}</span>
           </div>
 
           {routed.legs.map((leg) => {
@@ -658,10 +659,10 @@ export function Baskets({
                     <strong>
                       <span>{leg.ticker}</span>
                       {leg.exceedsMaxTradeUsd && (
-                        <span className="basket-limit-tag">Above limit</span>
+                        <span className="basket-limit-tag">{localize("Above limit")}</span>
                       )}
                       {leg.belowMinTradeUsd && (
-                        <span className="basket-limit-tag">Under $1</span>
+                        <span className="basket-limit-tag">{localize("Under $1")}</span>
                       )}
                     </strong>
                     <small title={leg.name}>{leg.name}</small>
@@ -670,7 +671,7 @@ export function Baskets({
 
                 <div className="basket-weight-cell">
                   <label className="basket-weight-input">
-                    <span className="sr-only">Weight for {leg.ticker}</span>
+                    <span className="sr-only">{localize("Weight for")} {leg.ticker}</span>
                     <input
                       type="number"
                       min={BASKET_MIN_WEIGHT}
@@ -684,7 +685,7 @@ export function Baskets({
                   </label>
                   {showEffective && (
                     <span className="basket-effective-pct">
-                      {leg.weightPct.toFixed(1)}% share
+                      {leg.weightPct.toFixed(1)}{localize("% share")}
                     </span>
                   )}
                 </div>
@@ -699,22 +700,22 @@ export function Baskets({
                         <div className="basket-issuer-top">
                           <strong>{bestName}</strong>
                           {leg.issuerCount >= 2 ? (
-                            <span className="basket-cheapest-tag">Cheapest</span>
+                            <span className="basket-cheapest-tag">{localize("Cheapest")}</span>
                           ) : (
-                            <span className="basket-single-tag">Single issuer</span>
+                            <span className="basket-single-tag">{localize("Single issuer")}</span>
                           )}
                         </div>
                         <span className="basket-issuer-price">
-                          ${priceFormatter.format(leg.best.buyPrice)} / sh · ≈{' '}
-                          {formatShares(leg.estimatedShares ?? 0)} sh
+                          ${priceFormatter.format(leg.best.buyPrice)} {localize("/ sh · ≈")}{' '}
+                          {formatShares(leg.estimatedShares ?? 0)} {localize("sh")}
                         </span>
                       </div>
                     </>
                   ) : boardLoading && !board ? (
-                    <span className="price-placeholder" aria-label="Loading live issuer price" />
+                    <span className="price-placeholder" aria-label={localize("Loading live issuer price")} />
                   ) : (
                     <span className="basket-unavailable">
-                      {leg.unavailableReason ? `Unavailable · ${leg.unavailableReason}` : 'No live buy quote'}
+                      {leg.unavailableReason ? `Unavailable · ${leg.unavailableReason}` : localize("No live buy quote")}
                     </span>
                   )}
                 </div>
@@ -724,16 +725,16 @@ export function Baskets({
                     leg.savingsBps > 0 ? (
                       <>
                         <span className="basket-savings-positive">
-                          +{leg.savingsUsd < 0.01 ? '<$0.01' : formatUsd(leg.savingsUsd)} ({leg.savingsBps} bps)
+                          +{leg.savingsUsd < 0.01 ? '<$0.01' : formatUsd(leg.savingsUsd)} ({leg.savingsBps} {localize("bps)")}
                         </span>
                         <span className="basket-savings-sub">
-                          vs {worstName} (${priceFormatter.format(leg.worst.buyPrice)})
+                          {localize("vs")} {worstName} (${priceFormatter.format(leg.worst.buyPrice)})
                         </span>
                       </>
                     ) : (
                       <>
-                        <span className="basket-savings-muted">Tied</span>
-                        <span className="basket-savings-sub">vs {worstName}</span>
+                        <span className="basket-savings-muted">{localize("Tied")}</span>
+                        <span className="basket-savings-sub">{localize("vs")} {worstName}</span>
                       </>
                     )
                   ) : (
@@ -749,7 +750,7 @@ export function Baskets({
                       aria-label={`Review ${leg.ticker} via ${bestName}`}
                       onClick={(event) => handleLaunchReview(leg.reviewHref!, leg.ticker, event)}
                     >
-                      Review
+                      {localize("Review")}
                     </a>
                   ) : (
                     <a
@@ -764,7 +765,7 @@ export function Baskets({
                         }
                       }}
                     >
-                      Compare
+                      {localize("Compare")}
                     </a>
                   )}
                   <button
@@ -786,9 +787,9 @@ export function Baskets({
       <footer className="basket-foot-note">
         <span>
           <ShieldCheck size={16} aria-hidden="true" />
-          Non-custodial: each stock is reviewed and signed individually in your own wallet.
+          {localize("Non-custodial: each stock is reviewed and signed individually in your own wallet.")}
         </span>
-        {board?.asOf && <span>Live board snapshot · {relativeAge(board.asOf)}</span>}
+        {board?.asOf && <span>{localize("Live board snapshot ·")} {relativeAge(board.asOf)}</span>}
       </footer>
     </section>
   );
@@ -856,7 +857,7 @@ export function BasketQueueBar({
   }
 
   return (
-    <div className="basket-queue-bar" role="region" aria-label="Active basket review queue">
+    <div className="basket-queue-bar" role="region" aria-label={localize("Active basket review queue")}>
       <div className="basket-queue-progress" aria-hidden="true">
         <span style={{ width: `${progressPct}%` }} />
       </div>
@@ -864,7 +865,7 @@ export function BasketQueueBar({
       <div className="basket-queue-info">
         <span className="basket-queue-step">
           <Layers size={14} aria-hidden="true" />
-          Step {index + 1} of {total}
+          {localize("Step")} {index + 1} {localize("of")} {total}
         </span>
         <span className="basket-queue-sep" aria-hidden="true">·</span>
         <a
@@ -883,11 +884,11 @@ export function BasketQueueBar({
         <span className="basket-queue-next">
           {nextItem ? (
             <>
-              Next: <strong>{nextItem.ticker}</strong> ({formatUsd(nextItem.usdAmount)})
+              {localize("Next:")} <strong>{nextItem.ticker}</strong> ({formatUsd(nextItem.usdAmount)})
             </>
           ) : (
             <>
-              Final leg: <strong>{currentItem.ticker}</strong> ({formatUsd(currentItem.usdAmount)})
+              {localize("Final leg:")} <strong>{currentItem.ticker}</strong> ({formatUsd(currentItem.usdAmount)})
             </>
           )}
         </span>
@@ -901,12 +902,12 @@ export function BasketQueueBar({
             onClick={(event) => stepTo(index - 1, prevItem.reviewHref, event)}
           >
             <ChevronLeft size={15} aria-hidden="true" />
-            <span>Previous</span>
+            <span>{localize("Previous")}</span>
           </a>
         ) : (
           <button type="button" className="basket-queue-btn" disabled>
             <ChevronLeft size={15} aria-hidden="true" />
-            <span>Previous</span>
+            <span>{localize("Previous")}</span>
           </button>
         )}
 
@@ -917,7 +918,7 @@ export function BasketQueueBar({
             data-primary="true"
             onClick={(event) => stepTo(index + 1, nextItem.reviewHref, event)}
           >
-            <span>Next leg</span>
+            <span>{localize("Next leg")}</span>
             <ChevronRight size={15} aria-hidden="true" />
           </a>
         ) : (
@@ -933,7 +934,7 @@ export function BasketQueueBar({
               }
             }}
           >
-            <span>Finish basket</span>
+            <span>{localize("Finish basket")}</span>
           </a>
         )}
 
@@ -941,10 +942,10 @@ export function BasketQueueBar({
           type="button"
           className="basket-queue-exit"
           onClick={handleExit}
-          aria-label="Exit queue"
+          aria-label={localize("Exit queue")}
         >
           <X size={14} aria-hidden="true" />
-          <span>Exit queue</span>
+          <span>{localize("Exit queue")}</span>
         </button>
       </div>
     </div>

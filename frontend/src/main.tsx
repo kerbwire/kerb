@@ -21,5 +21,6 @@ import './components/social-links.css';
 import './components/contract-address.css';
 import App from './App';
 import './graphite.css';
+import './language.css';
 if(import.meta.env.DEV)document.title='LIVE preview';
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Info, Plus, Search } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
@@ -14,16 +15,16 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
   const { data, since, range, retry } = chart;
   return <>
     <div className="watch-chart-head">
-      <h3>Price per share</h3>
-      <span>Issuer history <span>/</span> <span aria-live="polite">{since || ranges[range]}</span></span>
+      <h3>{localize("Price per share")}</h3>
+      <span>{localize("Issuer history")} <span>/</span> <span aria-live="polite">{since || ranges[range]}</span></span>
       <HistoryRanges range={range} select={chart.select}/>
     </div>
     {data ? <WatchPlot key={range} history={data}/> : <div className="watch-no-chart" role="status">
-      {data === undefined ? 'Loading price history…' : <>Price history unavailable.
-        <button className="underline" onClick={retry}>Retry</button></>}
+      {data === undefined ? localize("Loading price history…") : <>{localize("Price history unavailable.")}
+        <button className="underline" onClick={retry}>{localize("Retry")}</button></>}
     </div>}
     {data && data.points.length > 0 && <p className="watch-chart-note"><Info size={16} />
-      <span>{probe ? '$' + probe + ' order' : 'Prices'} before fees</span>
+      <span>{probe ? '$' + probe + ' order' : localize("Prices")} {localize("before fees")}</span>
     </p>}
   </>;
 }
@@ -63,34 +64,34 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const referenceOnly = asset && isReference(asset);
   const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
-  if (waiting) return <>{alertTools}<p className="watch-intro" role="status">Loading saved assets…</p></>;
-  const count = discovering ? 'Suggested' : saved.length + ' saved';
+  if (waiting) return <>{alertTools}<p className="watch-intro" role="status">{localize("Loading saved assets…")}</p></>;
+  const count = discovering ? localize('Suggested') : saved.length + localize(' saved');
   return <section className="desk-watch">
     <div className="watch-library">
       <div className="watch-tools" data-open={searchOpen}>
         <div className="watch-label">
           <h2>{count}</h2>
           {onSave && <WatchlistBackup assets={assets} watch={watch} loading={loadingReferences} onSave={onSave}/>}
-          {discovering && <span>Reference price</span>}
+          {discovering && <span>{localize("Reference price")}</span>}
         </div>
-        <SearchBox id="watch-query" value={search} onChange={setSearch} label="Search watchlist" placeholder="Find a saved ticker" />
-        <button className="watch-open-search" aria-label="Toggle search" aria-expanded={searchOpen} onClick={() => {
+        <SearchBox id="watch-query" value={search} onChange={setSearch} label="Search watchlist" placeholder={localize("Find a saved ticker")} />
+        <button className="watch-open-search" aria-label={localize("Toggle search")} aria-expanded={searchOpen} onClick={() => {
           if (searchOpen) setSearch('');
           else requestAnimationFrame(() => document.getElementById('watch-query')?.focus());
           setSearchOpen(!searchOpen);
         }}><Search size={20}/></button>
         {alertTools}
-        <a href="/dashboard" className="desk-outline" aria-label="Add assets"><span>Add</span><Plus size={17} /></a>
+        <a href="/dashboard" className="desk-outline" aria-label={localize("Add assets")}><span>{localize("Add")}</span><Plus size={17} /></a>
       </div>
       {!discovering && <div className="watch-order">
         <Filter label="Sort watchlist" values={watchOrders} value={order} onChange={value => setOrder(value as WatchOrder)}/>
-        <span>Reference price</span>
+        <span>{localize("Reference price")}</span>
       </div>}
       {discovering && <div className="watch-intro">
-        <strong>{watch.length ? 'Saved assets unavailable.' : 'Your watchlist is empty.'}</strong> Star an asset to save it here.
+        <strong>{watch.length ? localize("Saved assets unavailable.") : localize("Your watchlist is empty.")}</strong> {localize("Star an asset to save it here.")}
       </div>}
       <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
-      {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? 'Suggested assets' : 'Saved assets'}>
+      {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? localize("Suggested assets") : localize("Saved assets")}>
         {ordered.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
@@ -99,8 +100,8 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
           </button>
           <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggleWatch}/>
         </div>)}
-      </div> : <div className="desk-empty"><h2>No matching assets.</h2><p>Try a different search.</p>
-        <button className="desk-outline" onClick={() => setSearch('')}>Clear search</button></div>}
+      </div> : <div className="desk-empty"><h2>{localize("No matching assets.")}</h2><p>{localize("Try a different search.")}</p>
+        <button className="desk-outline" onClick={() => setSearch('')}>{localize("Clear search")}</button></div>}
     </div>
     {asset && <section className="watch-prices" id="watch-prices" ref={prices} tabIndex={-1} aria-label={asset.ticker + ' prices'}>
       {referenceOnly
@@ -109,8 +110,8 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
           <div className="watch-focus"><AssetLogo ticker={asset.ticker}/><h2>{asset.ticker}</h2><span>{asset.name}</span>
             <span className="watch-mobile"><ReferenceMark mark={markFor(asset)}/></span></div>
           {hasHistory ? <WatchHistory key={asset.ticker} chart={chart} probe={board?.probeUsd}/> :
-            <p className="watch-no-chart">Open Compare for current {asset.ticker} offers.</p>}
-          <a href={compareLink(asset.ticker)} className="desk-cta">Compare <span className="watch-desktop">issuers</span><span className="watch-mobile">{asset.ticker}</span></a>
+            <p className="watch-no-chart">{localize("Open Compare for current")} {asset.ticker} {localize("offers.")}</p>}
+          <a href={compareLink(asset.ticker)} className="desk-cta">{localize("Compare")} <span className="watch-desktop">{localize("issuers")}</span><span className="watch-mobile">{asset.ticker}</span></a>
         </>}
     </section>}
   </section>;

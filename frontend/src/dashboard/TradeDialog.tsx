@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { encodeAbiParameters, getAddress, isAddress, isHash, keccak256, type Hex } from 'viem';
 import { customer } from '../customer';
@@ -533,7 +534,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     <dl className="quote-details">
       <div><dt>Minimum to receive</dt><dd>{reviewAmount(minimum, outputUnit)}</dd></div>
       {recipient && <div><dt>Recipient wallet</dt><dd>{recipient.slice(0, 6)}…{recipient.slice(-4)}</dd></div>}
-      <div><dt>{buy ? 'Kerb fee' : 'Est. Kerb fee'}</dt><dd>{rawUnits(route.kerbFee.raw, payment.decimals)} {payment.symbol} ({route.kerbFee.bps / 100}%)<small>{buy ? 'Included in what you pay' : 'Deducted from what you receive'}</small></dd></div>
+      <div><dt>{buy ? localize("Kerb fee") : 'Est. Kerb fee'}</dt><dd>{rawUnits(route.kerbFee.raw, payment.decimals)} {payment.symbol} ({route.kerbFee.bps / 100}%)<small>{buy ? 'Included in what you pay' : 'Deducted from what you receive'}</small></dd></div>
       <div><dt>Est. network fee</dt><dd>{route.gas.usd === null ? `${decimal(route.gas.eth)} ETH` : `$${decimal(route.gas.usd)}`}<small>Check the final fee in your wallet</small></dd></div>
       {!build && <div><dt>Quote deadline</dt><dd>{deadlineLabel(quote.expiresAt, quoteSeconds)}</dd></div>}
       {build && !txHash && <div><dt>Preparation deadline</dt><dd>{buildExpiry ? deadlineLabel(buildExpiry, buildSeconds) : 'Deadline unavailable; cannot continue'}</dd></div>}
@@ -551,7 +552,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
     }
     onOpenChange(next);
   }} title={`${buy ? 'Buy' : 'Sell'} ${route.symbol}`} description={presentReceipt ? 'Amounts and fees from your signed receipt.' : 'Approve in your wallet. Sending a swap does not confirm the trade.'}>
-    <div className="trade-review-body" role="region" aria-label="Trade details" tabIndex={0} ref={reviewBody}>
+    <div className="trade-review-body" role="region" aria-label={localize("Trade details")} tabIndex={0} ref={reviewBody}>
       {presentReceipt ? signedReceipt : !build && !quoteSeconds
         ? <p role="status">{issuerName(route.issuer)} · {route.symbol}. Refresh to review current amounts.</p>
         : tradeReview}
@@ -561,16 +562,16 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
         <summary>Exact amounts and trade details</summary>
         <dl className="quote-details">
           <div><dt>You pay</dt><dd>{spendingAmount}</dd></div>
-          {!buy && <div><dt>Requested shares</dt><dd>{decimal(quote.amount)} {quote.ticker} shares</dd></div>}
-          <div><dt>Estimated to receive</dt><dd>{estimate === null ? 'Unavailable' : `${estimate} ${outputUnit}`}</dd></div>
-          <div><dt>Share equivalent</dt><dd>{decimal(route.expectedShares)} {quote.ticker} shares</dd></div>
+          {!buy && <div><dt>Requested shares</dt><dd>{decimal(quote.amount)} {quote.ticker} {localize("shares")}</dd></div>}
+          <div><dt>Estimated to receive</dt><dd>{estimate === null ? localize("Unavailable") : `${estimate} ${outputUnit}`}</dd></div>
+          <div><dt>{localize("Share equivalent")}</dt><dd>{decimal(route.expectedShares)} {quote.ticker} {localize("shares")}</dd></div>
           <div><dt>Minimum to receive</dt><dd>{minimum} {outputUnit}</dd></div>
-          {buy && <div><dt>Minimum equivalent</dt><dd>{decimal(route.minShares)} {quote.ticker} shares</dd></div>}
+          {buy && <div><dt>Minimum equivalent</dt><dd>{decimal(route.minShares)} {quote.ticker} {localize("shares")}</dd></div>}
           <div><dt>Estimated swap network fee</dt><dd>{decimal(route.gas.eth)} ETH</dd></div>
-          <div><dt>Route</dt><dd>{route.routeLabel}</dd></div>
+          <div><dt>{localize("Route")}</dt><dd>{route.routeLabel}</dd></div>
           <div><dt>Slippage tolerance</dt><dd>{quote.slippageBps / 100}%</dd></div>
-          <div><dt>Quote deadline</dt><dd>{Number.isFinite(Date.parse(quote.expiresAt)) ? deadlineTime.format(new Date(quote.expiresAt)) : 'Unavailable'}</dd></div>
-          {buildExpiry && <div><dt>Preparation deadline</dt><dd>{Number.isFinite(Date.parse(buildExpiry)) ? deadlineTime.format(new Date(buildExpiry)) : 'Unavailable'}</dd></div>}
+          <div><dt>Quote deadline</dt><dd>{Number.isFinite(Date.parse(quote.expiresAt)) ? deadlineTime.format(new Date(quote.expiresAt)) : localize("Unavailable")}</dd></div>
+          {buildExpiry && <div><dt>Preparation deadline</dt><dd>{Number.isFinite(Date.parse(buildExpiry)) ? deadlineTime.format(new Date(buildExpiry)) : localize("Unavailable")}</dd></div>}
           {swapExpiry && <div><dt>Swap deadline</dt><dd>{deadlineTime.format(new Date(swapExpiry))}</dd></div>}
         </dl>
         <details className="dashboard-disclosure">
@@ -583,7 +584,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
             <div><dt>Output token address</dt><dd>{route.tokenOut}</dd></div>
             <div><dt>Permit2 address</dt><dd>{config.permit2}</dd></div>
             <div><dt>Router address</dt><dd>{config.router}</dd></div>
-            <div><dt>Shares per token</dt><dd>{route.sharesPerToken} (server-provided conversion)</dd></div>
+            <div><dt>{localize("Shares per token")}</dt><dd>{route.sharesPerToken} (server-provided conversion)</dd></div>
             <div><dt>Kerb fee details</dt><dd>{route.kerbFee.bps} bps · {route.kerbFee.raw} raw units · recipient {route.kerbFee.recipient ?? 'none'}</dd></div>
             <div><dt>Quote ID</dt><dd>{quote.quoteId}</dd></div>
             <div><dt>Route ID</dt><dd>{route.routeId}</dd></div>
@@ -610,7 +611,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       {recoveryError && recoveryError !== error && <p role="alert" className="field-error">{recoveryError}</p>}
       <p role="alert" className="field-error">{error}</p>
       {uncertain && !approvalHash && !txHash && <>
-        <label htmlFor="recovery-hash">Original {uncertain} transaction hash from your wallet</label>
+        <label htmlFor="recovery-hash">{localize("Original")} {uncertain} transaction hash from your wallet</label>
         <input id="recovery-hash" value={recoveryHash} onChange={event => setRecoveryHash(event.target.value)} autoComplete="off" />
         <Button className="full-width" disabled={busy} onClick={() => void run(recoverHash)}>Recover original transaction</Button>
       </>}
@@ -632,7 +633,7 @@ export function TradeDialog({ open, onOpenChange, config, assets, quote: initial
       </>}
       {readyToReviewSwap && <Button className="full-width" disabled={busy || unavailable || !swapSeconds} onClick={() => void run(() => sendSwap(step))}>Send swap in wallet</Button>}
       {txHash && !reported && <Button className="full-width" disabled={busy} onClick={() => void run(() => reportHash(txHash))}>Retry reporting original hash</Button>}
-      {!build && <Button className="full-width" variant="ghost" disabled={busy} onClick={() => void run(refreshQuote)}>{busy && refreshController.current ? 'Refreshing quote…' : 'Refresh quote'}</Button>}
+      {!build && <Button className="full-width" variant="ghost" disabled={busy} onClick={() => void run(refreshQuote)}>{busy && refreshController.current ? localize("Refreshing quote…") : localize("Refresh quote")}</Button>}
     </div>
   </Dialog>;
 }

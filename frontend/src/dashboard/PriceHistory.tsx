@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { memo, useId, useMemo, useState } from 'react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
@@ -167,7 +168,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
   const sampleTime = plot.interval === '1d' ? day.format(time) + ' daily avg'
     : plot.interval === '1h' ? day.format(time) + ' ' + clock.format(time) + ' UTC avg'
     : span >= intervals['1d'] ? day.format(time) + ' ' + clock.format(time) + ' UTC'
-    : (index < 0 ? 'Last sample ' : 'Sample ') + clock.format(time) + ' UTC';
+    : localize(index < 0 ? 'Last sample ' : 'Sample ') + clock.format(time) + ' UTC';
   const visible = pair ? pair.keys.map(key => series.find(s => s.key === key)!) : series;
   const valueText = `${timestamp}; ${visible.map(({ key, label }) => `${label}: ${values.has(key) ? `${usd(values.get(key)?.raw)} per share` : 'unavailable'}`).join('; ')}` +
     (pair ? (delta ? ' · Difference ' + delta.usd + ', ' + delta.percent : ' · No paired price') : '');
@@ -185,7 +186,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
   }
 
   return <>
-    {pair ? <HistoryPair view={pair} sample={sample}/> : <div className="trace-controls" role="group" aria-label="Chart issuers">
+    {pair ? <HistoryPair view={pair} sample={sample}/> : <div className="trace-controls" role="group" aria-label={localize("Chart issuers")}>
       {lines.map(({ key, label, className }) => {
         const active = series.some(s => s.key === key);
         const locked = active && series.length === 1;
@@ -194,10 +195,10 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
         const full = value ? usd(value.raw) : 'No sample';
         return <button type="button" className={className} key={key} aria-pressed={active} aria-disabled={locked}
           aria-label={label + (active ? ' · ' + full : ' · hidden')}
-          title={locked ? 'Keep one line visible' : (active ? 'Hide ' + label + ' · ' + full : 'Show ' + label)}
+          title={locked ? localize("Keep one line visible") : (active ? 'Hide ' + label + ' · ' + full : 'Show ' + label)}
           onClick={() => { if (!locked) toggle(key); }}>
           <span><i aria-hidden/>{watch ? shortLabel : label}<span aria-hidden>{locked ? '' : active ? '×' : '+'}</span></span>
-          <strong>{!active ? 'Show' : watch && value ? watchCurrency.format(value.price) : usd(value?.raw)}</strong>
+          <strong>{!active ? localize("Show") : watch && value ? watchCurrency.format(value.price) : usd(value?.raw)}</strong>
         </button>;
       })}
     </div>}
@@ -216,7 +217,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
           inspect(event.currentTarget, event.clientX);
         }}>
         {lastIndex > 0 && <input className="price-history-inspector" type="range" min={0} max={lastIndex} value={activeIndex}
-          aria-label="Inspect price history" aria-valuetext={valueText}
+          aria-label={localize("Inspect price history")} aria-valuetext={valueText}
           onChange={event => select(observations[Number(event.currentTarget.value)].time)} />}
         <svg className="price-history-traces" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {watch && primary?.area && <>
@@ -245,10 +246,10 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
       {pair ? plot.interval + ' avg · ' + day.format(time) + ' ' + clock.format(time) + ' UTC' : watch ? sampleTime : timestamp}
     </time>
     {pair && (latestPair ? latestPair.time !== time &&
-      <button className="pair-latest" type="button" onClick={() => select(latestPair.time)}>Latest pair</button> :
-      <span>No paired intervals in this range</span>)}
+      <button className="pair-latest" type="button" onClick={() => select(latestPair.time)}>{localize("Latest pair")}</button> :
+      <span>{localize("No paired intervals in this range")}</span>)}
     {!pair && gap !== null && Number.isFinite(gap) && <span className="issuer-history-gap">
-      {average ? 'Gap between averages' : 'Issuer gap'} · {gap.toFixed(3)}% across {inspected.length} issuers
+      {average ? localize("Gap between averages") : localize("Issuer gap")} · {gap.toFixed(3)}{localize("% across")} {inspected.length} {localize("issuers")}
     </span>}
     </div>
   </>;
@@ -273,18 +274,18 @@ function PriceTable({ history, rows }: { history: PremiumHistory; rows: HistoryR
   ] as const);
 
   return <details className="market-disclosure">
-    <summary>Price table</summary>
-    <div className="market-table-scroll price-history-table" role="region" aria-label="Historical prices" tabIndex={0}>
-      <table aria-label="Historical prices in USD per share">
+    <summary>{localize("Price table")}</summary>
+    <div className="market-table-scroll price-history-table" role="region" aria-label={localize("Historical prices")} tabIndex={0}>
+      <table aria-label={localize("Historical prices in USD per share")}>
         <thead><tr>
-          <th scope="col" aria-sort="descending">{daily ? 'Date (UTC)' : 'Time (UTC)'}</th>
-          <th scope="col">Reference</th>
+          <th scope="col" aria-sort="descending">{daily ? localize("Date (UTC)") : localize("Time (UTC)")}</th>
+          <th scope="col">{localize("Reference")}</th>
           {columns.map(({ label }) => <th key={label} scope="col">{label}</th>)}
         </tr></thead>
         <tbody>{tableRows.map(({ point, time, prices }) => <tr key={point.t}>
           <th scope="row">{Number.isFinite(time)
             ? <time dateTime={point.t}>{daily ? day.format(time) : spansDays ? `${day.format(time)} ${clock.format(time)}` : clock.format(time)}</time>
-            : 'Unavailable'}</th>
+            : localize("Unavailable")}</th>
           <td>{usd(point.reference)}</td>
           {columns.map(({ symbol, label, field }) => <td key={label}>{usd(prices.get(symbol)?.[field])}</td>)}
         </tr>)}</tbody>
@@ -325,25 +326,25 @@ function IssuerChart({ history, rows, watch, recorded }: {
   }
   return <>
     <div className="issuer-history-tools">
-      <div role="group" aria-label="Historical quote side">
+      <div role="group" aria-label={localize("Historical quote side")}>
         {(['buy','sell'] as const).map(s => <button key={s} type="button" aria-pressed={side === s}
-          onClick={() => { if (s !== side) { chooseSide(s); hide([]); choosePair(null); } }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+          onClick={() => { if (s !== side) { chooseSide(s); hide([]); choosePair(null); } }}>{s === 'buy' ? localize("Buy") : localize("Sell")}</button>)}
       </div>
       {firstPair && <button className="pair-toggle" type="button" aria-pressed={!!paired}
-        onClick={() => choosePair(paired ? null : firstPair)}>{paired ? 'Close comparison' : 'Compare two'}</button>}
+        onClick={() => choosePair(paired ? null : firstPair)}>{paired ? localize("Close comparison") : localize("Compare two")}</button>}
       {!paired && complete && plot && (complete.series.length > plot.series.length ?
-        <button type="button" className="show-traces" onClick={() => hide([])}>Show all lines</button>
-        : <span>{complete.series.length > 1 ? 'Select a line to hide it' : 'One line available'}</span>)}
+        <button type="button" className="show-traces" onClick={() => hide([])}>{localize("Show all lines")}</button>
+        : <span>{complete.series.length > 1 ? localize("Select a line to hide it") : localize("One line available")}</span>)}
     </div>
     {plot && complete ? <HistoryPlot key={side} plot={paired ?? plot} watch={watch} lines={complete.series} toggle={toggle}
       pair={paired && pair ? { choices, keys: pair, select: choosePair } : undefined}/> :
-      <p role="status">{watch ? 'No price samples in this range.' : 'No reference or ' + side + ' prices for this period.'}</p>}
+      <p role="status">{watch ? localize("No price samples in this range.") : 'No reference or ' + side + ' prices for this period.'}</p>}
     <details className="issuer-history-source">
-      <summary>Price sources and gaps</summary>
+      <summary>{localize("Price sources and gaps")}</summary>
       {side === 'buy' ? <p>{solana ?
         'xStocks on Solana · ' + solana + (solana === 1 ? ' interval' : ' intervals') + ' · USDC at $1. Other issuers on Robinhood Chain.' :
-        'Robinhood Chain · no xStocks samples in this range.'} Gaps indicate missing observations.</p> :
-        <p>Robinhood Chain sell prices only. xStocks history covers buys.</p>}
+        localize("Robinhood Chain · no xStocks samples in this range.")} {localize("Gaps indicate missing observations.")}</p> :
+        <p>{localize("Robinhood Chain sell prices only. xStocks history covers buys.")}</p>}
     </details>
   </>;
 }
@@ -360,14 +361,14 @@ export function PriceHistory({ history, chart }: { history: PremiumHistory | nul
   }, [history]);
   return <section className="market-section price-history">
     <header className="price-history-heading">
-      <h4>Price history</h4>
+      <h4>{localize("Price history")}</h4>
       {chart && <HistoryRanges range={chart.range} select={chart.select}/>}
-      {chart ? <span aria-live="polite">{chart.since && chart.since + ' · '}USD/share</span>
-        : history && data && <span>{history.interval} interval · USD/share</span>}
+      {chart ? <span aria-live="polite">{chart.since && chart.since + ' · '}{localize("USD/share")}</span>
+        : history && data && <span>{history.interval} {localize("interval · USD/share")}</span>}
     </header>
-    {history === undefined ? <p role="status">Loading price history…</p> : !history ?
-      <p role="status">History unavailable. {chart && <button className="underline" onClick={chart.retry}>Retry</button>}</p>
-      : !data ? <p>No history observations for this period · {history.interval} interval · through {relativeAge(history.to)}.</p> : <>
+    {history === undefined ? <p role="status">{localize("Loading price history…")}</p> : !history ?
+      <p role="status">{localize("History unavailable.")} {chart && <button className="underline" onClick={chart.retry}>{localize("Retry")}</button>}</p>
+      : !data ? <p>{localize("No history observations for this period ·")} {history.interval} {localize("interval · through")} {relativeAge(history.to)}.</p> : <>
       <IssuerChart key={history.ticker} history={history} rows={data.rows} watch={false} recorded={recorded}/>
       <StableTable history={history} rows={data.rows} />
     </>}
@@ -377,7 +378,7 @@ export function PriceHistory({ history, chart }: { history: PremiumHistory | nul
 export function WatchPlot({ history }: { history: PremiumHistory }) {
   const rows = useMemo(() => history.points.map(point => ({ point, time: Date.parse(point.t) }))
     .sort((a,b) => b.time - a.time), [history]);
-  if (!rows.length) return <p role="status" className="watch-no-chart">No price samples in this range.</p>;
+  if (!rows.length) return <p role="status" className="watch-no-chart">{localize("No price samples in this range.")}</p>;
   return <div className="price-history watch-chart">
     <IssuerChart key={history.ticker} history={history} rows={rows} watch recorded/>
   </div>;

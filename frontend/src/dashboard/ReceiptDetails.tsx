@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import type { ApiConfig, Asset, SignedReceipt } from '../../../src/client';
 import { RHC_CHAIN_ID } from '../../../src/config/constants';
 import { decimal, exportRecord, rawUnits } from '../live';
@@ -76,36 +77,36 @@ export function ReceiptDetails({ receipt, config, assets, verification, allowSuc
   };
   return <div className="receipt-details">
     {success && <TradeSummary
-      settled ticker={success.stock.ticker} title={body.side === 'buy' ? 'Buy settled' : 'Sell settled'}
+      settled ticker={success.stock.ticker} title={body.side === 'buy' ? localize("Buy settled") : localize("Sell settled")}
       subtitle={`${success.stock.name} · ${issuerName(success.listing.issuer)}`}
       received={formatAmount(body.actual?.amountOut, body.tokenOut)}
       paid={formatAmount(body.actual?.amountIn, body.tokenIn)}
       shares={body.underlyingShares}
     />}
     <dl>
-      {!success && <div><dt>Receipt status</dt><dd>{verified ? status : 'Unverified'}</dd></div>}
-      {!success && verified && market && <div><dt>Asset</dt><dd>{market.listing.symbol} · {issuerName(market.listing.issuer)}</dd></div>}
+      {!success && <div><dt>{localize("Receipt status")}</dt><dd>{verified ? status : localize("Unverified")}</dd></div>}
+      {!success && verified && market && <div><dt>{localize("Asset")}</dt><dd>{market.listing.symbol} · {issuerName(market.listing.issuer)}</dd></div>}
       {verified && <>
         {!success && <>
-          <div><dt>Amount spent</dt><dd>{formatAmount(body.actual?.amountIn, body.tokenIn)}</dd></div>
-          <div><dt>Amount received</dt><dd>{formatAmount(body.actual?.amountOut, body.tokenOut)}</dd></div>
+          <div><dt>{localize("Amount spent")}</dt><dd>{formatAmount(body.actual?.amountIn, body.tokenIn)}</dd></div>
+          <div><dt>{localize("Amount received")}</dt><dd>{formatAmount(body.actual?.amountOut, body.tokenOut)}</dd></div>
         </>}
-        <div><dt>Kerb fee paid</dt><dd>{formatAmount(body.actual ? body.fee.amount : undefined, body.fee.token)}</dd></div>
-        <div><dt>Network fee paid</dt><dd>{displayNetworkFee}</dd></div>
+        <div><dt>{localize("Kerb fee paid")}</dt><dd>{formatAmount(body.actual ? body.fee.amount : undefined, body.fee.token)}</dd></div>
+        <div><dt>{localize("Network fee paid")}</dt><dd>{displayNetworkFee}</dd></div>
       </>}
     </dl>
     {verified && warning && <p>{warning}</p>}
-    <p role="status">{verified ? 'Receipt verified. Check your wallet for independent confirmation.'
-      : verification === null ? 'Verifying receipt…' : 'The receipt could not be verified. Check the transaction in your wallet.'}</p>
-    {verified && body.chainId === RHC_CHAIN_ID && <a className="text-link" href={`https://robin.etherscan.io/tx/${body.txHash}`} target="_blank" rel="noreferrer">View transaction on explorer</a>}
+    <p role="status">{verified ? localize("Receipt verified. Check your wallet for independent confirmation.")
+      : verification === null ? localize("Verifying receipt…") : localize("The receipt could not be verified. Check the transaction in your wallet.")}</p>
+    {verified && body.chainId === RHC_CHAIN_ID && <a className="text-link" href={`https://robin.etherscan.io/tx/${body.txHash}`} target="_blank" rel="noreferrer">{localize("View transaction on explorer")}</a>}
   </div>;
 }
 
 export function TradeReceipt({ receipt, buildId, txHash, config, assets, verified, allowSuccess }: { receipt: SignedReceipt | null; buildId: string | undefined; txHash: string | null; config: ReceiptConfig; assets: Asset[] | null; verified: boolean | null; allowSuccess?: boolean }) {
   if (!receipt || receipt.body.buildId !== buildId || receipt.body.txHash.toLowerCase() !== txHash?.toLowerCase()) return null;
-  return <section className="trade-signed-receipt" aria-label="Signed receipt">
-    <h3>Signed receipt</h3>
+  return <section className="trade-signed-receipt" aria-label={localize("Signed receipt")}>
+    <h3>{localize("Signed receipt")}</h3>
     <ReceiptDetails receipt={receipt} config={config} assets={assets} verification={verified} allowSuccess={allowSuccess} />
-    <Button onClick={() => exportRecord(receipt, receipt.id)}>Download receipt</Button>
+    <Button onClick={() => exportRecord(receipt, receipt.id)}>{localize("Download receipt")}</Button>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { IssuerLogo } from '../components/AssetLogo';
@@ -18,7 +19,7 @@ function MarkRange({ mark, age }: { mark: Estimate; age: number }) {
   const fraction = high > low ? (Number(mark.value) - low) / (high - low) : 0.5;
   const angle = fraction * Math.PI;
   return <div className="mark-spot">
-    <span>{mark.ticker} · estimated USD per share</span>
+    <span>{mark.ticker} {localize("· estimated USD per share")}</span>
     <div className="mark-dial">
       <svg viewBox="0 0 264 140" aria-hidden="true">
         <path className="mark-track" d="M12 131 A120 120 0 0 1 252 131"/>
@@ -27,10 +28,10 @@ function MarkRange({ mark, age }: { mark: Estimate; age: number }) {
         <circle cx={132 - 120 * Math.cos(angle)} cy={131 - 120 * Math.sin(angle)} r={7}/>
       </svg>
       <strong>{formatShareUsd(mark.value)}</strong>
-      <span>Bid to ask</span>
+      <span>{localize("Bid to ask")}</span>
     </div>
     <div className="mark-bounds"><span>{formatShareUsd(mark.low)}</span><span>{formatShareUsd(mark.high)}</span></div>
-    <small>{mark.sources.length} issuers · oldest input {Math.max(0,age)}s ago</small>
+    <small>{mark.sources.length} {localize("issuers · oldest input")} {Math.max(0,age)}{localize("s ago")}</small>
   </div>;
 }
 
@@ -41,8 +42,8 @@ function MarkHistory({ records }: { records: Readings }) {
   const [focus, pick] = useState<string>();
   const rows = [...records].sort((a,b) => Date.parse(a.time) - Date.parse(b.time));
   if (rows.length < 2) return <div className="mark-empty">
-    <strong>Recorded estimates</strong>
-    <span>{rows.length === 1 ? 'One reading saved. The chart starts at two.' : 'No recorded estimates yet.'}</span>
+    <strong>{localize("Recorded estimates")}</strong>
+    <span>{rows.length === 1 ? localize("One reading saved. The chart starts at two.") : localize("No recorded estimates yet.")}</span>
   </div>;
   const start = Date.parse(rows[0].time);
   const end = Date.parse(rows[rows.length - 1].time);
@@ -71,9 +72,9 @@ function MarkHistory({ records }: { records: Readings }) {
       if (Math.abs(value - points[i].left) < Math.abs(value - points[best].left)) best = i;
     pick(rows[best].time);
   }
-  return <section className="mark-chart" aria-label="Recorded estimates">
+  return <section className="mark-chart" aria-label={localize("Recorded estimates")}>
     <div className="mark-chart-heading">
-      <strong>Recorded estimates</strong><span>{rows.length} readings</span>
+      <strong>{localize("Recorded estimates")}</strong><span>{rows.length} {localize("readings")}</span>
     </div>
     <div className="mark-sample">
       <b>{formatShareUsd(current.value)}</b>
@@ -84,7 +85,7 @@ function MarkHistory({ records }: { records: Readings }) {
     }} onPointerDown={event => {
       if (event.isPrimary && event.button === 0) inspect(event.currentTarget, event.clientX);
     }} onPointerLeave={event => { if (event.pointerType === 'mouse') pick(undefined); }}>
-      <input type="range" aria-label="Inspect recorded estimates" min={0} max={rows.length-1} value={active}
+      <input type="range" aria-label={localize("Inspect recorded estimates")} min={0} max={rows.length-1} value={active}
         aria-valuetext={time(current.time) + ' UTC · ' + formatShareUsd(current.value) + ' · ' + current.sources + ' issuers'}
         onBlur={() => pick(undefined)} onChange={e => pick(rows[Number(e.target.value)].time)}/>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -115,8 +116,8 @@ export function MarkReading({ data, now }: { data: MarkResult; now: number }) {
       <MarkRange mark={mark} age={age}/>
       <MarkHistory records={recent}/>
       <table>
-        <caption className="sr-only">Accepted markets and tested trade sizes</caption>
-        <thead><tr><th>Source</th><th>Bid</th><th>Ask</th><th>Tested</th></tr></thead>
+        <caption className="sr-only">{localize("Accepted markets and tested trade sizes")}</caption>
+        <thead><tr><th>{localize("Source")}</th><th>{localize("Bid")}</th><th>{localize("Ask")}</th><th>{localize("Tested")}</th></tr></thead>
         <tbody>{mark.sources.map(s => <tr key={s.issuer}>
           <th scope="row"><div><IssuerLogo issuer={s.issuer}/><span>{s.issuer}<small>{s.network}</small></span></div></th>
           <td>{formatShareUsd(s.bid)}</td><td>{formatShareUsd(s.ask)}</td><td>{s.depth === 10000 ? '$10k' : '$1k'}</td>
@@ -124,17 +125,14 @@ export function MarkReading({ data, now }: { data: MarkResult; now: number }) {
       </table>
     </div> : <p role="status">{mark.status === 'available' ?
       (expired ? 'Estimate expired. Refresh to check again.' : 'Estimate unavailable. Refresh to check again.') : unavailable[mark.status]}</p>}
-    <p>For comparison only. Reopening accuracy is unverified.</p>
-    <details className="kerb-mark-method"><summary>How it works</summary>
-      <p>Kerb compares bids and asks for about $1,000 of the same stock across verified tokens.
-        It drops stale prices, wide spreads and outliers. Each issuer contributes once.
-        A market that also passes the $10,000 test gets double weight in the median.
-        The estimate assumes $1 per stablecoin and excludes gas.</p>
+    <p>{localize("For comparison only. Reopening accuracy is unverified.")}</p>
+    <details className="kerb-mark-method"><summary>{localize("How it works")}</summary>
+      <p>{localize("Kerb compares bids and asks for about $1,000 of the same stock across verified tokens. It drops stale prices, wide spreads and outliers. Each issuer contributes once. A market that also passes the $10,000 test gets double weight in the median. The estimate assumes $1 per stablecoin and excludes gas.")}</p>
     </details>
-    {recent.length > 0 && <details className="kerb-mark-method"><summary>Recent observations · {recent.length}</summary>
-      <div className="kerb-mark-history" tabIndex={0} role="region" aria-label="Stored estimates">
+    {recent.length > 0 && <details className="kerb-mark-method"><summary>{localize("Recent observations ·")} {recent.length}</summary>
+      <div className="kerb-mark-history" tabIndex={0} role="region" aria-label={localize("Stored estimates")}>
         {recent.map(r => <div key={r.time}><time dateTime={r.time}>{time(r.time)} UTC</time>
-          <span>{r.sources} issuers</span><strong>{formatShareUsd(r.value)}</strong></div>)}
+          <span>{r.sources} {localize("issuers")}</span><strong>{formatShareUsd(r.value)}</strong></div>)}
       </div>
     </details>}
   </>;
@@ -176,15 +174,15 @@ export function KerbMark({ assets }: { assets: Asset[] }) {
     setOpen(e.currentTarget.open);
     if (!e.currentTarget.open) setResponse(undefined);
   }}>
-    <summary>Kerb Mark <span>Off-hours estimates · experimental</span></summary>
+    <summary>Kerb Mark <span>{localize("Off-hours estimates · experimental")}</span></summary>
     {open && <>
       <div className="kerb-mark-choices">
         {options.map(t => <button type="button" key={t} aria-pressed={ticker === t} onClick={() => pick(t)}>{t}</button>)}
-        <button type="button" aria-label="Refresh mark" title="Refresh mark" disabled={result === undefined}
-          onClick={() => reload(n => n + 1)}><RefreshCw size={15} aria-hidden/><span>Refresh mark</span></button>
+        <button type="button" aria-label={localize("Refresh mark")} title={localize("Refresh mark")} disabled={result === undefined}
+          onClick={() => reload(n => n + 1)}><RefreshCw size={15} aria-hidden/><span>{localize("Refresh mark")}</span></button>
       </div>
       {result ? <MarkReading data={result} now={now}/> :
-        <p role="status">{result === undefined ? 'Checking verified markets…' : 'Estimate unavailable. Refresh in a moment.'}</p>}
+        <p role="status">{result === undefined ? localize("Checking verified markets…") : localize("Estimate unavailable. Refresh in a moment.")}</p>}
     </>}
   </details>;
 }

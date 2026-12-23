@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LockKeyhole, RefreshCw, Search, ShieldCheck, Star } from 'lucide-react';
 import { createKerbClient, type Asset, type Eligibility, type Markets, type Offer } from '../../../src/client';
@@ -108,46 +109,46 @@ export function CompareControls(p: ControlsProps) {
   return (
     <>
       <div className="deal-start">
-        <div className="desk-segments" role="group" aria-label="Direction">
+        <div className="desk-segments" role="group" aria-label={localize("Direction")}>
           {(['buy', 'sell'] as const).map(s => <button key={s} aria-pressed={p.side === s}
-            onClick={() => { if (s !== p.side) p.onSide(s); }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+            onClick={() => { if (s !== p.side) p.onSide(s); }}>{s === 'buy' ? localize("Buy") : localize("Sell")}</button>)}
         </div>
-        <button className="deal-refresh" aria-label="Refresh quotes" title="Refresh quotes"
+        <button className="deal-refresh" aria-label={localize("Refresh quotes")} title={localize("Refresh quotes")}
           disabled={p.loading} onClick={p.refresh}>
-          <RefreshCw aria-hidden="true" size={17}/><span>Refresh quotes</span>
+          <RefreshCw aria-hidden="true" size={17}/><span>{localize("Refresh quotes")}</span>
         </button>
       </div>
       <div className="deal-input">
         <div className="deal-source" data-selling={!buy}>
           <label className="deal-amount" data-size={amount.length > 10 ? 'long' : amount.length > 6 ? 'medium' : 'short'}>
             {buy && '$'}
-            <input autoComplete="off" inputMode="decimal" maxLength={32} aria-label="Comparison amount" aria-invalid={!!p.error}
+            <input autoComplete="off" inputMode="decimal" maxLength={32} aria-label={localize("Comparison amount")} aria-invalid={!!p.error}
               aria-describedby={p.error ? 'amount-error' : 'deal-unit'}
               placeholder="0" value={amount} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
               onChange={e => p.onAmount(e.target.value.replace(/,/g, ''))} />
-            <span id="deal-unit">{buy ? 'Amount in USD' : 'Amount in ' + (p.unit === 'share' ? 'shares' : p.unit)}</span>
+            <span id="deal-unit">{buy ? localize("Amount in USD") : 'Amount in ' + (p.unit === 'share' ? 'shares' : p.unit)}</span>
           </label>
-          <span className="deal-link" data-buy={buy}>{buy ? 'in' : p.unit === 'share' ? 'shares' : p.unit === 'vault share' ? 'units' : p.unit}</span>
+          <span className="deal-link" data-buy={buy}>{buy ? localize("in") : p.unit === 'share' ? localize("shares") : p.unit === 'vault share' ? localize("units") : p.unit}</span>
           <div className="deal-picker">
             <button className="deal-instrument" ref={trigger} aria-haspopup="dialog"
               aria-label={p.asset.ticker + ' ' + p.asset.name} data-length={p.asset.ticker.length > 5 ? 'long' : 'short'}
               onClick={() => { setSearch(''); setCategory('All'); setOpen(true); }}>
               <AssetLogo ticker={p.asset.ticker} /><span>{p.asset.ticker}</span><ChevronDown size={20}/>
             </button>
-            {!p.priceStatus && p.reference && <span title={'$' + p.reference}>${shortValue(p.reference,2,2)} reference</span>}
+            {!p.priceStatus && p.reference && <span title={'$' + p.reference}>${shortValue(p.reference,2,2)} {localize("reference")}</span>}
           </div>
         </div>
         {p.error ? <p id="amount-error" className="field-error" role="alert">{p.error}</p> :
-          p.priceStatus ? <p className="deal-hint" role="status">Reference price {p.priceStatus.toLowerCase()}.</p> :
-          <p className="deal-hint">Each offer uses the full amount.</p>}
+          p.priceStatus ? <p className="deal-hint" role="status">{localize("Reference price")} {p.priceStatus.toLowerCase()}.</p> :
+          <p className="deal-hint">{localize("Each offer uses the full amount.")}</p>}
       </div>
       <Dialog
         open={open}
         onOpenChange={(value) => {
           if (!value) close();
         }}
-        title="Choose an asset"
-        description="Search by name, ticker or token symbol."
+        title={localize("Choose an asset")}
+        description={localize("Search by name, ticker or token symbol.")}
       >
         <div className="market-chooser">
           <button className="picker-save" aria-pressed={saved} onClick={() => p.onStar(p.asset.ticker)}>
@@ -157,8 +158,8 @@ export function CompareControls(p: ControlsProps) {
           <label>
             <Search size={17} />
             <input
-              aria-label="Search tickers"
-              placeholder="NVDA, gold, USDY…"
+              aria-label={localize("Search tickers")}
+              placeholder={localize("NVDA, gold, USDY…")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -178,10 +179,10 @@ export function CompareControls(p: ControlsProps) {
               <button key={a.ticker} onClick={() => choose(a.ticker)}>
                 <AssetLogo ticker={a.ticker} />
                 <b>{a.ticker}</b>
-                <span>{isReference(a) ? 'Reference only · ' : ''}{a.name}</span>
+                <span>{isReference(a) ? localize("Reference only ·") : ''}{a.name}</span>
               </button>
             ))}
-            {!rows.length && <p>{category === 'Saved' ? 'No matching saved assets.' : 'No matching assets.'}</p>}
+            {!rows.length && <p>{category === 'Saved' ? localize("No matching saved assets.") : localize("No matching assets.")}</p>}
           </div>
         </div>
       </Dialog>
@@ -209,13 +210,13 @@ export function OtherRows({
   if (loading && !data)
     return (
       <p className="quote-pending" role="status">
-        Checking other markets…
+        {localize("Checking other markets…")}
       </p>
     );
   if (failed)
     return (
       <p className="quote-pending" role="status">
-        Other markets unavailable. Try refreshing.
+        {localize("Other markets unavailable. Try refreshing.")}
       </p>
     );
   if (!data) return null;
@@ -258,12 +259,12 @@ export function OtherDetails({
   buy: boolean;
 }) {
   const r = offer.result;
-  if (!r || !(Date.parse(r.expiresAt) > now)) return <p className="quote-status">Refresh for a current estimate.</p>;
+  if (!r || !(Date.parse(r.expiresAt) > now)) return <p className="quote-status">{localize("Refresh for a current estimate.")}</p>;
   return (
     <>
       <div className="receive-box">
         <span>
-          {buy ? 'Estimated output' : 'You sell'} <small>{offer.network}</small>
+          {buy ? localize("Estimated output") : localize("You sell")} <small>{offer.network}</small>
         </span>
         <strong className="estimated-output">
           {compactDecimal(decimal(r.tokens), 8)} <small>{offer.symbol}</small>
@@ -279,43 +280,43 @@ export function OtherDetails({
       <div className="dashboard-disclosure market-disclosure">
         <dl className="quote-details">
           <div>
-            <dt>Source</dt>
+            <dt>{localize("Source")}</dt>
             <dd>{offer.source}</dd>
           </div>
           <div>
-            <dt>Quote time</dt>
+            <dt>{localize("Quote time")}</dt>
             <dd>{new Date(r.observedAt).toLocaleTimeString()}</dd>
           </div>
           <div>
-            <dt>Price per {unit}</dt>
+            <dt>{localize("Price per")} {unit}</dt>
             <dd>{decimal(r.price)} {quoteCurrency(offer)}</dd>
           </div>
           <div>
-            <dt>Network fee</dt>
-            <dd>{r.gasUsd === null ? 'Unavailable' : decimal(r.gasUsd) + ' USD'}</dd>
+            <dt>{localize("Network fee")}</dt>
+            <dd>{r.gasUsd === null ? localize("Unavailable") : decimal(r.gasUsd) + ' USD'}</dd>
           </div>
           {unit === 'share' && (
             <div>
-              <dt>Shares per token</dt>
+              <dt>{localize("Shares per token")}</dt>
               <dd>{r.multiplier}</dd>
             </div>
           )}
           <div>
-            <dt>Exact output</dt>
+            <dt>{localize("Exact output")}</dt>
             <dd>
               {r.output} {buy ? unit : quoteCurrency(offer)}
             </dd>
           </div>
           <div>
-            <dt>Exact token units</dt>
+            <dt>{localize("Exact token units")}</dt>
             <dd>{r.tokens}</dd>
           </div>
           <div>
-            <dt>Token address</dt>
+            <dt>{localize("Token address")}</dt>
             <dd>{offer.address}</dd>
           </div>
         </dl>
-        <p>Venue fees are included. Network costs are separate. No funds move between chains.</p>
+        <p>{localize("Venue fees are included. Network costs are separate. No funds move between chains.")}</p>
       </div>
     </>
   );
@@ -357,9 +358,9 @@ export function Access({
         </summary>
         <p>
           {!trade
-            ? 'This dashboard is view only. Trading is disabled.'
+            ? localize("This dashboard is view only. Trading is disabled.")
             : external
-              ? 'Only Robinhood Chain supports wallet review. Other networks are for comparison.'
+              ? localize("Only Robinhood Chain supports wallet review. Other networks are for comparison.")
               : error ||
               (!e
                 ? 'Checking access…'
@@ -375,15 +376,15 @@ export function Access({
                           ? 'Your declaration and route will be checked again before signing.'
                           : 'Wallet or trading checks are incomplete.')}
         </p>
-        {!external && e?.regionKnown && <p>Network region · {e.country}</p>}
+        {!external && e?.regionKnown && <p>{localize("Network region ·")} {e.country}</p>}
         <label>
-          Test a scenario
+          {localize("Test a scenario")}
           <select
-            aria-label="Test a scenario"
+            aria-label={localize("Test a scenario")}
             value={example}
             onChange={(event) => setExample(event.target.value)}
           >
-            <option value="">Choose an example</option>
+            <option value="">{localize("Choose an example")}</option>
             {examples.map(([name], i) => (
               <option key={name} value={i}>
                 {name}
@@ -392,7 +393,7 @@ export function Access({
           </select>
         </label>
         {example !== '' && (
-          <p role="status">Example only. {examples[Number(example)][1]} Your access is unchanged.</p>
+          <p role="status">{localize("Example only.")} {examples[Number(example)][1]} {localize("Your access is unchanged.")}</p>
         )}
       </details>
     </div>

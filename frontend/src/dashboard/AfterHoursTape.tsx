@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import './after-hours.css';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, Star, TrendingDown } from 'lucide-react';
@@ -49,10 +50,10 @@ const USDY_ASSET = extraAssets.find((item) => item.ticker === 'USDY');
 
 function ReferenceCell({ row, loading }: { row: AfterHoursTapeRow; loading: boolean }) {
   if (row.referenceStatus === 'Halted') {
-    return <span className="ah-status-pill ah-status-warn">Halted</span>;
+    return <span className="ah-status-pill ah-status-warn">{localize("Halted")}</span>;
   }
   if (row.referenceStatus === 'Stale') {
-    return <span className="ah-status-pill ah-status-muted">Stale</span>;
+    return <span className="ah-status-pill ah-status-muted">{localize("Stale")}</span>;
   }
   if (row.referenceMid) {
     return (
@@ -62,7 +63,7 @@ function ReferenceCell({ row, loading }: { row: AfterHoursTapeRow; loading: bool
     );
   }
   if (loading) {
-    return <span className="price-placeholder" aria-label="Loading reference price" />;
+    return <span className="price-placeholder" aria-label={localize("Loading reference price")} />;
   }
   return <span className="ah-muted">—</span>;
 }
@@ -163,35 +164,35 @@ export function AfterHoursTape({
   };
 
   return (
-    <section className="ah-tape" aria-label="24/7 after-hours and weekend stock tape">
+    <section className="ah-tape" aria-label={localize("24/7 after-hours and weekend stock tape")}>
       <header className="ah-banner" data-closed={session.isClosed}>
         <div className="ah-banner-copy">
           <div className="ah-live-badge" role="status">
             <span className="ah-live-dot" aria-hidden="true" />
-            <span>{session.badge}</span>
+            <span>{localize(session.badge)}</span>
           </div>
-          <h2 className="ah-headline">{session.headline}</h2>
+          <h2 className="ah-headline">{localize(session.headline)}</h2>
           <p className="ah-subtitle">
-            Watch live on-chain stock token prices vs Wall Street reference prices — updated continuously.
+            {localize("Watch live on-chain stock token prices vs Wall Street reference prices — updated continuously.")}
           </p>
         </div>
 
         <div className="ah-banner-meta">
-          <div className="ah-clock-card" aria-label={`US market clock: ${session.etClock}, ${session.countdownLabel}`}>
+          <div className="ah-clock-card" aria-label={`US market clock: ${session.etClock}, ${session.countdownLabel.replace(/^(Opens in |Closes in )/, part => localize(part))}`}>
             <div className="ah-clock-row">
               <span className="ah-clock-label">
                 <Clock3 size={14} aria-hidden="true" />
-                Wall Street · {session.sessionLabel}
+                {localize("Wall Street ·")} {localize(session.sessionLabel)}
               </span>
               <time className="ah-clock-time ah-num">{session.etClock}</time>
             </div>
             <div className="ah-countdown-row">
               <span className="ah-countdown-pill ah-num" data-closed={session.isClosed}>
-                {session.countdownLabel}
+                {session.countdownLabel.replace(/^(Opens in |Closes in )/, part => localize(part))}
               </span>
               {hasAsOf && (
                 <span className="ah-updated">
-                  Updated {relativeAge(board.asOf, activeNow)}
+                  {localize("Updated")} {relativeAge(board.asOf, activeNow)}
                 </span>
               )}
             </div>
@@ -203,10 +204,10 @@ export function AfterHoursTape({
               className="desk-outline ah-refresh-btn"
               onClick={refreshBoard}
               disabled={boardRefreshing}
-              aria-label="Refresh 24/7 live tape"
+              aria-label={localize("Refresh 24/7 live tape")}
             >
               <RefreshCw size={15} className={boardRefreshing ? 'ah-spin' : undefined} aria-hidden="true" />
-              <span>{boardRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+              <span>{boardRefreshing ? localize("Refreshing…") : localize("Refresh")}</span>
             </button>
           )}
         </div>
@@ -227,18 +228,18 @@ export function AfterHoursTape({
           <span role="status">{boardError}</span>
           {refreshBoard && (
             <button type="button" onClick={refreshBoard} disabled={boardRefreshing}>
-              {boardRefreshing ? 'Checking…' : 'Retry'}
+              {boardRefreshing ? localize("Checking…") : localize("Retry")}
             </button>
           )}
         </div>
       ) : null}
 
-      <div className="ah-spotlights" aria-label="Live tape highlights">
+      <div className="ah-spotlights" aria-label={localize("Live tape highlights")}>
         <article className="ah-card" data-accent={isRealDiscount ? 'jade' : undefined}>
           <div className="ah-card-head">
             <span className="ah-card-label">
               <TrendingDown size={14} aria-hidden="true" />
-              {isRealDiscount ? 'Best On-Chain Discount' : 'Closest to Wall Street'}
+              {isRealDiscount ? localize("Best On-Chain Discount") : localize("Closest to Wall Street")}
             </span>
           </div>
           {discountSpot ? (
@@ -255,17 +256,17 @@ export function AfterHoursTape({
               </div>
               <div className="ah-card-foot">
                 <span className="ah-num">
-                  {formatShareUsd(discountSpot.bestBuyPerShare)} on {discountSpot.bestIssuerName}
+                  {formatShareUsd(discountSpot.bestBuyPerShare)} {localize("on")} {discountSpot.bestIssuerName}
                   {discountSpot.referenceMid ? ` vs ${formatShareUsd(discountSpot.referenceMid)} ref` : ''}
                 </span>
                 <a className="ah-card-link" href={compareLink(discountSpot.ticker)}>
-                  Compare <ArrowRight size={14} aria-hidden="true" />
+                  {localize("Compare")} <ArrowRight size={14} aria-hidden="true" />
                 </a>
               </div>
             </>
           ) : (
             <p className="ah-card-empty">
-              {initialLoading ? 'Loading live on-chain discounts…' : 'No live Wall Street comparison available yet.'}
+              {initialLoading ? localize("Loading live on-chain discounts…") : localize("No live Wall Street comparison available yet.")}
             </p>
           )}
         </article>
@@ -274,7 +275,7 @@ export function AfterHoursTape({
           <div className="ah-card-head">
             <span className="ah-card-label">
               <ArrowRightLeft size={14} aria-hidden="true" />
-              Biggest Cross-Issuer Gap
+              {localize("Biggest Cross-Issuer Gap")}
             </span>
           </div>
           {gapSpot && gapSpot.gapBps !== null ? (
@@ -286,54 +287,54 @@ export function AfterHoursTape({
                   <small>{gapSpot.name}</small>
                 </div>
                 <span className="ah-card-metric ah-num" data-tone="gap">
-                  {gapSpot.gapBps.toFixed(1)} bps
+                  {gapSpot.gapBps.toFixed(1)} {localize("bps")}
                 </span>
               </div>
               <div className="ah-card-foot">
                 <span className="ah-num">
                   {gapSpot.savingsPer1k && gapSpot.savingsPer1k > 0
                     ? `Save ${formatUsdSavings(gapSpot.savingsPer1k)} per $1,000`
-                    : 'Issuers at parity'}
+                    : localize("Issuers at parity")}
                   {gapSpot.bestIssuerName ? ` · Best via ${gapSpot.bestIssuerName}` : ''}
                 </span>
                 <a className="ah-card-link" href={compareLink(gapSpot.ticker)}>
-                  Compare <ArrowRight size={14} aria-hidden="true" />
+                  {localize("Compare")} <ArrowRight size={14} aria-hidden="true" />
                 </a>
               </div>
             </>
           ) : (
             <p className="ah-card-empty">
-              {initialLoading ? 'Comparing issuers across pools…' : 'Needs two live issuers on a ticker to measure a gap.'}
+              {initialLoading ? localize("Comparing issuers across pools…") : localize("Needs two live issuers on a ticker to measure a gap.")}
             </p>
           )}
         </article>
 
         <article className="ah-card ah-card-coverage">
           <div className="ah-card-head">
-            <span className="ah-card-label">{savedOnly ? 'Live Watchlist markets' : 'Live 24/7 Markets'}</span>
+            <span className="ah-card-label">{savedOnly ? localize("Live Watchlist markets") : localize("Live 24/7 Markets")}</span>
           </div>
           <div className="ah-coverage-main">
             <strong className="ah-coverage-figure ah-num">
               {tape.activeCount}/{tape.totalCount}
             </strong>
             <div className="ah-coverage-copy">
-              <span>Robinhood Chain stocks</span>
+              <span>{localize("Robinhood Chain stocks")}</span>
               <small>
                 {tape.discountCount > 0
                   ? `${tape.discountCount} trading below Wall Street ref`
-                  : 'Continuous on-chain quotes'}
+                  : localize("Continuous on-chain quotes")}
               </small>
             </div>
           </div>
-          <div className="ah-quick-jumps" aria-label="Jump to 24/7 gold and dollar yield">
+          <div className="ah-quick-jumps" aria-label={localize("Jump to 24/7 gold and dollar yield")}>
             <a className="ah-jump-pill" href={compareLink(GOLD_ASSET?.ticker ?? 'XAU')}>
               <AssetLogo ticker="XAU" />
-              <span>Gold · XAU</span>
+              <span>{localize("Gold · XAU")}</span>
               <ArrowRight size={13} aria-hidden="true" />
             </a>
             <a className="ah-jump-pill" href={compareLink(MAPLE_ASSET?.ticker ?? 'syrupUSDC')}>
               <AssetLogo ticker="syrupUSDC" />
-              <span>Dollar Yield · syrupUSDC</span>
+              <span>{localize("Dollar Yield · syrupUSDC")}</span>
               <ArrowRight size={13} aria-hidden="true" />
             </a>
           </div>
@@ -346,9 +347,9 @@ export function AfterHoursTape({
         <button type="button" className="ah-filter-pill ah-saved" aria-pressed={savedOnly}
           onClick={() => setSavedOnly(value => !value)}>
           <Star size={16} aria-hidden="true" fill={savedOnly ? 'currentColor' : 'none'}/>
-          Watchlist only <span className="ah-filter-count ah-num">{saved.totalCount}</span>
+          {localize("Watchlist only")} <span className="ah-filter-count ah-num">{saved.totalCount}</span>
         </button>
-        <div className="ah-filters" role="group" aria-label="Filter 24/7 stock tape">
+        <div className="ah-filters" role="group" aria-label={localize("Filter 24/7 stock tape")}>
           {FILTER_TABS.map(({ key, label }) => {
             const count = filterCount(key);
             return (
@@ -359,7 +360,7 @@ export function AfterHoursTape({
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
               >
-                <span>{label}</span>
+                <span>{localize(label)}</span>
                 <span className="ah-filter-count ah-num">{count}</span>
               </button>
             );
@@ -367,40 +368,40 @@ export function AfterHoursTape({
         </div>
 
         <p className="ah-probe-note" role="status">
-          {savedOnly && <>Watchlist · {visibleRows.length} of {saved.totalCount} shown · </>}
+          {savedOnly && <>{localize("Watchlist ·")} {visibleRows.length} {localize("of")} {saved.totalCount} {localize("shown ·")} </>}
           {board?.probeUsd
-            ? `Live quotes for ~$${decimal(board.probeUsd)} per underlying share`
-            : 'Per underlying share on Robinhood Chain'}
+            ? localize('Live quotes for ~$') + decimal(board.probeUsd) + localize(' per underlying share')
+            : localize("Per underlying share on Robinhood Chain")}
         </p>
       </div>
 
       {savedOnly && !visibleRows.length ? (
         <div className="ah-empty" role="status">
-          <h3>{!watch.length ? 'Your watchlist is empty.' : !saved.totalCount ?
-            'No saved stocks on this tape.' : 'No saved stocks match this filter.'}</h3>
-          <p>{!saved.totalCount ? 'Star a stock or ETF in Overview to see it here.' :
-            'Choose another filter or show all markets.'}</p>
+          <h3>{!watch.length ? localize("Your watchlist is empty.") : !saved.totalCount ?
+            localize("No saved stocks on this tape.") : localize("No saved stocks match this filter.")}</h3>
+          <p>{!saved.totalCount ? localize("Star a stock or ETF in Overview to see it here.") :
+            localize("Choose another filter or show all markets.")}</p>
           <button type="button" className="desk-outline" onClick={() => {
             setSavedOnly(false);
             setFilter('all');
-          }}>Show all 24/7 markets</button>
+          }}>{localize("Show all 24/7 markets")}</button>
         </div>
       ) : initialLoading && !tape.rows.length ? (
         <div className="ah-empty" role="status">
-          <h3>Loading 24/7 stock tape…</h3>
-          <p>Fetching live on-chain issuer quotes and Wall Street reference prices.</p>
+          <h3>{localize("Loading 24/7 stock tape…")}</h3>
+          <p>{localize("Fetching live on-chain issuer quotes and Wall Street reference prices.")}</p>
         </div>
       ) : visibleRows.length > 0 ? (
         <div className="ah-table-wrap">
-          <table className="ah-table" aria-label="Live on-chain stock prices versus Wall Street reference">
+          <table className="ah-table" aria-label={localize("Live on-chain stock prices versus Wall Street reference")}>
             <thead>
               <tr>
-                <th scope="col">Asset</th>
-                <th scope="col" className="ah-col-right">Wall Street Ref</th>
-                <th scope="col">Best On-Chain</th>
-                <th scope="col" className="ah-col-right">vs Wall Street</th>
-                <th scope="col" className="ah-col-right">Issuer Gap</th>
-                <th scope="col" className="ah-col-right"><span className="sr-only">Action</span></th>
+                <th scope="col">{localize("Asset")}</th>
+                <th scope="col" className="ah-col-right">{localize("Wall Street Ref")}</th>
+                <th scope="col">{localize("Best On-Chain")}</th>
+                <th scope="col" className="ah-col-right">{localize("vs Wall Street")}</th>
+                <th scope="col" className="ah-col-right">{localize("Issuer Gap")}</th>
+                <th scope="col" className="ah-col-right"><span className="sr-only">{localize("Action")}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -430,9 +431,9 @@ export function AfterHoursTape({
                         </span>
                       </div>
                     ) : initialLoading ? (
-                      <span className="price-placeholder" aria-label="Loading on-chain price" />
+                      <span className="price-placeholder" aria-label={localize("Loading on-chain price")} />
                     ) : (
-                      <span className="ah-muted">Unavailable</span>
+                      <span className="ah-muted">{localize("Unavailable")}</span>
                     )}
                   </td>
                   <td data-label="vs Wall Street" className="ah-col-right">
@@ -441,15 +442,15 @@ export function AfterHoursTape({
                   <td data-label="Issuer Gap" className="ah-col-right">
                     {row.gapBps !== null ? (
                       <div className="ah-gap-cell ah-num">
-                        <strong>{row.gapBps.toFixed(1)} bps</strong>
+                        <strong>{row.gapBps.toFixed(1)} {localize("bps")}</strong>
                         <small>
                           {row.savingsPer1k && row.savingsPer1k > 0
                             ? `Save ${formatUsdSavings(row.savingsPer1k)}/$1k`
-                            : 'At parity'}
+                            : localize("At parity")}
                         </small>
                       </div>
                     ) : row.liveIssuerCount === 1 ? (
-                      <span className="ah-muted">Single issuer</span>
+                      <span className="ah-muted">{localize("Single issuer")}</span>
                     ) : (
                       <span className="ah-muted">—</span>
                     )}
@@ -460,7 +461,7 @@ export function AfterHoursTape({
                       href={compareLink(row.ticker)}
                       aria-label={`Compare ${row.ticker} issuers`}
                     >
-                      Compare <ArrowRight size={14} aria-hidden="true" />
+                      {localize("Compare")} <ArrowRight size={14} aria-hidden="true" />
                     </a>
                   </td>
                 </tr>
@@ -472,53 +473,53 @@ export function AfterHoursTape({
         <div className="ah-empty" role="status">
           <h3>
             {filter === 'discounts'
-              ? 'No on-chain discounts right now.'
+              ? localize("No on-chain discounts right now.")
               : filter === 'gaps'
-                ? 'No cross-issuer gaps available.'
+                ? localize("No cross-issuer gaps available.")
                 : filter === 'tightest'
-                  ? 'No spread data available yet.'
-                  : 'No 24/7 stock quotes available.'}
+                  ? localize("No spread data available yet.")
+                  : localize("No 24/7 stock quotes available.")}
           </h3>
           <p>
             {filter === 'discounts'
-              ? 'Every live stock token is currently trading near or above its Wall Street reference price.'
+              ? localize("Every live stock token is currently trading near or above its Wall Street reference price.")
               : filter !== 'all'
-                ? 'Switch back to all 24/7 markets to see every tracked ticker.'
-                : 'Refresh prices to check Robinhood Chain pools again.'}
+                ? localize("Switch back to all 24/7 markets to see every tracked ticker.")
+                : localize("Refresh prices to check Robinhood Chain pools again.")}
           </p>
           {filter !== 'all' ? (
             <button type="button" className="desk-outline" onClick={() => setFilter('all')}>
-              Show all 24/7 markets
+              {localize("Show all 24/7 markets")}
             </button>
           ) : refreshBoard ? (
             <button type="button" className="desk-outline" onClick={refreshBoard} disabled={boardRefreshing}>
-              {boardRefreshing ? 'Refreshing…' : 'Retry'}
+              {boardRefreshing ? localize("Refreshing…") : localize("Retry")}
             </button>
           ) : null}
         </div>
       )}
 
-      <aside className="ah-also-live" aria-label="Also live 24/7 markets">
+      <aside className="ah-also-live" aria-label={localize("Also live 24/7 markets")}>
         <div className="ah-also-head">
-          <span className="ah-also-eyebrow">Also Live 24/7</span>
-          <p>Compare tokenized gold and dollar yield across chains any hour of the week.</p>
+          <span className="ah-also-eyebrow">{localize("Also Live 24/7")}</span>
+          <p>{localize("Compare tokenized gold and dollar yield across chains any hour of the week.")}</p>
         </div>
         <div className="ah-also-cards">
           <a className="ah-also-card" href={compareLink(GOLD_ASSET?.ticker ?? 'XAU')}>
             <AssetLogo ticker="XAU" />
             <div className="ah-also-copy">
-              <strong>Gold · {GOLD_ASSET?.ticker ?? 'XAU'}</strong>
+              <strong>{localize("Gold ·")} {GOLD_ASSET?.ticker ?? 'XAU'}</strong>
               <small>PAXG vs XAUt · Paxos Gold &amp; Tether Gold</small>
             </div>
             <span className="ah-also-action">
-              Compare <ArrowRight size={14} aria-hidden="true" />
+              {localize("Compare")} <ArrowRight size={14} aria-hidden="true" />
             </span>
           </a>
 
           <div className="ah-also-card ah-also-yield">
             <AssetLogo ticker={MAPLE_ASSET?.ticker ?? 'syrupUSDC'} />
             <div className="ah-also-copy">
-              <strong>Dollar Yield · {MAPLE_ASSET?.ticker ?? 'syrupUSDC'} vs {USDY_ASSET?.ticker ?? 'USDY'}</strong>
+              <strong>{localize("Dollar Yield ·")} {MAPLE_ASSET?.ticker ?? 'syrupUSDC'} {localize("vs")} {USDY_ASSET?.ticker ?? 'USDY'}</strong>
               <small>Maple USDC vault &amp; Ondo US Dollar Yield</small>
             </div>
             <div className="ah-also-links">

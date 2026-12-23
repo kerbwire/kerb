@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowUp, ArrowUpRight, Bell, ChevronLeft, History, SquarePen, Trash2, X } from 'lucide-react';
@@ -105,29 +106,29 @@ export default function Assistant() {
           }}>
             <div className="kai-top">
               <Dialog.Title className="kai-wordmark"><img src="/media/mascot.png" alt="" className="cat"/>Kerb AI</Dialog.Title>
-              <Dialog.Description className="kai-sr">Compare tokenized shares and manage quote alerts. Questions go to Opus 5.6 via PPQ.</Dialog.Description>
+              <Dialog.Description className="kai-sr">{localize("Compare tokenized shares and manage quote alerts. Questions go to Opus 5.6 via PPQ.")}</Dialog.Description>
               <div className="kai-tools">
-                <button className="kai-icon" aria-label={past ? 'Back to chat' : 'History and alerts'} disabled={!!pending}
+                <button className="kai-icon" aria-label={past ? localize("Back to chat") : localize("History and alerts")} disabled={!!pending}
                   onClick={() => { showPast(!past); targets.dismiss(); }}>{past ? <ChevronLeft /> : <History />}</button>
-                <button className="kai-icon" aria-label="New question" onClick={() => choose(null)}><SquarePen/></button>
-                <Dialog.Close className="kai-icon" aria-label="Close Kerb AI"><X/></Dialog.Close>
+                <button className="kai-icon" aria-label={localize("New question")} onClick={() => choose(null)}><SquarePen/></button>
+                <Dialog.Close className="kai-icon" aria-label={localize("Close Kerb AI")}><X/></Dialog.Close>
               </div>
             </div>
-            <div className="kai-middle" ref={middle} role="region" aria-label="Kerb AI conversation">
+            <div className="kai-middle" ref={middle} role="region" aria-label={localize("Kerb AI conversation")}>
               {past ? <div className="kai-secondary">
-                <h2>Share alerts</h2>
+                <h2>{localize("Share alerts")}</h2>
                 {targets.rules.map(rule => <div key={targetId(rule)} className="kai-recent">
-                  <span><Description rule={rule}/><small>{rule.hit ? 'Reached · ' + new Date(rule.hit).toLocaleString() : 'Watching'}</small></span>
+                  <span><Description rule={rule}/><small>{rule.hit ? 'Reached · ' + new Date(rule.hit).toLocaleString() : localize("Watching")}</small></span>
                   <button className="kai-icon" aria-label={'Remove ' + rule.intent.ticker + ' alert'} onClick={() => targets.remove(rule)}><Trash2/></button>
                 </div>)}
-                {!targets.rules.length && <p>No share alerts yet.</p>}
-                {!!targets.rules.length && <small>Checked once a minute on a visible dashboard. {targets.temporary && 'Only available in this tab.'}</small>}
-                <h2>Recent questions</h2>
+                {!targets.rules.length && <p>{localize("No share alerts yet.")}</p>}
+                {!!targets.rules.length && <small>{localize("Checked once a minute on a visible dashboard.")} {targets.temporary && 'Only available in this tab.'}</small>}
+                <h2>{localize("Recent questions")}</h2>
                 {recent.map((item, i) => <button key={i} className="kai-recent" onClick={() => choose(item)}>
                   <span>{item.question}</span><ArrowUpRight size={17} /></button>)}
-                {!recent.length ? <p>No questions yet.</p> : <button className="kai-text" onClick={() => {
+                {!recent.length ? <p>{localize("No questions yet.")}</p> : <button className="kai-text" onClick={() => {
                   setRecent([]); setCurrent(null); setDraft(''); setError('');
-                }}>Clear questions</button>}
+                }}>{localize("Clear questions")}</button>}
               </div> : pending ? <>
                 <div className="kai-question">{pending}</div>
                 <div className="kai-reply kai-working" role="status">{status}<span aria-hidden="true">…</span></div>
@@ -139,10 +140,10 @@ export default function Assistant() {
                       refresh={() => send(current)} store={targets}/>}
                 </div>
               </> : <div className="kai-empty">
-                <h2>What are you watching?</h2>
-                <p>Give me a stock, your budget and the number of shares you want.</p>
+                <h2>{localize("What are you watching?")}</h2>
+                <p>{localize("Give me a stock, your budget and the number of shares you want.")}</p>
                 <div className="kai-starters">
-                  {examples.map(item => <button key={item} onClick={() => suggest(item)}>{item}<ArrowUpRight size={16}/></button>)}
+                  {examples.map(item => <button key={item} onClick={() => suggest(localize(item))}>{localize(item)}<ArrowUpRight size={16}/></button>)}
                 </div>
               </div>}
             </div>
@@ -153,8 +154,8 @@ export default function Assistant() {
               <form onSubmit={event => { event.preventDefault(); if (draft.trim()) void send(); }}>
                 {error && <div className="kai-error" role="alert">{error}</div>}
                 <div className="kai-field">
-                  <textarea rows={1} ref={input} maxLength={questionLimit} aria-label="Ask Kerb AI" value={draft}
-                    readOnly={!!pending} placeholder={pending ? 'One moment…' : current ? 'Ask a follow-up…' : 'Ask about a stock…'}
+                  <textarea rows={1} ref={input} maxLength={questionLimit} aria-label={localize("Ask Kerb AI")} value={draft}
+                    readOnly={!!pending} placeholder={pending ? localize("One moment…") : current ? localize("Ask a follow-up…") : localize("Ask about a stock…")}
                     onChange={event => { setDraft(event.target.value); setError(''); }}
                     onKeyDown={e => {
                       if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -163,12 +164,12 @@ export default function Assistant() {
                       }
                     }}/>
                   {/* Distinct DOM nodes prevent Stop from becoming a submit button mid-click. */}
-                  {pending ? <button key="stop" type="button" className="kai-send" aria-label="Stop"
+                  {pending ? <button key="stop" type="button" className="kai-send" aria-label={localize("Stop")}
                     onClick={event => { event.preventDefault(); setDraft(restoreDraft.current); cancel(); }}><X size={18}/></button>
-                    : <button key="send" className="kai-send" type="submit" aria-label="Send question" disabled={!draft.trim()}><ArrowUp size={20}/></button>}
+                    : <button key="send" className="kai-send" type="submit" aria-label={localize("Send question")} disabled={!draft.trim()}><ArrowUp size={20}/></button>}
                 </div>
               </form>
-              <div className="kai-note"><a href="/privacy#kerb-ai" target="_blank" rel="noreferrer">Opus 5.6 via PPQ</a> · {current?.reply.kind === 'quote' ? 'Network fees excluded' : 'Leave out private details'}</div>
+              <div className="kai-note"><a href="/privacy#kerb-ai" target="_blank" rel="noreferrer">{localize("Opus 5.6 via PPQ")}</a> · {current?.reply.kind === 'quote' ? localize("Network fees excluded") : localize("Leave out private details")}</div>
             </div>}
           </Dialog.Content>
         </Dialog.Overlay>
@@ -176,8 +177,8 @@ export default function Assistant() {
     </Dialog.Root>
     {notice && !open && <div className="kai-toast" role="status">
       <Bell size={18}/><button onClick={() => { showPast(true); setOpen(true); targets.dismiss(); }}>
-        {notice.intent.ticker} target reached · View alert</button>
-      <button aria-label="Dismiss" onClick={targets.dismiss}><X size={16}/></button>
+        {notice.intent.ticker} {localize("target reached · View alert")}</button>
+      <button aria-label={localize("Dismiss")} onClick={targets.dismiss}><X size={16}/></button>
     </div>}
   </>;
 }

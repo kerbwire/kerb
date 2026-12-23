@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { mirror } from './release-record';
 
 // Local brand paths from Simple Icons (CC0), revision 781ea2f03e98ed37c848e83d76b443eaa0165213.
@@ -24,7 +25,7 @@ type Location = 'header' | 'menu' | 'footer' | 'console';
 
 export function SocialLinks({ placement, onNavigate }: { placement: Location; onNavigate?: () => void }) {
   return (
-    <div className={`community-links community-links--${placement}`} role="group" aria-label="Kerb social links">
+    <div className={`community-links community-links--${placement}`} role="group" aria-label={localize("Kerb social links")}>
       {links.map(({ name, handle, href, path }) => (
         <a key={name} href={href} target="_blank" rel="noopener noreferrer" onClick={onNavigate}
           title={name} aria-label={`Kerb on ${name}${handle ? ' ' + handle : ''} (opens in a new tab)`}>

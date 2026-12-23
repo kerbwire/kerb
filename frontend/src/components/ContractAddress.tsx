@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { ApiConfig } from '../../../src/client';
@@ -67,14 +68,14 @@ export function ContractAddress({ config, placement }: { config?: ApiConfig | nu
       data-ca={address}
       onClick={() => void onCopy()}
       title={`Copy contract address: ${address}`}
-      aria-label={copied ? 'Contract address copied' : `Copy contract address ${address}`}
+      aria-label={copied ? localize("Contract address copied") : `Copy contract address ${address}`}
     >
-      <span className="kerb-ca-label">CA</span>
+      <span className="kerb-ca-label">{localize("CA")}</span>
       <code className="kerb-ca-value">{placement === 'hero' ? address : copied ? 'Copied' : formatContractAddress(address)}</code>
       <span className="kerb-ca-icon" aria-hidden="true">
         {copied ? <Check size={13} /> : <Copy size={13} />}
       </span>
-      <span className="sr-only" aria-live="polite">{copied ? 'Copied contract address to clipboard' : ''}</span>
+      <span className="sr-only" aria-live="polite">{copied ? localize("Copied contract address to clipboard") : ''}</span>
     </button>
   );
 }

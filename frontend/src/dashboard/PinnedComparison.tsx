@@ -1,3 +1,4 @@
+import { localize } from '../locale';
 import { useEffect, useState } from 'react';
 import { Pin } from 'lucide-react';
 import type { QuoteRequest } from '../../../src/client';
@@ -22,21 +23,21 @@ function PinTable({ pin, request, data, now }: {
   pin: Baseline; request: QuoteRequest; data?: Ranking; now: number;
 }) {
   const matches = priceChanges(pin, request, data, now);
-  if (!matches) return <p role="status">Match the pinned stock, side and size to see changes.</p>;
+  if (!matches) return <p role="status">{localize("Match the pinned stock, side and size to see changes.")}</p>;
   const perShare = pin.side === 'buy' ? 'Cost' : 'Return';
-  return <table className="pin-table" aria-label="Pinned estimates and changes since pin">
-    <thead><tr><th>Issuer and network</th><th>Pinned {perShare.toLowerCase()} / share</th>
-      <th>Change / share</th><th>Pinned gas</th><th>Gas change</th></tr></thead>
+  return <table className="pin-table" aria-label={localize("Pinned estimates and changes since pin")}>
+    <thead><tr><th>{localize("Issuer and network")}</th><th>{localize("Pinned")} {perShare.toLowerCase()} {localize("/ share")}</th>
+      <th>{localize("Change / share")}</th><th>{localize("Pinned gas")}</th><th>{localize("Gas change")}</th></tr></thead>
     <tbody>{matches.map(({ saved, change }) => {
       const available = typeof change !== 'string';
       return <tr key={saved.issuer + saved.network}>
         <th scope="row"><span className="rank-issuer"><IssuerLogo issuer={saved.issuer}/>
           <span>{saved.issuer}<small>{saved.network}</small></span></span></th>
-        <td><small>Pinned {perShare.toLowerCase()} / share</small>{money(saved.price, 4)}</td>
-        <td className="pin-change"><small>Change / share</small>{available ?
+        <td><small>{localize("Pinned")} {perShare.toLowerCase()} {localize("/ share")}</small>{money(saved.price, 4)}</td>
+        <td className="pin-change"><small>{localize("Change / share")}</small>{available ?
           <span title={stamp(change.observed)}>{money(change.price, 4, true)}</span> : <span className="pin-status">{change}</span>}</td>
-        <td><small>Pinned gas</small>{money(saved.gas, 6)}</td>
-        <td className="pin-change"><small>Gas change</small>{available ? money(change.gas, 6, true) : '—'}</td>
+        <td><small>{localize("Pinned gas")}</small>{money(saved.gas, 6)}</td>
+        <td className="pin-change"><small>{localize("Gas change")}</small>{available ? money(change.gas, 6, true) : '—'}</td>
       </tr>;
     })}</tbody>
   </table>;
@@ -78,23 +79,23 @@ export function usePinnedComparison(request: QuoteRequest, data: Ranking | undef
     } catch { setError('Browser storage unavailable. Your pin hasn’t changed.'); }
   }
   const button = <button type="button" className="pin-action" disabled={!pin && !ready}
-    title={!pin && !ready ? 'Wait for a fresh estimate with known gas' : 'One comparison on this device'}
+    title={!pin && !ready ? localize("Wait for a fresh estimate with known gas") : localize("One comparison on this device")}
     aria-expanded={open} onClick={() => pin ? setOpen(!open) : save()}>
-    <Pin size={16} aria-hidden/>{!pin ? 'Pin comparison' : open ? 'Show ranking' : 'View pin'}
+    <Pin size={16} aria-hidden/>{!pin ? localize("Pin comparison") : open ? localize("Show ranking") : localize("View pin")}
   </button>;
-  const panel = open && pin ? <section className="pin-panel" aria-label="Pinned comparison">
+  const panel = open && pin ? <section className="pin-panel" aria-label={localize("Pinned comparison")}>
     <div className="pin-heading">
-      {pin === 'invalid' ? <span>Saved comparison unreadable</span> :
+      {pin === 'invalid' ? <span>{localize("Saved comparison unreadable")}</span> :
         <div>{!matchesPin(pin, request) && <strong>{pin.ticker} · {pin.side === 'buy' ? 'Buy $' + decimal(pin.amount) : 'Sell ' + decimal(pin.amount) + ' shares'}</strong>}
-          <span>Pinned <time dateTime={new Date(pin.at).toISOString()}>{stamp(pin.at)}</time></span>
+          <span>{localize("Pinned")} <time dateTime={new Date(pin.at).toISOString()}>{stamp(pin.at)}</time></span>
         </div>}
       <div className="pin-actions">
-        <button type="button" onClick={() => save()} disabled={!ready}>Replace pin</button>
-        <button type="button" onClick={() => save(true)}>Clear pin</button>
+        <button type="button" onClick={() => save()} disabled={!ready}>{localize("Replace pin")}</button>
+        <button type="button" onClick={() => save(true)}>{localize("Clear pin")}</button>
       </div>
     </div>
     {pin !== 'invalid' && <PinTable pin={pin} request={request} data={data} now={now}/>}
-    {pin !== 'invalid' && <p>Saved on this device · Only fresh estimates with known gas were pinned.</p>}
+    {pin !== 'invalid' && <p>{localize("Saved on this device · Only fresh estimates with known gas were pinned.")}</p>}
   </section> : null;
   return { button, panel, error };
 }

@@ -1,3 +1,4 @@
+import { localize } from '../../locale';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
@@ -25,7 +26,7 @@ export function Dialog({ open, onOpenChange, title, description, children, retur
         <DialogPrimitive.Title className="dialog-title">{title}</DialogPrimitive.Title>
         <DialogPrimitive.Description className="dialog-description">{description || 'Review the details below.'}</DialogPrimitive.Description>
         {children}
-        <DialogPrimitive.Close className="dialog-close" aria-label="Close dialog"><X size={20}/></DialogPrimitive.Close>
+        <DialogPrimitive.Close className="dialog-close" aria-label={localize("Close dialog")}><X size={20}/></DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>;
