@@ -77,3 +77,19 @@
   .alert-editor li div { flex-basis:calc(100% - 36px) }
   .alert-editor li .alert-edit { margin-left:auto }
 }
+
+.alert-filters {
+  display:grid; grid-template-columns:.75fr 1.2fr 1fr 1.15fr; gap:2px; padding:3px; margin:4px 0 14px;
+  border-radius:12px; background:var(--kg-well); color:var(--kg-copy); font-size:13px;
+}
+.alert-filters button { border-radius:9px; outline-offset:-2px }
+.alert-filters button:hover { color:var(--kg-ink) }
+.alert-filters button[aria-pressed=true] { background:#38383b; color:white }
+.alert-filters strong { font-weight:600 }
+.alert-empty { display:grid; justify-items:center; padding-top:14px; border-block:1px solid var(--kg-stroke) }
+.alert-empty button { color:var(--kg-key); font-weight:550 }
+.alert-empty button:hover { text-decoration:underline }
+@media(max-width:480px) {
+  .alert-filters button { flex-direction:column; gap:1px; font-size:12px; min-height:50px }
+  .alert-filters strong { font-size:14px }
+}
