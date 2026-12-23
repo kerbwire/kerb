@@ -1,0 +1,29 @@
+.ticker-list>div[role=status], .watch-counts { display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px }
+.save-visible {
+  display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px;
+  margin-left:auto; padding:0 14px; color:var(--kg-key); border:1px solid var(--kg-stroke); border-radius:11px;
+}
+.save-visible:hover, .watch-actions button:first-child:hover { background:var(--kg-hover) }
+.dialog-content:has(.watch-review) { max-width:490px; padding:26px; overscroll-behavior:contain }
+.dialog-content:has(.watch-review) .dialog-title { font-size:24px; font-weight:550; padding-right:30px }
+.dialog-content:has(.watch-review) .dialog-description { margin:8px 0 16px; font-size:14px; line-height:1.5 }
+.watch-review { font-size:15px; font-variant-numeric:tabular-nums; line-height:1.45; min-width:0 }
+.watch-review p,.watch-counts { font-size:14px; color:var(--kg-copy); margin:12px 0 }
+.watch-review p[role=alert] { color:#ffd19c }
+.watch-review strong { font-weight:550; color:var(--kg-ink); overflow-wrap:anywhere }
+.watch-review ul {
+  list-style:none; margin:0; padding:0; max-height:min(40dvh,370px); overflow:auto;
+  overscroll-behavior:contain; border-bottom:1px solid var(--kg-stroke)
+}
+.watch-review li { display:flex; align-items:center; min-height:48px; gap:10px; border-top:1px solid var(--kg-stroke); padding:2px 4px }
+.watch-review li>svg { color:var(--kg-low); flex:none }
+.watch-actions { display:flex; gap:10px; margin-top:18px }
+.watch-actions button { min-height:46px; border-radius:12px; font-weight:550; padding:6px 14px; border:1px solid var(--kg-stroke) }
+.watch-actions button:last-child { flex:1; color:var(--kg-dark); background:var(--kg-ivory) }
+.watch-actions button:last-child:enabled:hover { background:white }
+.watch-review button:disabled { opacity:.45; cursor:default }
+@media(max-width:600px) {
+  .save-visible { margin-left:0 }
+  .dialog-content:has(.watch-review) { width:calc(100% - 24px); padding:20px 16px }
+  .watch-actions button { padding-inline:10px; font-size:14px }
+}

@@ -3,6 +3,7 @@ import { isReference, ReferenceContext } from './references';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
+import { SaveTickerList } from './SaveTickerList';
 import { tickerList } from './tickerList';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -10,7 +11,7 @@ import { ContractCheck } from './ContractCheck';
 import { Dialog } from '../components/ui/dialog';
 export { Watchlist } from './Watchlist';
 
-export function Overview({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, activity, toggleWatch }: DirectoryProps & { activity: ReactNode }) {
+export function Overview({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, activity, toggleWatch, onSave }: DirectoryProps & { activity: ReactNode; onSave?: (next: string[]) => void }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string>(groups[0]);
   const [issuer, setIssuer] = useState('All issuers');
@@ -47,11 +48,15 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
         </div>
       </Dialog>
     </div>
-    <div role="status" className="ticker-list" aria-atomic="true">{list && <>
-      <strong>{localize("Ticker list")}</strong>
-      <span>{list.matched.size} {localize("matched")}</span>
-      {list.unknown > 0 && <span>{list.unknown} {localize("unknown")}</span>}
-      {list.matched.size > filtered.length && <span>{list.matched.size - filtered.length} {localize("hidden by filters")}</span>}
+    <div className="ticker-list">{list && <>
+      <div role="status" aria-atomic="true">
+        <strong>{localize("Ticker list")}</strong>
+        <span>{list.matched.size} {localize("matched")}</span>
+        {list.unknown > 0 && <span>{list.unknown} {localize("unknown")}</span>}
+        {list.matched.size > filtered.length && <span>{list.matched.size - filtered.length} {localize("hidden by filters")}</span>}
+      </div>
+      {onSave && filtered.length > 0 && <SaveTickerList key={JSON.stringify([category,issuer,search])} visible={filtered.map(a => a.ticker)}
+        hidden={list.matched.size - filtered.length} unknown={list.unknown} watch={watch} onSave={onSave}/>}
     </>}</div>
     <div className="directory-summary">
       <div className="directory-saved">

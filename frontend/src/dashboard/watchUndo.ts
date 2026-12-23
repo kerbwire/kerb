@@ -1,13 +1,6 @@
-export type Removal = { ticker: string; order: string[] };
-type WatchStorage = Pick<Storage, 'getItem' | 'setItem'>;
-const key = 'kerb-watchlist';
+import { key, readStars, type WatchStorage } from './watchStorage';
 
-function readStars(storage: WatchStorage): string[] {
-  const raw = storage.getItem(key);
-  const list: unknown = raw === null ? [] : JSON.parse(raw);
-  if (!Array.isArray(list) || !list.every(t => typeof t === 'string')) throw new Error('Invalid watchlist');
-  return list;
-}
+export type Removal = { ticker: string; order: string[] };
 
 export function removeStar(ticker: string, storage: WatchStorage) {
   const order = readStars(storage);
