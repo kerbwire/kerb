@@ -1,9 +1,10 @@
 import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
-import { FileSpreadsheet } from 'lucide-react';
+import { FileSpreadsheet, Star } from 'lucide-react';
 import { gapDate, GapTrend } from './GapTrend';
 import { downloadGaps } from './gapCsv';
-import { dailyRanking, gapIndexSchema, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
+import { gapSelection } from './gapSelection';
+import { gapIndexSchema, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
 import { AssetLogo } from '../components/AssetLogo';
 import { compareLink } from './DirectoryControls';
 import { issuerName } from './presentation';
@@ -28,7 +29,9 @@ function GapExport({ rows }: { rows: GapIndex['rows'] }) {
   </>;
 }
 
-export function DailyGaps({ data }: { data: GapIndex }) {
+export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readonly string[] }) {
+  const [savedOnly, setSavedOnly] = useState(false);
+  const filter = useRef<HTMLButtonElement>(null);
   const days = [...new Set(data.rows.map(r => r.day))].sort().reverse();
   const [picked, pick] = useState('');
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
@@ -41,10 +44,10 @@ export function DailyGaps({ data }: { data: GapIndex }) {
     trigger.current?.focus();
   }
   const day = days.includes(picked) ? picked : days[0];
-  const ranked = dailyRanking(data.rows, day, side, sort, ticker);
+  const { baseline, ranked, selected, tickers } = gapSelection(data.rows, day, side, sort, ticker, savedOnly ? watch : undefined);
+  useEffect(() => { if (ticker !== selected) setTicker(selected); }, [ticker, selected]);
   const trend = expanded && ranked.includes(expanded) ? expanded : null;
   if (!day) return <p>{localize("No paired prices in the past seven days.")}</p>;
-  const baseline = dailyRanking(data.rows, day, side, 'discount');
   const discounts = baseline.filter(r => r.median < 0);
   const premiums = baseline.filter(r => r.median > 0);
   const edges = [discounts[0], premiums.at(-1)];
@@ -55,9 +58,15 @@ export function DailyGaps({ data }: { data: GapIndex }) {
   return <>
     <div className="daily-overview">
       <div className="daily-legend">
-        <div><span>{gapDate(day)} UTC{data.asOf.startsWith(day) && ' · so far'}</span>
+        <div role="status"><span>{gapDate(day)} UTC{data.asOf.startsWith(day) && localize(' · so far')}</span>
           <strong>{baseline.length} {baseline.length === 1 ? localize("listing") : localize("listings")}</strong>
         </div>
+        <button type="button" className="daily-saved" ref={filter} aria-pressed={savedOnly}
+          aria-label={localize('Watchlist only · Daily Gap Index')}
+          onClick={() => { expand(null); setSavedOnly(!savedOnly); }}>
+          <Star size={15} aria-hidden fill={savedOnly ? 'currentColor' : 'none'}/>
+          {localize('Watchlist only')}
+        </button>
         <div className="daily-days" role="group" aria-label={localize("Choose a UTC day")}>
           {days.slice().reverse().map(d => <button key={d} type="button" aria-pressed={day === d}
             onClick={() => { expand(null); pick(d); }}>{gapDate(d)}</button>)}
@@ -79,11 +88,11 @@ export function DailyGaps({ data }: { data: GapIndex }) {
     </div>
     <div className="daily-controls" onChange={() => expand(null)}>
       <label>{localize("UTC day")}<select value={day} onChange={e => pick(e.target.value)}>
-        {days.map(d => <option key={d} value={d}>{gapDate(d)}{data.asOf.startsWith(d) && ' · so far'}</option>)}
+        {days.map(d => <option key={d} value={d}>{gapDate(d)}{data.asOf.startsWith(d) && localize(' · so far')}</option>)}
       </select></label>
-      <label>{localize("Stock")}<select value={ticker} onChange={e => setTicker(e.target.value)}>
-        <option value="">{localize("All tickers")}</option>
-        {[...new Set(data.rows.map(r => r.ticker))].sort().map(t => <option key={t}>{t}</option>)}
+      <label>{localize("Stock")}<select value={selected} onChange={e => setTicker(e.target.value)}>
+        <option value="">{localize(savedOnly ? 'All saved' : 'All tickers')}</option>
+        {tickers.map(t => <option key={t}>{t}</option>)}
       </select></label>
       <label>{localize("Side")}<select value={side} onChange={e => setSide(e.target.value === 'buy' ? 'buy' : 'sell')}>
         <option value="buy">{localize("Buy")}</option><option value="sell">{localize("Sell")}</option>
@@ -94,7 +103,7 @@ export function DailyGaps({ data }: { data: GapIndex }) {
     </div>
     <div className="daily-export">
       <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>
-      <GapExport key={[data.asOf, day, ticker, side, sort].join(':')} rows={ranked}/>
+      <GapExport key={[data.asOf, day, selected, side, sort, savedOnly].join(':')} rows={ranked}/>
     </div>
     {trend && <GapTrend data={data} listing={trend} close={closeTrend}/>}
     {ranked.length ? <div className="daily-table" role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
@@ -106,7 +115,7 @@ export function DailyGaps({ data }: { data: GapIndex }) {
               <span className="daily-rank">{i+1}</span><AssetLogo ticker={r.ticker}/><span>{r.symbol}<small>{issuerName(r.issuer)}</small></span>
             </a>
             <button type="button" aria-expanded={trend === r} aria-controls={trend === r ? 'gap-trend' : undefined}
-              aria-label={'7-day ' + r.side + ' gap for ' + r.symbol + ' · ' + issuerName(r.issuer)}
+              aria-label={localize('7-day {side} gap for {symbol}').replace('{side}', localize(r.side)).replace('{symbol}', r.symbol) + ' · ' + issuerName(r.issuer)}
               onClick={event => {
                 trigger.current = event.currentTarget;
                 expand(trend === r ? null : r);
@@ -121,14 +130,20 @@ export function DailyGaps({ data }: { data: GapIndex }) {
           <td><time dateTime={r.last}>{r.last.slice(11, 16)}</time></td>
         </tr>)}</tbody>
       </table>
+    </div> : savedOnly ? <div className="daily-empty">
+      <p role="status">{!watch.length ? localize('Your watchlist is empty.') :
+        localize('No saved listings match these filters.')}</p>
+      <button type="button" className="daily-reset" onClick={() => {
+        expand(null); setTicker(''); setSavedOnly(false); filter.current?.focus();
+      }}>{localize('Show all tickers')}</button>
     </div> : <p role="status">{localize("No paired")} {localize(side)} {localize("prices for this selection.")}</p>}
     <details className="daily-method"><summary>{localize("How the index works")}</summary>
-      <p>{localize("Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old. Negative means a discount, positive means a premium. The overview covers all listings for the selected side. Samples can cover only part of the day. Through")} {data.asOf.slice(0, 16).replace('T', ' ')} {localize("UTC.")}</p>
+      <p>{localize("Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old. Negative means a discount, positive means a premium. The overview follows the side and Watchlist filters. The stock filter narrows the table and CSV. Samples can cover only part of the day. Through")} {data.asOf.slice(0, 16).replace('T', ' ')} {localize("UTC.")}</p>
     </details>
   </>;
 }
 
-export function DailyGapIndex() {
+export function DailyGapIndex({ watch }: { watch?: readonly string[] }) {
   const [open, setOpen] = useState(false);
   const [refresh, reload] = useState(0);
   const [data, setData] = useState<GapIndex | null>(null);
@@ -156,6 +171,6 @@ export function DailyGapIndex() {
         'Couldn’t refresh the index.' + (data ? ' Showing the last snapshot.' : '') : localize("Robinhood Chain · by issuer")}</p>
       <button type="button" disabled={busy} onClick={() => reload(n => n + 1)}>{localize("Refresh index")}</button>
     </div>
-    {data && <DailyGaps data={data}/>}
+    {data && <DailyGaps data={data} watch={watch}/>}
   </details>;
 }

@@ -341,7 +341,7 @@ export function AfterHoursTape({
         </article>
       </div>
 
-      <DailyGapIndex/>
+      <DailyGapIndex watch={watch}/>
 
       <div className="ah-controls">
         <button type="button" className="ah-filter-pill ah-saved" aria-pressed={savedOnly}

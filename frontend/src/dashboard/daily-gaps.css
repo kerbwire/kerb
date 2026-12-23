@@ -121,3 +121,17 @@
   .trend-axis::before { top:-2px; height:7px }
   .daily-listing { gap:4px }
 }
+
+.daily-legend .daily-days { margin-left:auto }
+@media(max-width:900px) {
+  .daily-legend>div:first-child { width:auto; flex-direction:column-reverse; align-items:start }
+}
+.daily-saved,.daily-reset {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  border:1px solid var(--rule-strong); border-radius:10px; padding:0 14px; min-height:44px;
+  color:var(--ink); background:var(--field); font-size:14px; font-weight:500;
+}
+.daily-saved:hover,.daily-reset:hover { background:var(--kg-hover) }
+.daily-saved[aria-pressed=true] { color:var(--kg-dark); background:var(--kg-ivory); box-shadow:var(--kg-button) }
+.daily-empty { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:12px 0; border-block:1px solid var(--rule) }
+.daily-empty p { margin:0 }
