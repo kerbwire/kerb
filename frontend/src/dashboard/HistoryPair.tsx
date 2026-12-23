@@ -59,11 +59,37 @@ export function pairNavigation(points: Observation[], [a, b]: Pair, time: number
   return { count, previous, next, latest };
 }
 
+// Cover both integer and fractional spans without changing global precision.
+// The CSV and chart must agree even when displayed values round to a tie.
+export function pairChange(base: string, second: string) {
+  const precision = base.length + second.length;
+  const Exact = precision > Decimal.precision ? Decimal.clone({ precision }) : Decimal;
+  return new Exact(second).minus(base);
+}
+
+export function pairSummary(points: readonly Observation[], [a, b]: Pair) {
+  let widest: Observation | undefined;
+  let largest = new Decimal(0);
+  if (issuer(a) !== issuer(b)) {
+    for (const point of points) {
+      const base = quote(point, a);
+      const second = quote(point, b);
+      if (!base || !second) continue;
+      const size = pairChange(base, second).abs();
+      if (!widest || size.gt(largest) || (size.eq(largest) && point.time > widest.time)) {
+        widest = point;
+        largest = size;
+      }
+    }
+  }
+  return { widest };
+}
+
 export function pairDifference(sample: Observation, [a, b]: Pair) {
   const base = quote(sample, a);
   const other = quote(sample, b);
   if (issuer(a) === issuer(b) || !base || !other) return null;
-  const change = new Decimal(other).minus(base);
+  const change = pairChange(base, other);
   const pct = change.abs().times(100).div(base);
   const sign = change.isZero() ? '' : change.isNegative() ? '−' : '+';
   const short = change.abs().gte('0.001') ? change.abs().toDecimalPlaces(4, Decimal.ROUND_HALF_UP) : change.abs();

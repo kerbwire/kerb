@@ -1,6 +1,5 @@
 import type { PremiumHistory } from '../../../src/client';
-import { Decimal } from '../../../src/normalize/units';
-import { quote, type Observation, type Pair } from './HistoryPair';
+import { pairChange, quote, type Observation, type Pair } from './HistoryPair';
 import { csvText } from './csv';
 
 const columns = [
@@ -33,10 +32,7 @@ export function pairCsv({ ticker, side, interval, keys, observations }: PairHist
     const b = quote(point, keys[1]);
     let difference = '';
     if (a && b) {
-      // Cover the full integer and fractional spans without changing global precision.
-      const Exact = a.length + b.length > Decimal.precision
-        ? Decimal.clone({ precision: a.length + b.length }) : Decimal;
-      const change = new Exact(b).minus(a);
+      const change = pairChange(a, b);
       difference = (change.gt(0) ? '+' : '') + change.toFixed();
       paired = true;
     }

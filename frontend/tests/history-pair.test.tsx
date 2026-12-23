@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { HistoryPair, changePair, initialPair, pairDifference, pairNavigation, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
+import { HistoryPair, changePair, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
 
 const keys: Pair = ['robinhood:AAPL', 'ondo:AAPLon'];
 const choices = keys.map((key,i) => ({ key, label: i ? 'Ondo GM AAPLon buy' : 'Robinhood AAPL buy', className: 'line' }));
@@ -82,4 +82,32 @@ test('coverage uses only the selected listings and the displayed range', () => {
       count: 0, latest: undefined, previous: undefined, next: undefined,
     });
   }
+});
+
+test('widest is the latest exact absolute dollar difference, independent of direction and percentage', () => {
+  const points = [sample(1, '1', '2'), sample(2, '104', '100'), sample(4, '200', '204.00'),
+    sample(3, '204', '200'), sample(5, '0', '1000'), sample(6, '10'), sample(7, 'bad', '90')];
+  for (const pair of [keys, changePair(keys, 0, keys[1])]) {
+    expect(pairSummary(points, pair).widest).toBe(points[2]);
+    expect(pairSummary(points.slice(0, 2), pair).widest).toBe(points[1]);
+  }
+  points[1].values.set('third:OTHER', { raw: '400', price: 400 });
+  expect(pairSummary(points, [keys[0], 'third:OTHER']).widest).toBe(points[1]);
+  expect(pairSummary(points, [keys[0], keys[0]]).widest).toBeUndefined();
+});
+
+test('widest uses raw decimals beyond Number, display and default arithmetic precision', () => {
+  const tail = '0'.repeat(55);
+  const points = [sample(1, '100', '101.' + tail + '2'), sample(2, '100', '101.' + tail + '1')];
+  expect(pairSummary(points, keys).widest).toBe(points[0]);
+  const tiny = [sample(1, '100', '100.000000000000000002'), sample(2, '100', '100.000000000000000001')];
+  expect(pairSummary(tiny, keys).widest).toBe(tiny[0]);
+});
+
+test('widest handles no pairs, a single pair and all equal prices', () => {
+  const points = [sample(0), sample(1, '8', '8.0'), sample(2, '9', '9'), sample(3, undefined, '999')];
+  expect(pairSummary([], keys).widest).toBeUndefined();
+  expect(pairSummary(points.slice(3), keys).widest).toBeUndefined();
+  expect(pairSummary(points.slice(0, 2), keys).widest).toBe(points[1]);
+  expect(pairSummary(points, keys).widest).toBe(points[2]);
 });

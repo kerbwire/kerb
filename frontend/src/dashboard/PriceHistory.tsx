@@ -1,10 +1,10 @@
 import { localize } from '../locale';
 import { memo, useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileSpreadsheet, MoveHorizontal } from 'lucide-react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
-import { HistoryPair, initialPair, pairDifference, pairNavigation, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
+import { HistoryPair, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
 import { HistoryRanges, type PriceWindow } from './HistoryRanges';
 import { pairCsv, type PairHistory } from './pairCsv';
 import { downloadCsv } from './csv';
@@ -179,6 +179,8 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
   const delta = pair && pairDifference(sample, pair.keys);
   const navigation = pair && pairNavigation(observations, pair.keys, time);
   const latestPair = navigation?.latest;
+  const keys = pair?.keys;
+  const summary = useMemo(() => keys && pairSummary(observations, keys), [observations, keys]);
   const primary = series.find(line => line.key !== 'reference') ?? series[0];
   const issuerSamples = new Map<string, number>();
   for (const [key, sample] of values) {
@@ -287,6 +289,14 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
           {localize("Next pair")}<ChevronRight size={16} aria-hidden/>
         </button>
       </div>
+    </div>}
+    {summary && <div className="pair-highlights">
+      <button type="button" className="pair-widest" disabled={!summary.widest}
+        aria-describedby={shade + '-widest'} aria-current={summary.widest?.time === time ? 'time' : undefined}
+        onClick={() => select(summary.widest?.time)}>
+        <MoveHorizontal size={16} aria-hidden/>{localize("Widest pair")}
+      </button>
+      <span id={shade + '-widest'}>{localize("Largest absolute USD difference per share. Latest interval on ties.")}</span>
     </div>}
   </>;
 }

@@ -57,3 +57,19 @@
   .pair-navigation button { flex:1; padding:0 4px }
   .pair-navigation .pair-export { flex:none; border:0; padding-inline:2px }
 }
+
+.pair-highlights {
+  display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--history-rule);
+  color:var(--history-muted); font-size:13px; line-height:1.4
+}
+.pair-widest {
+  display:flex; flex:none; align-items:center; justify-content:center; gap:6px; min-height:44px;
+  border-radius:10px; padding:0 12px; color:var(--history-ink); background:var(--kg-well); font-weight:500
+}
+.pair-widest:enabled:hover,.pair-widest[aria-current] { background:var(--kg-active) }
+.pair-widest:disabled { opacity:.58; cursor:default }
+@container (max-width:440px) {
+  .pair-highlights { gap:8px }
+  .pair-highlights span { font-size:12px }
+  .pair-widest { padding-inline:8px }
+}

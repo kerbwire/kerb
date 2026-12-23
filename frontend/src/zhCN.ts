@@ -673,6 +673,8 @@ export const messages: Readonly<Record<string, string>> = {
   "Includes all displayed UTC intervals and gaps": "包含显示范围内的所有 UTC 时段和缺失数据的时段",
   "Couldn’t export this pair safely. Try another selection.": "无法安全导出此配对。请尝试其他选择。",
   "Paired intervals": "配对时段",
+  "Widest pair": "最大价差",
+  "Largest absolute USD difference per share. Latest interval on ties.": "按每股美元价差的绝对值比较。并列时选择最新时段。",
   "Previous pair": "上一个配对",
   "Next pair": "下一个配对",
   "avg": "均价",
