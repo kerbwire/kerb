@@ -63,6 +63,29 @@ test('questions remain bounded and cannot carry credentials or arbitrary convers
   expect(calls).toBe(0);
 });
 
+test('direct HTTPS ingress retains same-origin validation on both comparison hosts', async () => {
+  const token = 'b'.repeat(32);
+  setEnvForTests({ ...setup, EDGE_ORIGIN_TOKEN: token, CUSTOMER_ORIGIN_ENABLED: 'true' });
+  let count = 0;
+  const app = createApp(undefined, async () => { count++; return sample; });
+  const edge = informationEdge(req => app.fetch(req), token, false);
+  function send(host: string, source: string, proto = 'https', authority = host) {
+    return edge(new Request('http://' + host + '/v1/ai', {
+      method: 'POST', body: JSON.stringify({ question }),
+      headers: { ...headers, host: authority, origin: source, 'x-forwarded-proto': proto },
+    }));
+  }
+  for (const host of ['kerbfi.com', 'www.kerbfi.com']) {
+    expect((await send(host, 'https://' + host)).status).toBe(200);
+    expect((await send(host, 'https://other.example')).status).toBe(403);
+    expect((await send(host, 'https://' + host, 'http')).status).toBe(403);
+    expect((await send(host, 'https://' + host, 'https', 'other.example')).status).toBe(403);
+  }
+  expect((await send('www.kerbfi.com', origin)).status).toBe(403);
+  expect((await send('other.example', 'https://other.example')).status).toBe(403);
+  expect(count).toBe(2);
+});
+
 test('the information edge keeps origin, region and server authentication restrictions', async () => {
   const token = 'a'.repeat(32);
   setEnvForTests({ ...setup, TRUST_GEO_HEADER: 'true', EDGE_ORIGIN_TOKEN: token });

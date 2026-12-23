@@ -72,8 +72,11 @@ export function informationEdge(origin: Origin, secret: string, behindProxy: boo
       if (country) headers.set('cf-ipcountry', country);
     }
     headers.set('x-kerb-origin-token', secret);
-    // The authenticated information proxy may terminate HTTPS before the local hop.
-    if (ai && behindProxy && url.protocol === 'http:' && ['kerbfi.com', 'www.kerbfi.com'].includes(url.host)) {
+    // On direct Railway ingress, TLS ends before the comparison server. Only
+    // restore HTTPS for our two sites. The app still checks the exact Origin.
+    const httpsIngress = behindProxy || (request.headers.get('x-forwarded-proto') === 'https'
+      && (!request.headers.has('host') || request.headers.get('host') === url.host));
+    if (ai && httpsIngress && url.protocol === 'http:' && ['kerbfi.com', 'www.kerbfi.com'].includes(url.host)) {
       url.protocol = 'https:';
     }
     const response = await origin(ai ? new Request(url, {
