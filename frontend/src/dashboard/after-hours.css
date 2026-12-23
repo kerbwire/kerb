@@ -953,3 +953,14 @@
     padding: 4px 10px; font-size: 13px; text-align: left;
   }
 }
+
+.ah-search {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px;
+  border-top:1px solid var(--rule); padding-top:16px; color:var(--soft); font-size:13px;
+}
+.ah-search .desk-search { width:min(100%,390px); min-width:0; font-size:16px }
+.ah-search strong { color:var(--ink); font-variant-numeric:tabular-nums; font-weight:550 }
+@media (max-width:600px) {
+  .ah-search .desk-search { width:100% }
+  .ah-search input::placeholder { font-size:14px }
+}

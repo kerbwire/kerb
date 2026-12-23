@@ -1,13 +1,13 @@
 import { localize } from '../locale';
 import './after-hours.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowRightLeft, Clock3, RefreshCw, Star, TrendingDown } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import { DailyGapIndex } from './DailyGapIndex';
 import { decimal } from '../live';
-import { BoardNotice, compareLink } from './DirectoryControls';
+import { BoardNotice, compareLink, SearchBox } from './DirectoryControls';
 import {
   buildAfterHoursTape,
   filterAndSortTape,
@@ -16,6 +16,7 @@ import {
   formatUsdSavings,
   getUsMarketSession,
   savedTape,
+  searchTape,
   selectTapeAssets,
   vsRefBarGeometry,
   type AfterHoursFilter,
@@ -114,6 +115,8 @@ export function AfterHoursTape({
   const fixedNow = now instanceof Date ? now.getTime() : now;
   const boardNow = useBoardClock(fixedNow === undefined ? board : null);
   const [clockNow, setClockNow] = useState(() => fixedNow ?? Date.now());
+  const [search, setSearch] = useState('');
+  const searchArea = useRef<HTMLDivElement>(null);
   const [savedOnly, setSavedOnly] = useState(false);
   const [filter, setFilter] = useState<AfterHoursFilter>('all');
 
@@ -142,7 +145,12 @@ export function AfterHoursTape({
 
   const saved = useMemo(() => savedTape(markets.rows, watch), [markets.rows, watch]);
   const tape = savedOnly ? saved : markets;
-  const visibleRows = useMemo(() => filterAndSortTape(tape.rows, filter), [tape.rows, filter]);
+  const ranked = useMemo(() => filterAndSortTape(tape.rows, filter), [tape.rows, filter]);
+  const visibleRows = useMemo(() => searchTape(ranked, search), [ranked, search]);
+  function clearSearch() {
+    setSearch('');
+    searchArea.current?.querySelector('input')?.focus();
+  }
 
   const discountSpot = tape.biggestDiscount;
   const isRealDiscount = discountSpot?.status === 'discount';
@@ -375,7 +383,22 @@ export function AfterHoursTape({
         </p>
       </div>
 
-      {savedOnly && !visibleRows.length ? (
+      <div className="ah-search" ref={searchArea}>
+        <SearchBox value={search} onChange={setSearch} label="Search live Tape table" placeholder="Ticker, company or ticker list" />
+        <span role="status" aria-atomic="true">
+          {localize("Live table only")} · <strong>{visibleRows.length} / {ranked.length}</strong> {localize("rows")}
+        </span>
+      </div>
+
+      {search.trim() && !visibleRows.length ? (
+        <div className="ah-empty" role="status">
+          <h3>{localize("No matching rows in this view.")}</h3>
+          <button type="button" className="desk-outline" onClick={clearSearch}
+            onKeyDown={event => { if (event.key === 'Escape') clearSearch(); }}>
+            {localize("Clear search")}
+          </button>
+        </div>
+      ) : savedOnly && !visibleRows.length ? (
         <div className="ah-empty" role="status">
           <h3>{!watch.length ? localize("Your watchlist is empty.") : !saved.totalCount ?
             localize("No saved stocks on this tape.") : localize("No saved stocks match this filter.")}</h3>

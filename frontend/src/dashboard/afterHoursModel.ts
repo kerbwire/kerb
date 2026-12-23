@@ -6,6 +6,7 @@ import { boardRow, decimal } from '../live';
 import { issuerName } from './presentation';
 import { referenceStatus } from './priceAvailability';
 import { isReference } from './references';
+import { tickerList } from './tickerList';
 
 export type UsMarketSessionState =
   | 'CLOSED_HOLIDAY'
@@ -532,6 +533,15 @@ export function buildAfterHoursTape(
   }
 
   return summarizeTape(rows);
+}
+
+// Search the already ranked rows, leaving the Tape summaries and filter counts intact.
+export function searchTape<T extends Pick<AfterHoursTapeRow, 'ticker' | 'name'>>(rows: T[], search: string) {
+  const list = tickerList(search, rows);
+  if (list) return rows.filter(row => list.matched.has(row.ticker));
+  const term = search.trim().replace(/^\$\s*/, '').toUpperCase();
+  if (!term || /^[,;，；\s]+$/.test(term)) return rows;
+  return rows.filter(row => row.ticker.toUpperCase().includes(term) || row.name.toUpperCase().includes(term));
 }
 
 export function savedTape(rows: AfterHoursTapeRow[], watch: readonly string[]) {
