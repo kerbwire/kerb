@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { HistoryPair, changePair, initialPair, pairDifference, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
+import { HistoryPair, changePair, initialPair, pairDifference, pairNavigation, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
 
 const keys: Pair = ['robinhood:AAPL', 'ondo:AAPLon'];
 const choices = keys.map((key,i) => ({ key, label: i ? 'Ondo GM AAPLon buy' : 'Robinhood AAPL buy', className: 'line' }));
@@ -52,4 +52,34 @@ test('rejects malformed or zero prices and leaves a missing quote visibly unpair
   expect(html).toContain('No sample');
   expect(html).toContain('No pair');
   expect(html).not.toContain('%');
+});
+
+test('pair steps skip gaps and invalid quotes in both directions without wrapping', () => {
+  const points = [sample(0), sample(1, '10', '20'), sample(2, '5'), sample(3, '0', '4'),
+    sample(4, '1e3', '9'), sample(5, '10.000000000000001', '10.000000000000002'),
+    sample(6, '12', '12'), sample(7, '12', 'NaN')];
+  for (const time of [2,3,4]) {
+    expect(pairNavigation(points, keys, time)).toEqual({
+      previous: points[1], next: points[5], latest: points[6], count: 3,
+    });
+  }
+  expect(pairNavigation(points, keys, 0).next).toBe(points[1]);
+  expect(pairNavigation(points, keys, 1).previous).toBeUndefined();
+  expect(pairNavigation(points, keys, 6).next).toBeUndefined();
+  expect(pairNavigation(points, keys, 7).previous).toBe(points[6]);
+  expect(pairNavigation(points, [keys[1], keys[0]], 5)).toEqual({
+    previous: points[1], next: points[6], latest: points[6], count: 3,
+  });
+});
+
+test('coverage uses only the selected listings and the displayed range', () => {
+  const points = [sample(1, '1', '2'), sample(2, '2'), sample(3, undefined, '3')];
+  points[1].values.set('xstocks:AAPLx', { raw: '4', price: 4 });
+  expect(pairNavigation(points, [keys[0], 'xstocks:AAPLx'], 1).next).toBe(points[1]);
+  expect(pairNavigation(points, [keys[1], 'xstocks:AAPLx'], 1).count).toBe(0);
+  for (const range of [[], points.slice(1)]) {
+    expect(pairNavigation(range, keys, 2)).toEqual({
+      count: 0, latest: undefined, previous: undefined, next: undefined,
+    });
+  }
 });

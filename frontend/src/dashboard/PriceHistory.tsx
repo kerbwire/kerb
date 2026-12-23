@@ -1,9 +1,10 @@
 import { localize } from '../locale';
 import { memo, useId, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
-import { HistoryPair, initialPair, pairDifference, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
+import { HistoryPair, initialPair, pairDifference, pairNavigation, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
 import { HistoryRanges, type PriceWindow } from './HistoryRanges';
 import './price-history.css';
 
@@ -154,8 +155,8 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
   const sample = observations[activeIndex];
   const { time, iso, values } = sample;
   const delta = pair && pairDifference(sample, pair.keys);
-  const latestPair = useMemo(() => pair && [...observations].reverse().find(point =>
-    pair.keys.every(key => point.values.has(key))), [observations, pair?.keys]);
+  const navigation = pair && pairNavigation(observations, pair.keys, time);
+  const latestPair = navigation?.latest;
   const primary = series.find(line => line.key !== 'reference') ?? series[0];
   const issuerSamples = new Map<string, number>();
   for (const [key, sample] of values) {
@@ -242,8 +243,8 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
       <div className="price-history-x" aria-hidden="true">{xTicks.map(tick => <span key={tick.x} style={{ left: `${tick.x}%`, transform: `translateX(-${tick.x}%)` }}>{tick.text}</span>)}</div>
     </div>
     <div className="issuer-sample">
-    <time className="price-history-timestamp" dateTime={iso} title={timestamp} data-inspecting={index >= 0}>
-      {pair ? plot.interval + ' avg · ' + day.format(time) + ' ' + clock.format(time) + ' UTC' : watch ? sampleTime : timestamp}
+    <time className="price-history-timestamp" aria-live={pair ? 'polite' : undefined} dateTime={iso} title={timestamp} data-inspecting={index >= 0}>
+      {pair ? plot.interval + ' ' + localize("avg") + ' · ' + day.format(time) + ' ' + clock.format(time) + ' UTC' : watch ? sampleTime : timestamp}
     </time>
     {pair && (latestPair ? latestPair.time !== time &&
       <button className="pair-latest" type="button" onClick={() => select(latestPair.time)}>{localize("Latest pair")}</button> :
@@ -252,6 +253,17 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
       {average ? localize("Gap between averages") : localize("Issuer gap")} · {gap.toFixed(3)}{localize("% across")} {inspected.length} {localize("issuers")}
     </span>}
     </div>
+    {navigation && <div className="pair-navigation" role="group" aria-label={localize("Paired intervals")}>
+      <span role="status">{localize("Paired intervals")} <strong>{navigation.count} / {observations.length}</strong></span>
+      <div>
+        <button type="button" disabled={!navigation.previous} onClick={() => select(navigation.previous?.time)}>
+          <ChevronLeft size={16} aria-hidden/>{localize("Previous pair")}
+        </button>
+        <button type="button" disabled={!navigation.next} onClick={() => select(navigation.next?.time)}>
+          {localize("Next pair")}<ChevronRight size={16} aria-hidden/>
+        </button>
+      </div>
+    </div>}
   </>;
 }
 
@@ -296,11 +308,18 @@ function PriceTable({ history, rows }: { history: PremiumHistory; rows: HistoryR
 
 const StableTable = memo(PriceTable);
 
-function IssuerChart({ history, rows, watch, recorded }: {
-  history: PremiumHistory; rows: HistoryRow[]; watch: boolean; recorded: boolean;
-}) {
+// Keep the selection while a new range loads, but never reuse its old observations.
+function useComparison() {
   const [side, chooseSide] = useState<Side>('buy');
   const [pair, choosePair] = useState<Pair | null>(null);
+  return { side, chooseSide, pair, choosePair };
+}
+
+function IssuerChart({ history, rows, watch, recorded, comparison }: {
+  history: PremiumHistory; rows: HistoryRow[]; watch: boolean; recorded: boolean;
+  comparison: ReturnType<typeof useComparison>;
+}) {
+  const { side, chooseSide, pair, choosePair } = comparison;
   const [hidden, hide] = useState<string[]>([]);
   const complete = useMemo(() => makePlot(history, rows, watch, recorded, side),
     [history, rows, watch, recorded, side]);
@@ -328,7 +347,7 @@ function IssuerChart({ history, rows, watch, recorded }: {
     <div className="issuer-history-tools">
       <div role="group" aria-label={localize("Historical quote side")}>
         {(['buy','sell'] as const).map(s => <button key={s} type="button" aria-pressed={side === s}
-          onClick={() => { if (s !== side) { chooseSide(s); hide([]); choosePair(null); } }}>{s === 'buy' ? localize("Buy") : localize("Sell")}</button>)}
+          onClick={() => { if (s !== side) { chooseSide(s); hide([]); } }}>{s === 'buy' ? localize("Buy") : localize("Sell")}</button>)}
       </div>
       {firstPair && <button className="pair-toggle" type="button" aria-pressed={!!paired}
         onClick={() => choosePair(paired ? null : firstPair)}>{paired ? localize("Close comparison") : localize("Compare two")}</button>}
@@ -350,6 +369,7 @@ function IssuerChart({ history, rows, watch, recorded }: {
 }
 
 export function PriceHistory({ history, chart }: { history: PremiumHistory | null | undefined; chart?: PriceWindow }) {
+  const comparison = useComparison();
   const recorded = !!chart;
   const data = useMemo(() => {
     if (!history?.points.length) return null;
@@ -369,17 +389,19 @@ export function PriceHistory({ history, chart }: { history: PremiumHistory | nul
     {history === undefined ? <p role="status">{localize("Loading price history…")}</p> : !history ?
       <p role="status">{localize("History unavailable.")} {chart && <button className="underline" onClick={chart.retry}>{localize("Retry")}</button>}</p>
       : !data ? <p>{localize("No history observations for this period ·")} {history.interval} {localize("interval · through")} {relativeAge(history.to)}.</p> : <>
-      <IssuerChart key={history.ticker} history={history} rows={data.rows} watch={false} recorded={recorded}/>
+      <IssuerChart key={history.ticker} history={history} rows={data.rows} watch={false} recorded={recorded} comparison={comparison}/>
       <StableTable history={history} rows={data.rows} />
     </>}
   </section>;
 }
 
-export function WatchPlot({ history }: { history: PremiumHistory }) {
-  const rows = useMemo(() => history.points.map(point => ({ point, time: Date.parse(point.t) }))
+export function WatchPlot({ history }: { history: PremiumHistory | null | undefined }) {
+  const comparison = useComparison();
+  const rows = useMemo(() => history?.points.map(point => ({ point, time: Date.parse(point.t) }))
     .sort((a,b) => b.time - a.time), [history]);
+  if (!history || !rows) return null;
   if (!rows.length) return <p role="status" className="watch-no-chart">{localize("No price samples in this range.")}</p>;
   return <div className="price-history watch-chart">
-    <IssuerChart key={history.ticker} history={history} rows={rows} watch recorded/>
+    <IssuerChart key={history.ticker} history={history} rows={rows} watch recorded comparison={comparison}/>
   </div>;
 }

@@ -20,7 +20,8 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
       <span>{localize("Issuer history")} <span>/</span> <span aria-live="polite">{since || ranges[range]}</span></span>
       <HistoryRanges range={range} select={chart.select}/>
     </div>
-    {data ? <WatchPlot key={range} history={data}/> : <div className="watch-no-chart" role="status">
+    <WatchPlot history={data}/>
+    {!data && <div className="watch-no-chart" role="status">
       {data === undefined ? localize("Loading price history…") : <>{localize("Price history unavailable.")}
         <button className="underline" onClick={retry}>{localize("Retry")}</button></>}
     </div>}

@@ -37,3 +37,20 @@
   .history-pair select { max-width:calc(100% - 13px) }
   .issuer-sample .pair-latest { margin:0 }
 }
+
+.pair-navigation {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px;
+  padding:9px 0; border-block:1px solid var(--history-rule); color:var(--history-muted); font-size:13px
+}
+.pair-navigation strong { color:var(--history-ink); font-weight:550; margin-left:4px }
+.pair-navigation>div { display:flex; gap:6px }
+.pair-navigation button {
+  display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:0 10px;
+  border:1px solid var(--history-rule); border-radius:10px; color:var(--history-ink); font-weight:500
+}
+.pair-navigation button:enabled:hover { background:var(--kg-active) }
+.pair-navigation button:disabled { color:var(--history-muted); opacity:.58; cursor:default }
+@container (max-width:445px) {
+  .pair-navigation>div { width:100% }
+  .pair-navigation button { flex:1; padding:0 4px }
+}

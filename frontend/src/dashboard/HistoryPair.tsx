@@ -39,7 +39,24 @@ export function pairTimeline(observed: Observation[], start: number, end: number
 
 function quote(sample: Observation, key: string) {
   const raw = sample.values.get(key)?.raw;
-  return raw && /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(+raw) && +raw > 0 ? raw : undefined;
+  return typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(+raw) && +raw > 0 ? raw : undefined;
+}
+
+export function pairNavigation(points: Observation[], [a, b]: Pair, time: number) {
+  let count = 0;
+  let previous: Observation | undefined;
+  let next: Observation | undefined;
+  let latest: Observation | undefined;
+  if (issuer(a) !== issuer(b)) {
+    for (const point of points) {
+      if (!quote(point, a) || !quote(point, b)) continue;
+      count++;
+      latest = point;
+      if (point.time < time) previous = point;
+      if (point.time > time && !next) next = point;
+    }
+  }
+  return { count, previous, next, latest };
 }
 
 export function pairDifference(sample: Observation, [a, b]: Pair) {
