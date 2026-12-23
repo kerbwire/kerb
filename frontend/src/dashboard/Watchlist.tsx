@@ -1,6 +1,6 @@
 import { localize } from '../locale';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Info, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Info, Plus, Search, Undo2, X } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
@@ -9,6 +9,7 @@ import { WatchPlot } from './PriceHistory';
 import { BoardNotice, Filter, useDirectoryMarks, compareLink, type DirectoryProps, extraMarket, ReferenceMark, SaveAsset, SearchBox } from './DirectoryControls';
 import { ReferenceDetail } from './ReferenceDetail';
 import { isReference } from './references';
+import { removeStar, restoreStar, type Removal } from './watchUndo';
 import { orderWatchlist, watchOrders, type WatchOrder } from './watchOrder';
 
 function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) {
@@ -34,6 +35,39 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const [searchOpen, setSearchOpen] = useState(false);
   const [order, setOrder] = useState<WatchOrder>('Saved order');
   const [selection, setSelection] = useState('');
+  const [removed, setRemoved] = useState<Removal | null>(null);
+  const [failed, setFailed] = useState(false);
+  const undo = useRef<HTMLButtonElement>(null);
+  const library = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (removed && watch.includes(removed.ticker)) {
+      setRemoved(null);
+      setFailed(false);
+    }
+  }, [removed, watch]);
+  useEffect(() => { if (removed) undo.current?.focus(); }, [removed]);
+  function toggle(ticker: string) {
+    setFailed(false);
+    if (!onSave || !watch.includes(ticker)) return toggleWatch(ticker);
+    try {
+      const { next, removal } = removeStar(ticker, localStorage);
+      onSave(next);
+      setRemoved(removal);
+    } catch { setFailed(true); }
+  }
+  function finish(restore: boolean) {
+    if (restore && removed && onSave) {
+      try { onSave(restoreStar(removed, localStorage)); }
+      catch { setFailed(true); return; }
+    }
+    setRemoved(null);
+    setFailed(false);
+    requestAnimationFrame(() => {
+      const rows = library.current?.querySelectorAll<HTMLElement>('.watch-row');
+      const row = rows && Array.from(rows).find(r => r.dataset.ticker === removed?.ticker);
+      (row?.querySelector<HTMLButtonElement>('.desk-star') ?? library.current)?.focus();
+    });
+  }
   const prices = useRef<HTMLElement>(null);
   const markFor = useDirectoryMarks({ board, boardLoading, boardError });
   function showTicker(ticker: string) {
@@ -64,10 +98,18 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const referenceOnly = asset && isReference(asset);
   const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
-  if (waiting) return <>{alertTools}<p className="watch-intro" role="status">{localize("Loading saved assets…")}</p></>;
+  const feedback = <>
+    {removed && <div className="watch-undo">
+      <span id="watch-removed" role="status">{localize('{ticker} removed from Watchlist.').replace('{ticker}', removed.ticker)}</span>
+      <button type="button" ref={undo} aria-describedby="watch-removed" onClick={() => finish(true)}><Undo2 size={16} aria-hidden/>{localize('Undo')}</button>
+      <button type="button" aria-label={localize('Dismiss')} onClick={() => finish(false)}><X size={16} aria-hidden/></button>
+    </div>}
+    {failed && <p role="alert" className="watch-intro">{localize('Couldn’t save. Check browser storage and try again.')}</p>}
+  </>;
+  if (waiting) return <>{alertTools}{feedback}<p className="watch-intro" role="status">{localize("Loading saved assets…")}</p></>;
   const count = discovering ? localize('Suggested') : saved.length + localize(' saved');
   return <section className="desk-watch">
-    <div className="watch-library">
+    <div className="watch-library" ref={library} tabIndex={-1} aria-label={localize("Watchlist")} role="group">
       <div className="watch-tools" data-open={searchOpen}>
         <div className="watch-label">
           <h2>{count}</h2>
@@ -87,18 +129,19 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
         <Filter label="Sort watchlist" values={watchOrders} value={order} onChange={value => setOrder(value as WatchOrder)}/>
         <span>{localize("Reference price")}</span>
       </div>}
+      {feedback}
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? localize("Saved assets unavailable.") : localize("Your watchlist is empty.")}</strong> {localize("Star an asset to save it here.")}
       </div>}
       <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? localize("Suggested assets") : localize("Saved assets")}>
-        {ordered.map(item => <div className="watch-row" key={item.ticker} data-active={item === asset}>
+        {ordered.map(item => <div className="watch-row" data-ticker={item.ticker} key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
             <span className="watch-symbol"><strong>{item.ticker}</strong>{item.ticker !== item.name.toUpperCase() && <small title={item.name}>{item.name}</small>}</span>
             <span className="watch-value"><ReferenceMark mark={markFor(item)}/></span>
           </button>
-          <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggleWatch}/>
+          <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggle}/>
         </div>)}
       </div> : <div className="desk-empty"><h2>{localize("No matching assets.")}</h2><p>{localize("Try a different search.")}</p>
         <button className="desk-outline" onClick={() => setSearch('')}>{localize("Clear search")}</button></div>}

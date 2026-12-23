@@ -111,6 +111,6 @@ export function Filter({ label, value, values, onChange }: {
 
 export function SaveAsset({ ticker, saved, toggle }: { ticker: string; saved: boolean; toggle: (t: string) => void }) {
   return <button className="desk-star" onClick={() => toggle(ticker)}
-    aria-label={saved ? 'Remove ' + ticker + ' from watchlist' : 'Add ' + ticker + ' to watchlist'}
+    aria-label={localize(saved ? 'Remove {ticker} from watchlist' : 'Add {ticker} to watchlist').replace('{ticker}', ticker)}
     aria-pressed={saved}><Star size={19} aria-hidden="true" /></button>;
 }

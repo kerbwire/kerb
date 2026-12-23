@@ -118,3 +118,17 @@
   .watch-order { padding: 0 2px }
   .watch-order .desk-filter select { height: 44px }
 }
+
+.watch-undo {
+  display: flex; align-items: center; margin: 8px 0; padding: 4px 2px 4px 13px;
+  background: var(--kg-card); box-shadow: var(--kg-lip); border-radius: 12px;
+  color: var(--soft); font-size: 14px; line-height: 1.4;
+}
+.watch-undo span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.watch-undo button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 44px; min-height: 44px; color: var(--ink); padding-inline: 8px;
+  font-weight: 550; border-radius: 9px; scroll-margin-block: 100px;
+}
+.watch-undo button:hover { background: var(--kg-hover) }
+.watch-undo button:last-child { color: var(--dim) }
