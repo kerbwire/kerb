@@ -1,11 +1,13 @@
 import { localize } from '../locale';
 import { memo, useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
 import type { PremiumHistory } from '../../../src/client';
 import { decimal } from '../live';
 import { issuerName, relativeAge } from './presentation';
 import { HistoryPair, initialPair, pairDifference, pairNavigation, pairTimeline, type Observation, type Pair, type PairView } from './HistoryPair';
 import { HistoryRanges, type PriceWindow } from './HistoryRanges';
+import { pairCsv, type PairHistory } from './pairCsv';
+import { downloadCsv } from './csv';
 import './price-history.css';
 
 const minute = 60_000;
@@ -142,7 +144,27 @@ function makePlot(history: PremiumHistory, rows: HistoryRow[], watch = false, re
 
 const watchCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 type Trace = Plot['series'][number];
-function HistoryPlot({ plot, watch, lines, toggle, pair }: {
+function PairExport({ history, disabled }: { history: PairHistory; disabled: boolean }) {
+  const [failed, setFailed] = useState(false);
+  function download() {
+    try {
+      const csv = pairCsv(history);
+      if (csv) downloadCsv(csv, 'kerb-pair-' + history.side + '-' + history.interval + '.csv');
+      setFailed(!csv);
+    } catch { setFailed(true); }
+  }
+  return <>
+    <button type="button" className="pair-export" disabled={disabled} onClick={download}
+      aria-label={localize("Export CSV for selected pair")}
+      title={disabled ? localize("No paired intervals in this range") : localize("Includes all displayed UTC intervals and gaps")}>
+      <FileSpreadsheet size={16} aria-hidden/>{localize("Export CSV")}
+    </button>
+    {failed && <p role="alert">{localize("Couldn’t export this pair safely. Try another selection.")}</p>}
+  </>;
+}
+
+function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
+  ticker: string; side: Side;
   pair?: PairView;
   plot: Plot; watch: boolean; lines: Trace[]; toggle: (key: string) => void;
 }) {
@@ -253,8 +275,10 @@ function HistoryPlot({ plot, watch, lines, toggle, pair }: {
       {average ? localize("Gap between averages") : localize("Issuer gap")} · {gap.toFixed(3)}{localize("% across")} {inspected.length} {localize("issuers")}
     </span>}
     </div>
-    {navigation && <div className="pair-navigation" role="group" aria-label={localize("Paired intervals")}>
+    {pair && navigation && <div className="pair-navigation" role="group" aria-label={localize("Paired intervals")}>
       <span role="status">{localize("Paired intervals")} <strong>{navigation.count} / {observations.length}</strong></span>
+      <PairExport key={JSON.stringify(pair.keys)} disabled={!navigation.count}
+        history={{ ticker, side, interval: plot.interval, keys: pair.keys, observations }}/>
       <div>
         <button type="button" disabled={!navigation.previous} onClick={() => select(navigation.previous?.time)}>
           <ChevronLeft size={16} aria-hidden/>{localize("Previous pair")}
@@ -355,7 +379,7 @@ function IssuerChart({ history, rows, watch, recorded, comparison }: {
         <button type="button" className="show-traces" onClick={() => hide([])}>{localize("Show all lines")}</button>
         : <span>{complete.series.length > 1 ? localize("Select a line to hide it") : localize("One line available")}</span>)}
     </div>
-    {plot && complete ? <HistoryPlot key={side} plot={paired ?? plot} watch={watch} lines={complete.series} toggle={toggle}
+    {plot && complete ? <HistoryPlot key={side} side={side} ticker={history.ticker} plot={paired ?? plot} watch={watch} lines={complete.series} toggle={toggle}
       pair={paired && pair ? { choices, keys: pair, select: choosePair } : undefined}/> :
       <p role="status">{watch ? localize("No price samples in this range.") : 'No reference or ' + side + ' prices for this period.'}</p>}
     <details className="issuer-history-source">

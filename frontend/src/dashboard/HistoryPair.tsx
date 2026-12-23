@@ -37,7 +37,7 @@ export function pairTimeline(observed: Observation[], start: number, end: number
   return [...points.values()].sort((a,b) => a.time - b.time);
 }
 
-function quote(sample: Observation, key: string) {
+export function quote(sample: Observation, key: string) {
   const raw = sample.values.get(key)?.raw;
   return typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(+raw) && +raw > 0 ? raw : undefined;
 }

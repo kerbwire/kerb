@@ -50,7 +50,10 @@
 }
 .pair-navigation button:enabled:hover { background:var(--kg-active) }
 .pair-navigation button:disabled { color:var(--history-muted); opacity:.58; cursor:default }
-@container (max-width:445px) {
+.pair-navigation .pair-export { margin-left:auto; color:var(--history-sage) }
+.pair-navigation p[role=alert] { order:1; flex-basis:100%; color:var(--history-ink); margin:0 }
+@container (max-width:570px) {
   .pair-navigation>div { width:100% }
   .pair-navigation button { flex:1; padding:0 4px }
+  .pair-navigation .pair-export { flex:none; border:0; padding-inline:2px }
 }
