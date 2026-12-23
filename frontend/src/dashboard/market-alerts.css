@@ -93,3 +93,11 @@
   .alert-filters button { flex-direction:column; gap:1px; font-size:12px; min-height:50px }
   .alert-filters strong { font-size:14px }
 }
+
+.alert-editor .alert-units { margin:0 0 12px }
+.alert-editor li .alert-distance { color:var(--kg-ink); font-weight:520 }
+
+/* Let the saved list shrink before the new-alert action scrolls out of view. */
+.dialog-content:has(.alert-units), .alert-editor:has(.alert-units) { display:flex; flex-direction:column }
+.alert-editor:has(.alert-units) { min-height:0 }
+.alert-editor .alert-units + ul { min-height:140px }

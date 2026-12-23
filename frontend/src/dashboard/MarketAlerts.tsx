@@ -8,6 +8,7 @@ import { Dialog } from '../components/ui/dialog';
 import { ReferenceContext } from './references';
 import { alertKey, alertValue, checkTargets, parseAlerts, saveAlert, toggleAlert,
   type AlertState, type Condition, type PriceAlert } from './alertRules';
+import { alertProgress } from './alertDistance';
 import { alertFilters, filterAlerts, type AlertFilter } from './alertFilters';
 import './market-alerts.css';
 
@@ -53,12 +54,20 @@ export function useAlertStore() {
 }
 type Store = ReturnType<typeof useAlertStore>;
 
-const amount = (value: string, gap: boolean) => {
-  const n = new Decimal(value);
+const digits = (n: Decimal, gap: boolean) => {
   const rounded = n.toDecimalPlaces(gap ? 4 : 6, Decimal.ROUND_HALF_UP);
   const display = rounded.isZero() && n.gt(0) ? n.toSignificantDigits(3) : rounded;
-  return gap ? display.toFixed() + '%' : '$' + display.toFixed();
+  return display.toFixed();
 };
+const amount = (value: string, gap: boolean) => {
+  const display = digits(new Decimal(value), gap);
+  return gap ? display + '%' : '$' + display;
+};
+function distanceLabel(condition: Condition, remaining: Decimal) {
+  const template = condition === 'gap' ? localize("Increase of {n} pp needed") :
+    condition === 'below' ? localize("Fall of ${n} needed") : localize("Rise of ${n} needed");
+  return template.replace('{n}', digits(remaining, condition === 'gap'));
+}
 const describe = (r: PriceAlert, gap = 'gap') => r.ticker + (r.condition === 'gap' ? ' ' + gap + ' ≥ ' :
   r.condition === 'above' ? ' ≥ ' : ' ≤ ') + (r.condition === 'gap' ? r.target + '%' : '$' + r.target);
 
@@ -188,10 +197,13 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
               {localize(status)} <strong>{counts[status]}</strong>
             </button>)}
           </div>
+          {visible.some(rule => !rule.paused && !rule.hit) &&
+            <p className="alert-units">{localize("Moves to target use USD for prices and percentage points (pp) for buy gaps.")}</p>}
           {visible.length ? <ul key={filter} aria-label={localize("Saved alerts")}>{visible.map(rule => {
             const label = describe(rule, localize("gap"));
             const stock = choices.find(a => a.ticker === rule.ticker && a.isin === rule.isin);
             const reading = stock && alertValue(stock, rule.condition, board, prices, now);
+            const progress = alertProgress(rule, reading);
             const action = rule.hit ? 'Rearm' : rule.paused ? 'Resume' : 'Pause';
             return <li key={rule.id} data-reached={!!rule.hit}>
               <AssetLogo ticker={rule.ticker}/>
@@ -200,8 +212,11 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
                 <small>{rule.hit ? localize("Reached") + ' ' + amount(rule.hit.value, rule.condition === 'gap') + ' · ' +
                   new Date(rule.hit.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) :
                   rule.paused ? localize("Paused") : !stock ? localize("Listing unavailable") :
-                    !reading || (rule.after && Date.parse(reading.at) <= Date.parse(rule.after)) ? localize("Waiting for prices") :
-                      localize(rule.condition === 'gap' ? "Buy gap" : "Price") + ' ' + amount(reading.value.toFixed(), rule.condition === 'gap')}</small>
+                    !progress ? localize("Waiting for prices") :
+                      localize(rule.condition === 'gap' ? "Buy gap" : "Price") + ' ' + amount(progress.value.toFixed(), rule.condition === 'gap')}</small>
+                {progress?.remaining && <small className="alert-distance">
+                  {distanceLabel(rule.condition, progress.remaining)}
+                </small>}
               </div>
               <button className="alert-edit" type="button" aria-label={localize("Edit") + ' ' + label} title={localize("Edit alert")}
                 onClick={() => {

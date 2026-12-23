@@ -1,3 +1,4 @@
+import { alertProgress } from '../src/dashboard/alertDistance';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Asset, Board, ReferencePrice } from '../../src/client';
@@ -123,4 +124,38 @@ test('edits preserve a later observed timestamp if the local clock is behind', (
   const later = new Date(now + 2000).toISOString();
   const result = saveAlert(state, target, stock, 'above', '10', now, later);
   expect(result).toMatchObject({ rules: [{ ...target, target: '10', after: later }] });
+});
+
+test('remaining moves use the eligible USD and percentage point readings without rounding first', () => {
+  const board = snapshot();
+  const priceReading = alertValue(stock, 'above', board, {}, now);
+  const gapReading = alertValue(stock, 'gap', board, {}, now);
+  expect(alertProgress({ ...target, target: '101' }, priceReading)?.remaining?.toFixed()).toBe('0.9999');
+  expect(alertProgress({ ...target, condition: 'below', target: '99' }, priceReading)?.remaining?.toFixed()).toBe('1.0001');
+  expect(alertProgress({ ...gap, target: '2' }, gapReading)?.remaining?.toFixed()).toBe('0.75');
+  expect(alertProgress({ ...gap, target: '1.25000001' }, gapReading)?.remaining?.toFixed()).toBe('0.00000001');
+  const reference = alertValue(priceOnly, 'below', null, { AAPL: price }, now);
+  expect(alertProgress({ ...target, condition: 'below', target: '100.00009999' }, reference)?.remaining?.toFixed()).toBe('0.00000001');
+});
+
+test('at and beyond every threshold, there is no remaining distance even before the hit is saved', () => {
+  for (const rule of [target, { ...target, condition: 'below' as const }, gap]) {
+    const reading = alertValue(stock, rule.condition, snapshot(), {}, now);
+    expect(alertProgress(rule, reading)?.remaining).toBeNull();
+    expect(alertProgress({ ...rule, target: rule.condition === 'below' ? '101' : '1' }, reading)?.remaining).toBeNull();
+  }
+});
+
+test('only active alerts with eligible observations newer than the edit or rearm can show progress', () => {
+  const rule = { ...gap, target: '2' };
+  const reading = alertValue(stock, 'gap', snapshot(), {}, now);
+  expect(alertProgress({ ...rule, paused: true }, reading)).toBeNull();
+  expect(alertProgress({ ...rule, hit: { value: '2', at, read: true } }, reading)).toBeNull();
+  expect(alertProgress(rule, undefined)).toBeNull();
+  expect(alertProgress(rule, alertValue(stock, 'gap', snapshot(), {}, now + 100_000))).toBeNull();
+  const board = snapshot();
+  board.rows[0].listings.pop();
+  expect(alertProgress(rule, alertValue(stock, 'gap', board, {}, now))).toBeNull();
+  for (const after of [at, new Date(now).toISOString()]) expect(alertProgress({ ...rule, after }, reading)).toBeNull();
+  expect(alertProgress({ ...rule, after: new Date(now - 1001).toISOString() }, reading)?.remaining?.gt(0)).toBeTrue();
 });
