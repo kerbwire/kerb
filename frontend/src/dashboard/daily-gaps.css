@@ -135,3 +135,11 @@
 .daily-saved[aria-pressed=true] { color:var(--kg-dark); background:var(--kg-ivory); box-shadow:var(--kg-button) }
 .daily-empty { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:12px 0; border-block:1px solid var(--rule) }
 .daily-empty p { margin:0 }
+
+.daily-controls .daily-minimum select { min-height:44px }
+@media(max-width:900px) {
+  .daily-controls .daily-minimum {
+    grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+    border-top:1px solid var(--rule); padding-top:10px;
+  }
+}

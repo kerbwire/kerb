@@ -34,8 +34,8 @@ export function gapTrend(data: GapIndex, listing: DailyGap) {
   return { days, change, scale: Math.max(0, ...observed.map(r => Math.abs(r.median))) || 1 };
 }
 
-export function GapTrend({ data, listing, close }: {
-  data: GapIndex; listing: DailyGap; close: () => void;
+export function GapTrend({ data, listing, close, minimum = 0 }: {
+  data: GapIndex; listing: DailyGap; close: () => void; minimum?: number;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -52,6 +52,7 @@ export function GapTrend({ data, listing, close }: {
       </div>
       <button type="button" aria-label={localize("Close gap trend")} onClick={close}><X size={18} aria-hidden/></button>
     </header>
+    {minimum > 0 && <p>{localize("The seven-day view includes days below the sample minimum.")}</p>}
     <div className="trend-change">
       {change ? <>{localize("Median change ·")} {gapDate(change.from)} {localize("to")} {gapDate(change.to)}
         <strong>{change.bps} {localize("bps")}</strong></> : localize("Median change needs two days with samples.")}

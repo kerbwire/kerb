@@ -36,6 +36,8 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
   const [picked, pick] = useState('');
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [sort, setSort] = useState<'discount' | 'premium'>('discount');
+  const [minimum, setMinimum] = useState(0);
+  const sampleFilter = useRef<HTMLSelectElement>(null);
   const [ticker, setTicker] = useState('');
   const [expanded, expand] = useState<DailyGap | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -44,7 +46,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
     trigger.current?.focus();
   }
   const day = days.includes(picked) ? picked : days[0];
-  const { baseline, ranked, selected, tickers } = gapSelection(data.rows, day, side, sort, ticker, savedOnly ? watch : undefined);
+  const { baseline, ranked, selected, tickers } = gapSelection(data.rows, day, side, sort, ticker, savedOnly ? watch : undefined, minimum);
   useEffect(() => { if (ticker !== selected) setTicker(selected); }, [ticker, selected]);
   const trend = expanded && ranked.includes(expanded) ? expanded : null;
   if (!day) return <p>{localize("No paired prices in the past seven days.")}</p>;
@@ -100,12 +102,18 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
       <label>{localize("Sort by")}<select value={sort} onChange={e => setSort(e.target.value === 'discount' ? 'discount' : 'premium')}>
         <option value="discount">{localize("Discount first")}</option><option value="premium">{localize("Premium first")}</option>
       </select></label>
+      <label className="daily-minimum">{localize("Minimum samples")}
+        <select ref={sampleFilter} value={minimum} onChange={e => setMinimum(Number(e.target.value))}>
+          <option value={0}>{localize("Any")}</option>
+          {[5, 30, 60].map(n => <option key={n} value={n}>{n}+</option>)}
+        </select>
+      </label>
     </div>
     <div className="daily-export">
       <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>
-      <GapExport key={[data.asOf, day, selected, side, sort, savedOnly].join(':')} rows={ranked}/>
+      <GapExport key={[data.asOf, day, selected, side, sort, savedOnly, minimum].join(':')} rows={ranked}/>
     </div>
-    {trend && <GapTrend data={data} listing={trend} close={closeTrend}/>}
+    {trend && <GapTrend data={data} listing={trend} minimum={minimum} close={closeTrend}/>}
     {ranked.length ? <div className="daily-table" role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
       <table>
         <thead><tr><th>{localize("Listing")}</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
@@ -130,6 +138,11 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
           <td><time dateTime={r.last}>{r.last.slice(11, 16)}</time></td>
         </tr>)}</tbody>
       </table>
+    </div> : minimum > 0 ? <div className="daily-empty">
+      <p role="status">{localize("No listings match these filters.")}</p>
+      <button type="button" className="daily-reset" onClick={() => {
+        expand(null); setMinimum(0); sampleFilter.current?.focus();
+      }}>{localize("Clear sample minimum")}</button>
     </div> : savedOnly ? <div className="daily-empty">
       <p role="status">{!watch.length ? localize('Your watchlist is empty.') :
         localize('No saved listings match these filters.')}</p>
@@ -138,7 +151,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
       }}>{localize('Show all tickers')}</button>
     </div> : <p role="status">{localize("No paired")} {localize(side)} {localize("prices for this selection.")}</p>}
     <details className="daily-method"><summary>{localize("How the index works")}</summary>
-      <p>{localize("Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old. Negative means a discount, positive means a premium. The overview follows the side and Watchlist filters. The stock filter narrows the table and CSV. Samples can cover only part of the day. Through")} {data.asOf.slice(0, 16).replace('T', ' ')} {localize("UTC.")}</p>
+      <p>{localize("Robinhood Chain · before fees and gas. Each minute counts once with a reference under 90 seconds old. Negative means a discount, positive means a premium. The overview follows the side, Watchlist and minimum samples filters. The minimum applies to each listing on the selected UTC day. The stock filter narrows the table and CSV. Samples can cover only part of the day. Through")} {data.asOf.slice(0, 16).replace('T', ' ')} {localize("UTC.")}</p>
     </details>
   </>;
 }
@@ -168,7 +181,7 @@ export function DailyGapIndex({ watch }: { watch?: readonly string[] }) {
     <summary>{localize("Daily Gap Index")}<span>{localize("7 days · by issuer")}</span></summary>
     <div className="daily-status">
       <p role="status">{busy ? localize("Loading daily prices…") : failed ?
-        'Couldn’t refresh the index.' + (data ? ' Showing the last snapshot.' : '') : localize("Robinhood Chain · by issuer")}</p>
+        localize(data ? "Couldn’t refresh the index. Showing the last snapshot." : "Couldn’t refresh the index.") : localize("Robinhood Chain · by issuer")}</p>
       <button type="button" disabled={busy} onClick={() => reload(n => n + 1)}>{localize("Refresh index")}</button>
     </div>
     {data && <DailyGaps data={data} watch={watch}/>}
