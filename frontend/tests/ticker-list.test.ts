@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { tickerList } from '../src/dashboard/tickerList';
+import { reviewTickerList, tickerList, unknownPreview } from '../src/dashboard/tickerList';
 
 const assets = ['AAPL', 'AA', 'BRK.B', 'syrupUSDC'].map(ticker => ({ ticker }));
 
@@ -19,4 +19,27 @@ test('unmatched names, aliases and invalid tokens contribute only a unique count
   expect(tickerList('Apple, $APPLE, AAPLon, US0378331005, <img>, AAPL', assets))
     .toEqual({ matched: new Set(['AAPL']), unknown: 4 });
   expect(tickerList('$$AA; $,BRK', assets)).toEqual({ matched: new Set(), unknown: 3 });
+});
+
+test('review preserves first input order, counts extra occurrences and keeps unknowns local', () => {
+  const query = ' $brk.b； ;foo-Bar，$FOO-BAR, AA; $aa;AA; $; $, syrupusdc';
+  const list = reviewTickerList(query, assets)!;
+  expect(list.entries).toEqual([
+    { input: '$brk.b', ticker: 'BRK.B' }, { input: 'foo-Bar' }, { input: 'AA', ticker: 'AA' },
+    { input: '$' }, { input: 'syrupusdc', ticker: 'syrupUSDC' },
+  ]);
+  expect(list.repeated).toBe(4);
+  expect(list.unknown).toBe(2);
+  expect([...list.matched]).toEqual(['AA', 'BRK.B', 'syrupUSDC']);
+  expect(reviewTickerList(query, [...assets, { ticker: 'FOO-BAR' }])?.unknown).toBe(1);
+  expect(tickerList(query, assets)).toEqual({ matched: list.matched, unknown: 2 });
+  expect(reviewTickerList(' ；， ', assets)).toBeNull();
+});
+
+test('only unknown display text is shortened, with control characters made visible', () => {
+  expect(unknownPreview('a\u202Eb\u0000')).toBe('a�b�');
+  expect(unknownPreview('🌕'.repeat(33))).toBe('🌕'.repeat(32) + '…');
+  const input = 'x'.repeat(10000);
+  expect(reviewTickerList(input + ',' + input + 'a, AA', assets)?.entries.length).toBe(3);
+  expect(unknownPreview(input)).toBe('x'.repeat(32) + '…');
 });

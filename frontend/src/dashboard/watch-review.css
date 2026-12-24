@@ -43,3 +43,14 @@
 @container (max-width:335px) {
   .watch-order:has(.watch-reorder)>span { display:none }
 }
+
+.review-list { min-height:44px; padding:0 8px; color:var(--kg-key); font-weight:550 }
+.review-list:hover { text-decoration:underline }
+.list-review li>span { font-size:13px; color:var(--kg-copy); flex:none }
+.list-review li>span:first-child { min-width:2ch; color:var(--kg-low) }
+.list-review li>span:last-child { margin-left:auto; max-width:45%; text-align:right }
+.list-review strong { min-width:0 }
+.review-pages { display:flex; align-items:center; justify-content:space-between; margin-top:8px; font-size:14px }
+.review-pages button { width:44px; height:44px; display:grid; place-items:center; background:var(--kg-well); border-radius:10px }
+.review-pages button[aria-disabled=true] { opacity:.45; cursor:default }
+.review-pages button[aria-disabled=false]:hover { background:var(--kg-active) }

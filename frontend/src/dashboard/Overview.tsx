@@ -4,7 +4,8 @@ import { useContext, useRef, useState, type ReactNode } from 'react';
 import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
 import { SaveTickerList } from './SaveTickerList';
-import { tickerList } from './tickerList';
+import { ListReview } from './ListReview';
+import { reviewTickerList } from './tickerList';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import { ContractCheck } from './ContractCheck';
@@ -21,7 +22,7 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   const markFor = useDirectoryMarks({ board, boardLoading, boardError });
   const expanded = assets.some(isReference);
   const issuers = ['All issuers', ...(expanded ? ['Issuer quotes', 'Reference only'] : []), ...new Set(assets.flatMap(marketIssuers))];
-  const list = tickerList(search, assets);
+  const list = reviewTickerList(search, assets);
   const term = search.replace(/^[,;，；\s]+$/, '');
   const isin = term.trim().toUpperCase();
   const filtered = assets.filter(a => (list ? list.matched.has(a.ticker) : matchesAsset(a,term) || (isin && a.isin === isin)) &&
@@ -29,7 +30,8 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
     (issuer === issuers[0] || (issuer === 'Reference only' ? isReference(a)
       : issuer === 'Issuer quotes' ? !isReference(a) : marketIssuers(a).includes(issuer))));
   const saved = watch.filter(t => assets.some(a => a.ticker === t));
-  const clear = () => { setSearch(''); setCategory(groups[0]); setIssuer(issuers[0]); };
+  const clearFilters = () => { setCategory(groups[0]); setIssuer(issuers[0]); };
+  const clear = () => { setSearch(''); clearFilters(); };
   const filters = <>
     <Filter label="Asset type" value={category} values={groups} onChange={setCategory} />
     <Filter label="Issuer" value={issuer} values={issuers} onChange={setIssuer} />
@@ -55,6 +57,7 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
         {list.unknown > 0 && <span>{list.unknown} {localize("unknown")}</span>}
         {list.matched.size > filtered.length && <span>{list.matched.size - filtered.length} {localize("hidden by filters")}</span>}
       </div>
+      <ListReview key={search} list={list} visible={new Set(filtered.map(a => a.ticker))} clearFilters={clearFilters}/>
       {onSave && filtered.length > 0 && <SaveTickerList key={JSON.stringify([category,issuer,search])} visible={filtered.map(a => a.ticker)}
         hidden={list.matched.size - filtered.length} unknown={list.unknown} watch={watch} onSave={onSave}/>}
     </>}</div>
