@@ -5,6 +5,12 @@ type Status = 'New' | 'Already saved' | 'Duplicate' | 'Unsupported';
 type Row = { label: string; status: Status };
 const symbol = /^[a-z0-9][a-z0-9._-]{0,30}$/i;
 
+export function backupEntries(text: string) {
+  if (text.length > 16_384) return null;
+  const entries = text.split(/[\s,;]+/).filter(Boolean);
+  return entries.length <= 600 ? entries : null;
+}
+
 // Only canonical symbols from the current directory can enter or leave the list.
 export function watchBackup(assets: Ticker[], watch: string[], text: string) {
   const directory = new Map(assets.filter(a => symbol.test(a.ticker)).map(a => [a.ticker.toUpperCase(), a.ticker]));
@@ -12,8 +18,8 @@ export function watchBackup(assets: Ticker[], watch: string[], text: string) {
   const existing = new Set(watch.map(t => t.toUpperCase()));
   const rows: Row[] = [];
   const additions: string[] = [];
-  const entries = text.length <= 16384 ? text.split(/[\s,;]+/).filter(Boolean) : null;
-  const tooLong = !entries || entries.length > 600;
+  const entries = backupEntries(text);
+  const tooLong = !entries;
   if (tooLong) return { saved, rows, additions, tooLong };
   const seen = new Set<string>();
   for (const entry of entries) {
