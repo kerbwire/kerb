@@ -86,9 +86,16 @@
 .alert-filters button:hover { color:var(--kg-ink) }
 .alert-filters button[aria-pressed=true] { background:#38383b; color:white }
 .alert-filters strong { font-weight:600 }
-.alert-empty { display:grid; justify-items:center; padding-top:14px; border-block:1px solid var(--kg-stroke) }
-.alert-empty button { color:var(--kg-key); font-weight:550 }
-.alert-empty button:hover { text-decoration:underline }
+.alert-search { display:grid; grid-template-columns:1fr 45%; gap:8px; margin:4px 0 8px }
+.alert-search label { display:flex; position:relative; align-items:center; min-width:0; color:var(--kg-copy) }
+.alert-search svg { position:absolute; left:10px; pointer-events:none }
+.alert-search :is(input,select) { min-height:44px; font-size:16px; padding:8px; outline-offset:1px }
+.alert-search input { padding-left:32px }
+.alert-search input::placeholder { color:var(--kg-copy) }
+.alert-search select { padding-right:0 }
+.alert-results { display:flex; justify-content:space-between; align-items:center; gap:6px; margin:-10px 0 4px }
+.alert-results button { flex:none; color:var(--kg-key); font-size:13px; font-weight:550 }
+.alert-results button:hover { text-decoration:underline }
 @media(max-width:480px) {
   .alert-filters button { flex-direction:column; gap:1px; font-size:12px; min-height:50px }
   .alert-filters strong { font-size:14px }
@@ -98,6 +105,13 @@
 .alert-editor li .alert-distance { color:var(--kg-ink); font-weight:520 }
 
 /* Let the saved list shrink before the new-alert action scrolls out of view. */
-.dialog-content:has(.alert-units), .alert-editor:has(.alert-units) { display:flex; flex-direction:column }
-.alert-editor:has(.alert-units) { min-height:0 }
-.alert-editor .alert-units + ul { min-height:140px }
+.dialog-content:has(.alert-search), .alert-editor:has(.alert-search) { display:flex; flex-direction:column }
+.alert-editor:has(.alert-search) { min-height:0 }
+.alert-editor:has(.alert-search) ul { min-height:120px }
+@media(max-width:520px) {
+  .dialog-content:has(.alert-search) { width:calc(100% - 24px); max-height:94svh; padding:16px }
+  .dialog-content:has(.alert-search) .dialog-description { margin:6px 0; font-size:13px }
+  .alert-search { grid-template-columns:1fr 138px }
+  .alert-search select { padding-left:6px }
+  .alert-editor:has(.alert-search) .alert-primary { margin-top:10px }
+}

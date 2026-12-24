@@ -38,3 +38,26 @@ test('no saved rules produces no matches or stale counts', () => {
     counts: { All: 0, Watching: 0, Paused: 0, Reached: 0 }, visible: [],
   });
 });
+
+test('ticker substrings and condition narrow counts before status without relying on the asset directory', () => {
+  const dotted = { ...gap, ticker: 'BRK.B' };
+  const dashed = { ...price, ticker: 'BRK-B', condition: 'below' as const };
+  const rules = [dotted, price, dashed, { ...dotted, hit }, { ...dotted, paused: false }];
+  const copy = structuredClone(rules);
+  expect(filterAlerts(rules, 'All', '  rK ').visible).toEqual([dotted, dashed, rules[3], rules[4]]);
+  expect(filterAlerts(rules, 'All', '-b', 'below').visible).toEqual([dashed]);
+  expect(filterAlerts(rules, 'Reached', '.b', 'gap')).toEqual({
+    counts: { All: 3, Watching: 1, Paused: 1, Reached: 1 }, visible: [rules[3]],
+  });
+  expect(filterAlerts(rules, 'All', '  ', 'above').visible).toEqual([price]);
+  expect(filterAlerts(rules, 'All', '.*').counts.All).toBe(0);
+  expect(filterAlerts(rules, 'All').visible).toEqual(copy);
+  expect(rules).toEqual(copy);
+});
+
+test('a status with no matches still shows the other counts within the ticker and condition', () => {
+  expect(filterAlerts([price, gap], 'Watching', 'aap', 'gap')).toEqual({
+    counts: { All: 1, Watching: 0, Paused: 1, Reached: 0 }, visible: [],
+  });
+  expect(filterAlerts([price, gap], 'Paused', 'no match', 'gap').counts.All).toBe(0);
+});
