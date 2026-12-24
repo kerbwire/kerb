@@ -10,19 +10,17 @@ import { decimal } from '../live';
 import { BoardNotice, compareLink, SearchBox } from './DirectoryControls';
 import {
   buildAfterHoursTape,
-  filterAndSortTape,
-  filterTapeGap,
   formatShareUsd,
   formatSignedBps,
   formatUsdSavings,
   getUsMarketSession,
   savedTape,
-  searchTape,
   selectTapeAssets,
   vsRefBarGeometry,
   type AfterHoursFilter,
   type AfterHoursTapeRow,
 } from './afterHoursModel';
+import { tapeSelection } from './tapeSelection';
 import { TapeViews } from './TapeViews';
 import { minimumGaps, tapeTabs } from './tapeViewStore';
 import { downloadTape } from './tapeCsv';
@@ -198,9 +196,9 @@ export function AfterHoursTape({
   );
 
   const saved = useMemo(() => savedTape(markets.rows, watch), [markets.rows, watch]);
-  const tape = savedOnly ? saved : markets;
-  const ranked = useMemo(() => filterAndSortTape(tape.rows, filter), [tape.rows, filter]);
-  const visibleRows = useMemo(() => filterTapeGap(searchTape(ranked, search), minimumGap), [ranked, search, minimumGap]);
+  const source = useMemo(() => ({ markets, saved }), [markets, saved]);
+  const current = useMemo(() => ({ filter, savedOnly, search, minimumGap }), [filter, savedOnly, search, minimumGap]);
+  const { tape, ranked, visibleRows } = useMemo(() => tapeSelection(source, current), [source, current]);
   function clearSearch() {
     setSearch('');
     searchArea.current?.querySelector('input')?.focus();
@@ -211,6 +209,8 @@ export function AfterHoursTape({
   const gapSpot = tape.widestGap;
   const hasAsOf = !!board?.asOf && Number.isFinite(Date.parse(board.asOf));
   const initialLoading = boardLoading && !board;
+  const previewStatus = initialLoading && !boardError ? 'loading' : !board || !hasAsOf ? 'unavailable' :
+    boardError || oldPrice(board.asOf, activeNow) ? 'stale' : 'ready';
   const detailRow = hasAsOf && expanded ? visibleRows.find(row =>
     row.ticker === expanded && Number.isFinite(row.gapBps)) : undefined;
   useEffect(() => {
@@ -424,7 +424,7 @@ export function AfterHoursTape({
             <Star size={16} aria-hidden="true" fill={savedOnly ? 'currentColor' : 'none'}/>
             {localize("Watchlist only")} <span className="ah-filter-count ah-num">{saved.totalCount}</span>
           </button>
-          <TapeViews current={{ filter, savedOnly, search, minimumGap }} apply={view => {
+          <TapeViews current={current} source={source} status={previewStatus} apply={view => {
             setExpanded(null);
             setFilter(view.filter);
             setSavedOnly(view.savedOnly);

@@ -1,3 +1,4 @@
+import { viewMatches } from '../src/dashboard/tapeSelection';
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Asset, Board, BoardListing, BoardRow } from '../../src/client';
@@ -535,5 +536,36 @@ describe('live Tape quote details', () => {
       expect(row.gapBps).toBeNull();
       expect(row.gapQuotes).toEqual([]);
     }
+  });
+});
+
+describe('saved view matches', () => {
+  const asOf = '2026-12-20T17:44:57Z';
+  const tickers = ['ZZZ','AAA','MMM','PPP','NNN','XXX'];
+  const board: Board = { asOf, probeUsd: '100', note: '', rows: tickers.map((ticker,i) =>
+    makeRow(ticker, 'Company ' + ticker, asOf, '101', i === 5 ? [] : [
+      makeListing('robinhood', ticker, { buyVsRefBps: -10 + i }),
+      makeListing('ondo', ticker + 'on', { buyPerShare: ['100.50','100.499','100','102','101'][i] }),
+    ])) };
+  const markets = buildAfterHoursTape(board, []);
+  const source = { markets, saved: savedTape(markets.rows, ['ZZZ','NNN','XXX']) };
+  const view = { filter: 'gaps' as const, savedOnly: false, search: '', minimumGap: 0 };
+
+  test('preview shows only the first three ranked tickers with exact remainder, including parity', () => {
+    expect(viewMatches(source, view)).toEqual({ count: 5, tickers: ['PPP','NNN','ZZZ'], more: 2, missing: 0 });
+    expect(viewMatches(source, { ...view, minimumGap: 50 })).toEqual({ count: 3, tickers: ['PPP','NNN','ZZZ'], more: 0, missing: 0 });
+    expect(viewMatches(source, { ...view, search: 'unknown,' })).toEqual({ count: 0, tickers: [], more: 0, missing: 0 });
+    expect(markets.rows.map(row => row.ticker)).toEqual(tickers);
+  });
+
+  test('preview follows current stars, available rows, search and tab without changing saved settings', () => {
+    const watch = { ...view, savedOnly: true, search: '$ZZZ; NNN, PPP' };
+    expect(viewMatches(source, watch).tickers).toEqual(['NNN','ZZZ']);
+    expect(viewMatches({ ...source, saved: savedTape(markets.rows, ['PPP']) }, watch).tickers).toEqual(['PPP']);
+    expect(viewMatches(source, { ...watch, filter: 'discounts' }).tickers).toEqual(['ZZZ','NNN']);
+    expect(viewMatches(source, { ...view, filter: 'all', search: 'Company X' })).toEqual({
+      count: 1, tickers: ['XXX'], more: 0, missing: 1,
+    });
+    expect(watch.search).toBe('$ZZZ; NNN, PPP');
   });
 });

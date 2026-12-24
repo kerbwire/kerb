@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { Bookmark, Trash2 } from 'lucide-react';
 import { Dialog } from '../components/ui/dialog';
 import { localize } from '../locale';
+import { viewMatches, type TapeSource } from './tapeSelection';
 import { addView, maxViews, parseViews, tapeTabs, validSearch, viewKey, writeViews, type TapeSettings, type TapeView } from './tapeViewStore';
 import './tape-views.css';
 
-type Props = { current: TapeSettings; apply: (view: TapeView) => void };
+type Preview = { source: TapeSource; status: 'ready' | 'loading' | 'unavailable' | 'stale' };
+type Props = Preview & { current: TapeSettings; apply: (view: TapeView) => void };
 const changed = 'Views changed in another tab. Reload before continuing.';
 
 function readViews() {
@@ -24,7 +26,22 @@ function summary({ filter, savedOnly, search, minimumGap }: TapeSettings) {
     validSearch(search) && search && '“' + search + '”'].filter(Boolean).join(' · ');
 }
 
-function ViewEditor({ current, apply }: Props) {
+const ViewMatches = memo(function ViewMatches({ view, source, status, id }: Preview & { view: TapeView; id: string }) {
+  if (status === 'loading' || status === 'unavailable') {
+    return <div className="view-matches" id={id}>{localize(status === 'loading' ? "Loading prices…" : "Tape unavailable")}</div>;
+  }
+  const { count, tickers, more, missing } = viewMatches(source, view);
+  return <div className="view-matches" id={id}>
+    {status === 'stale' && <span>{localize("Stale snapshot")}</span>}
+    <strong>{count} {localize(count === 1 ? "row" : "rows")}</strong>
+    <span>{count ? tickers.join(', ') : localize("No matches")}</span>
+    {more > 0 && <span>{localize("+{n} more").replace('{n}', String(more))}</span>}
+    {missing > 0 && <span>{localize("{n} without a buy quote").replace('{n}', String(missing))}</span>}
+  </div>;
+});
+
+function ViewEditor({ current, apply, source, status }: Props) {
+  const id = useId();
   const [snapshot, setSnapshot] = useState(readViews);
   const { views, raw, issue } = snapshot;
   const [name, setName] = useState('');
@@ -102,7 +119,7 @@ function ViewEditor({ current, apply }: Props) {
         {notice && <span>{localize(notice)}</span>}
       </div>
       {!views.length ? <p>{localize("No saved views yet.")}</p> : <ul>
-        {views.map(view => <li key={view.name}>
+        {views.map((view, index) => <li key={view.name}>
           <div className="view-summary"><strong>{view.name}</strong><small>{summary(view)}</small></div>
           {confirm === view.name ? <div className="view-confirm">
             <span>{localize("Remove this view?")}</span>
@@ -113,20 +130,22 @@ function ViewEditor({ current, apply }: Props) {
               {localize("Remove")}
             </button>
           </div> : <div className="view-actions">
-            <button type="button" disabled={busy || !!confirm} aria-label={localize("Apply") + ' ' + view.name}
+            <button type="button" disabled={busy || !!confirm} aria-describedby={id + '-' + index}
+              aria-label={localize("Apply") + ' ' + view.name}
               onClick={() => choose(view)}>{localize("Apply")}</button>
             <button type="button" disabled={busy || !!confirm} aria-label={localize("Remove") + ' ' + view.name}
               onClick={e => { remove.current = e.currentTarget.closest('li'); setError(''); setNotice(''); setConfirm(view.name); }}>
               <Trash2 size={16} aria-hidden/>
             </button>
           </div>}
+          <ViewMatches id={id + '-' + index} source={source} status={status} view={view}/>
         </li>)}
       </ul>}
     </>}
   </div>;
 }
 
-export function TapeViews({ current, apply }: Props) {
+export function TapeViews({ current, apply, source, status }: Props) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
@@ -136,7 +155,7 @@ export function TapeViews({ current, apply }: Props) {
     </button>
     <Dialog title={localize("Saved views")} open={open} onOpenChange={setOpen} returnFocus={trigger}
       description={localize("This browser stores the live tab, Watchlist only switch, search and minimum gap. Prices, stars and alerts stay separate. Apply a view to use it.")}>
-      <ViewEditor current={current} apply={view => { apply(view); setOpen(false); }}/>
+      <ViewEditor current={current} source={source} status={status} apply={view => { apply(view); setOpen(false); }}/>
     </Dialog>
   </>;
 }

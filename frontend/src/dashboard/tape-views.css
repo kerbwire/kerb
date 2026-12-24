@@ -32,3 +32,12 @@
   .tape-views button { padding-inline:9px }
   .view-confirm span { width:100% }
 }
+
+.view-matches {
+  display:flex; align-items:baseline; gap:3px 10px; flex-wrap:wrap; width:100%;
+  font-variant-numeric:tabular-nums; font-size:13px; color:var(--kg-copy)
+}
+.view-matches strong {
+  border-radius:6px; padding:2px 6px; background:var(--kg-well); font-weight:500; white-space:nowrap
+}
+.view-matches span:first-child { color:#ffd19c }
