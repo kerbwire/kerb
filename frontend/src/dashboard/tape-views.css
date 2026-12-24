@@ -1,0 +1,34 @@
+.ah-view-tools, .view-actions, .view-confirm, .view-status { display:flex; align-items:center; gap:8px }
+.ah-view-tools { flex-wrap:wrap }
+.ah-view-tools .view-trigger { min-height:44px; border-radius:10px }
+.dialog-content:has(.tape-views) { width:calc(100% - 24px); max-width:510px; max-height:94svh; padding:24px; overscroll-behavior:contain }
+.dialog-content:has(.tape-views) .dialog-title { font-size:24px; padding-right:32px }
+.dialog-content:has(.tape-views) .dialog-description { margin:8px 0 16px; font-size:14px; line-height:1.45 }
+.tape-views { color:var(--kg-copy); font-size:14px; line-height:1.45; overflow-wrap:anywhere }
+.tape-views strong { color:var(--kg-ink); font-weight:550 }
+.view-current { padding:12px; border-radius:12px; background:var(--kg-well); max-height:110px; overflow:auto }
+.view-current strong, .view-summary small { display:block; font-size:13px }
+.tape-views form { display:flex; gap:8px; margin-top:12px }
+.tape-views :is(input,button) { min-height:44px; border:1px solid var(--kg-stroke); border-radius:10px; color:var(--kg-ink); padding:0 12px }
+.tape-views input { min-width:0; flex:1; background:var(--kg-well); font-size:16px }
+.tape-views input::placeholder { color:var(--kg-copy) }
+.tape-views button { min-width:44px; font-weight:500; outline-offset:1px }
+.tape-views button:enabled:hover { background:var(--kg-hover) }
+.tape-views form button { background:var(--kg-ivory); color:var(--kg-dark); font-weight:550 }
+.tape-views form button:enabled:hover { background:white }
+.tape-views button:disabled { opacity:.48; cursor:default }
+.tape-views p[role=alert], .view-confirm button:last-child { color:#ffd19c }
+.view-status { margin:18px 0 8px; flex-wrap:wrap; justify-content:space-between; font-size:13px }
+.tape-views ul { padding:0; margin:0; list-style:none; max-height:40dvh; overflow:auto; overscroll-behavior:contain }
+.tape-views li { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:12px 4px; border-top:1px solid var(--kg-stroke) }
+.view-summary { min-width:0; flex:1; font-size:16px }
+.view-actions button:last-child { display:grid; place-items:center; color:var(--kg-copy) }
+.view-confirm { width:100%; flex-wrap:wrap }
+.view-confirm span { margin-right:auto }
+@media(max-width:520px) {
+  .ah-view-tools { width:100%; gap:6px }
+  .ah-view-tools .ah-filter-pill { padding:0 8px; margin:0; gap:5px; font-size:13px; flex:1; justify-content:center; white-space:nowrap }
+  .dialog-content:has(.tape-views) { padding:18px 16px }
+  .tape-views button { padding-inline:9px }
+  .view-confirm span { width:100% }
+}

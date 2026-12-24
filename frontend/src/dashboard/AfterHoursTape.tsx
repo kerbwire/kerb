@@ -23,6 +23,8 @@ import {
   type AfterHoursFilter,
   type AfterHoursTapeRow,
 } from './afterHoursModel';
+import { TapeViews } from './TapeViews';
+import { minimumGaps, tapeTabs } from './tapeViewStore';
 import { downloadTape } from './tapeCsv';
 import { KerbMark } from './KerbMark';
 import { relativeAge } from './presentation';
@@ -39,13 +41,6 @@ export type AfterHoursTapeProps = {
   /** Optional clock override (epoch ms or Date) for deterministic SSR and tests. */
   now?: number | Date;
 };
-
-const FILTER_TABS: readonly { key: AfterHoursFilter; label: string }[] = [
-  { key: 'all', label: 'All 24/7' },
-  { key: 'discounts', label: 'Discounts' },
-  { key: 'gaps', label: 'Biggest Gaps' },
-  { key: 'tightest', label: 'Tightest Spreads' },
-];
 
 const GOLD_ASSET = extraAssets.find((item) => item.ticker === 'XAU');
 const MAPLE_ASSET = extraAssets.find((item) => item.ticker === 'syrupUSDC');
@@ -423,13 +418,22 @@ export function AfterHoursTape({
       <DailyGapIndex watch={watch}/>
 
       <div className="ah-controls">
-        <button type="button" className="ah-filter-pill ah-saved" aria-pressed={savedOnly}
-          onClick={() => setSavedOnly(value => !value)}>
-          <Star size={16} aria-hidden="true" fill={savedOnly ? 'currentColor' : 'none'}/>
-          {localize("Watchlist only")} <span className="ah-filter-count ah-num">{saved.totalCount}</span>
-        </button>
+        <div className="ah-view-tools">
+          <button type="button" className="ah-filter-pill ah-saved" aria-pressed={savedOnly}
+            onClick={() => setSavedOnly(value => !value)}>
+            <Star size={16} aria-hidden="true" fill={savedOnly ? 'currentColor' : 'none'}/>
+            {localize("Watchlist only")} <span className="ah-filter-count ah-num">{saved.totalCount}</span>
+          </button>
+          <TapeViews current={{ filter, savedOnly, search, minimumGap }} apply={view => {
+            setExpanded(null);
+            setFilter(view.filter);
+            setSavedOnly(view.savedOnly);
+            setSearch(view.search);
+            setMinimumGap(view.minimumGap);
+          }}/>
+        </div>
         <div className="ah-filters" role="group" aria-label={localize("Filter 24/7 stock tape")}>
-          {FILTER_TABS.map(({ key, label }) => {
+          {tapeTabs.map(({ key, label }) => {
             const count = filterCount(key);
             return (
               <button
@@ -460,7 +464,7 @@ export function AfterHoursTape({
           <select ref={gapSelect} value={minimumGap} aria-describedby="tape-scope"
             onChange={event => setMinimumGap(Number(event.target.value))}>
             <option value="0">{localize("Any")}</option>
-            {[25, 50, 100, 200].map(bps => <option key={bps} value={bps}>≥ {bps} {localize("bps")}</option>)}
+            {minimumGaps.map(bps => <option key={bps} value={bps}>≥ {bps} {localize("bps")}</option>)}
           </select>
         </label>
         <span id="tape-scope" role="status" aria-atomic="true">
