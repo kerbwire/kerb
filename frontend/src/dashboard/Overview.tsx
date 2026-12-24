@@ -5,7 +5,7 @@ import { History, SlidersHorizontal, Star } from 'lucide-react';
 import { BoardNotice, useDirectoryMarks, type DirectoryProps, groups, utc, categoryOf, typeOf, marketIssuers, compareLink, ReferenceMark, SearchBox, Filter, SaveAsset } from './DirectoryControls';
 import { SaveTickerList } from './SaveTickerList';
 import { ListReview } from './ListReview';
-import { reviewTickerList } from './tickerList';
+import { isTickerList, requestedOrder, reviewTickerList } from './tickerList';
 import { matchesAsset } from './Markets';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
 import { ContractCheck } from './ContractCheck';
@@ -14,6 +14,11 @@ export { Watchlist } from './Watchlist';
 
 export function Overview({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, activity, toggleWatch, onSave }: DirectoryProps & { activity: ReactNode; onSave?: (next: string[]) => void }) {
   const [search, setSearch] = useState('');
+  const [listOrder, setListOrder] = useState(false);
+  function updateSearch(value: string) {
+    setSearch(value);
+    if (!isTickerList(value)) setListOrder(false);
+  }
   const [category, setCategory] = useState<string>(groups[0]);
   const [issuer, setIssuer] = useState('All issuers');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -25,13 +30,14 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   const list = reviewTickerList(search, assets);
   const term = search.replace(/^[,;，；\s]+$/, '');
   const isin = term.trim().toUpperCase();
-  const filtered = assets.filter(a => (list ? list.matched.has(a.ticker) : matchesAsset(a,term) || (isin && a.isin === isin)) &&
+  const matches = assets.filter(a => (list ? list.matched.has(a.ticker) : matchesAsset(a,term) || (isin && a.isin === isin)) &&
     (category === groups[0] || category === categoryOf(a)) &&
     (issuer === issuers[0] || (issuer === 'Reference only' ? isReference(a)
       : issuer === 'Issuer quotes' ? !isReference(a) : marketIssuers(a).includes(issuer))));
+  const filtered = list && listOrder ? requestedOrder(list, matches) : matches;
   const saved = watch.filter(t => assets.some(a => a.ticker === t));
   const clearFilters = () => { setCategory(groups[0]); setIssuer(issuers[0]); };
-  const clear = () => { setSearch(''); clearFilters(); };
+  const clear = () => { updateSearch(''); clearFilters(); };
   const filters = <>
     <Filter label="Asset type" value={category} values={groups} onChange={setCategory} />
     <Filter label="Issuer" value={issuer} values={issuers} onChange={setIssuer} />
@@ -39,7 +45,7 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
   return <section className="desk-overview">
     <div className="directory-tools">
       <div className="directory-folds" aria-hidden="true" />
-      <SearchBox value={search} onChange={setSearch} label="Search market" placeholder={localize("Search name or ticker list")} />
+      <SearchBox value={search} onChange={updateSearch} label="Search market" placeholder={localize("Search name or ticker list")} />
       <div className="directory-filters">{filters}</div>
       <button className="directory-filter-btn" ref={filterTrigger} aria-label={localize("Market filters")} aria-haspopup="dialog" aria-expanded={filtersOpen}
         data-active={issuer !== issuers[0]} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={19}/></button>
@@ -56,6 +62,10 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
         <span>{list.matched.size} {localize("matched")}</span>
         {list.unknown > 0 && <span>{list.unknown} {localize("unknown")}</span>}
         {list.matched.size > filtered.length && <span>{list.matched.size - filtered.length} {localize("hidden by filters")}</span>}
+      </div>
+      <div className="list-order" role="group" aria-label={localize("Ticker order")}>
+        <button type="button" aria-pressed={!listOrder} onClick={() => setListOrder(false)}>{localize("Directory order")}</button>
+        <button type="button" aria-pressed={listOrder} onClick={() => setListOrder(true)}>{localize("List order")}</button>
       </div>
       <ListReview key={search} list={list} visible={new Set(filtered.map(a => a.ticker))} clearFilters={clearFilters}/>
       {onSave && filtered.length > 0 && <SaveTickerList key={JSON.stringify([category,issuer,search])} visible={filtered.map(a => a.ticker)}
@@ -89,7 +99,7 @@ export function Overview({ assets, board, boardError, boardLoading, refreshBoard
     <div className="directory-labels"><span>{localize("Asset")} <span aria-live="polite">· {filtered.length}</span></span>
       <span className="directory-type">{localize("Type")}</span><span title={localize("Supported issuers. Quote availability varies.")}>{localize("Issuers")}</span><span>{localize("Reference")}<span className="directory-wide"> {localize("price")}</span></span>
       <span className="directory-stamp">{localize("As of (UTC)")}</span></div>
-    {filtered.length ? <div key={JSON.stringify([category,issuer,search])} className="directory-rows desk-scroll" role="region" aria-label={localize("Asset directory")} tabIndex={0}>
+    {filtered.length ? <div key={JSON.stringify([category,issuer,search,listOrder])} className="directory-rows desk-scroll" role="region" aria-label={localize("Asset directory")} tabIndex={0}>
       {filtered.map(asset => {
         const referenceOnly = isReference(asset);
         const mark = markFor(asset);

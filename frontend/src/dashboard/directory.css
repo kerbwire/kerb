@@ -175,3 +175,17 @@
 @media (max-width: 360px) {
   .directory-reference { font-size: 11px }
 }
+
+.list-order {
+  display: inline-flex; align-items: stretch; padding: 3px; border-radius: 12px;
+  background: var(--kg-well); border: 1px solid var(--kg-stroke);
+}
+.list-order button { min-height: 40px; padding: 0 12px; border-radius: 9px; color: var(--kg-copy) }
+.list-order button:hover { color: var(--kg-ink) }
+.list-order button[aria-pressed=true] { color: var(--kg-ink); background: var(--kg-active); font-weight: 550 }
+@media (max-width: 800px) {
+  .ticker-list:not(:empty) { gap: 6px 8px }
+  .ticker-list>div[role=status], .list-order { width: 100% }
+  .list-order button { flex: 1; min-height: 44px; padding-inline: 5px }
+  .ticker-list .save-visible { flex: 1; padding-inline: 6px }
+}

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { reviewTickerList, tickerList, unknownPreview } from '../src/dashboard/tickerList';
+import { isTickerList, requestedOrder, reviewTickerList, tickerList, unknownPreview } from '../src/dashboard/tickerList';
 
 const assets = ['AAPL', 'AA', 'BRK.B', 'syrupUSDC'].map(ticker => ({ ticker }));
 
@@ -42,4 +42,22 @@ test('only unknown display text is shortened, with control characters made visib
   const input = 'x'.repeat(10000);
   expect(reviewTickerList(input + ',' + input + 'a, AA', assets)?.entries.length).toBe(3);
   expect(unknownPreview(input)).toBe('x'.repeat(32) + '…');
+});
+
+test('list mode ends with single searches or blank separators', () => {
+  for (const query of ['', '  , ； ', 'AAPL', 'Apple', 'US0378331005', 'AAPL,', 'foo；bar', '$，', 'x-y;z']) {
+    expect(isTickerList(query)).toBe(reviewTickerList(query, assets) !== null);
+  }
+});
+
+test('list order uses first positions of visible exact matches and preserves directory rows', () => {
+  const query = 'foo, syrupusdc, BRK.B；$aa, $SYRUPUSDC，aa,AAPL';
+  const list = reviewTickerList(query, assets)!;
+  const directory = Object.freeze([...assets]);
+  expect(requestedOrder(list, directory)).toEqual([...assets].reverse());
+  expect(requestedOrder(list, [assets[1], assets[3]])).toEqual([assets[3], assets[1]]);
+  expect(requestedOrder(list, [])).toEqual([]);
+  const loaded = [...assets, { ticker: 'FOO' }];
+  expect(requestedOrder(reviewTickerList(query, loaded)!, loaded)[0]).toBe(loaded[4]);
+  expect(directory).toEqual(assets);
 });
