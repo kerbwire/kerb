@@ -903,7 +903,7 @@
     padding-top: 6px;
   }
 
-  .ah-table td:not([data-label='Asset']):not([data-label='Compare'])::before {
+  .ah-table td[data-label]:not([data-label='Asset']):not([data-label='Compare'])::before {
     content: attr(data-label);
     display: block;
     font-size: 11.5px;
@@ -979,4 +979,45 @@
 }
 @media(max-width:600px) {
   .ah-min-gap { width:100%; justify-content:space-between }
+}
+
+.ah-gap-cell {
+  grid-template-columns:auto 15px; column-gap:5px; min-height:44px; align-content:center;
+  padding:4px 6px; border-radius:9px; background:var(--kg-well); text-align:inherit;
+}
+.ah-gap-cell:enabled:hover, .ah-gap-cell[aria-expanded=true], .ah-details button:hover { background:var(--kg-hover) }
+.ah-gap-cell svg { grid-column:2; grid-row:1 / 3; align-self:center; color:var(--kg-copy) }
+.ah-gap-cell[aria-expanded=true] svg { transform:rotate(180deg) }
+.ah-table .ah-detail-row td { padding:0 }
+.ah-details { padding:16px 20px; border-radius:10px; background:var(--kg-well); outline-offset:-3px; scroll-margin-block:88px }
+.ah-details header { display:flex; gap:8px; justify-content:space-between; align-items:center }
+.ah-details h3 { font-size:16px; font-weight:550; margin:0 }
+.ah-details button { display:grid; place-items:center; width:44px; height:44px; flex:none; border-radius:50% }
+.ah-details p, .ah-details small { display:block; font-size:13px; line-height:1.45; color:var(--kg-copy); margin:2px 0 }
+.ah-details ul { list-style:none; padding:0; margin:12px 0 0; font-variant-numeric:tabular-nums }
+.ah-details li {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(100px,.5fr);
+  align-items:center; gap:4px 12px; padding:10px 0; border-top:1px solid var(--kg-stroke);
+  overflow-wrap:anywhere; color:var(--kg-ink); font-size:14px;
+}
+.ah-quote-label { display:flex; align-items:center; gap:9px }
+.ah-quote-label .asset-logo { --logo:26px; width:26px; height:26px; flex:none }
+.ah-quote-price, .ah-quote-gap { text-align:right }
+@media(max-width:800px) {
+  .ah-table tr.ah-detail-row { display:block; padding:0; overflow:hidden }
+  .ah-table .ah-detail-row td { display:block }
+  .ah-details { padding:12px 14px }
+  .ah-details li { grid-template-columns:minmax(0,1fr) minmax(84px,auto) }
+  .ah-quote-price { grid-row:2; grid-column:1/-1; text-align:left }
+  .ah-quote-gap { grid-column:2; grid-row:1 }
+  .ah-gap-cell { max-width:100%; overflow-wrap:anywhere }
+}
+
+@media(min-width:801px) and (max-width:1080px) {
+  .ah-table th, .ah-table td { padding-inline:8px }
+  .ah-table th { white-space:normal }
+  .ah-table .ah-asset-cell { min-width:110px; gap:6px }
+  .ah-table .ah-asset-name small { max-width:80px }
+  .ah-table .ah-vs-track { display:none }
+  .ah-table .ah-compare-btn { padding-inline:8px }
 }

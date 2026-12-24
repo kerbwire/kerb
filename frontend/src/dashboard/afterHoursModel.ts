@@ -47,6 +47,7 @@ export type AfterHoursTapeRow = {
   bestSellPerShare: string | null;
   tightestSpreadBps: number | null;
   gapBps: number | null;
+  gapQuotes: { listingId: string; symbol: string; issuer: string; price: string; bps: number; lowest: boolean }[];
   savingsPer1k: number | null;
   liveIssuerCount: number;
   totalIssuerCount: number;
@@ -407,14 +408,14 @@ function buildRow(
   const listings = row && !rowError ? row.listings : [];
   const totalIssuerCount = Math.max(declaredListings, listings.length);
 
-  const liveBuys = listings.filter((listing) => !listing.unavailable && isPositiveDecimal(listing.buyPerShare));
+  const liveBuys = listings.filter((listing): listing is BoardListing & { buyPerShare: string } =>
+    !listing.unavailable && isPositiveDecimal(listing.buyPerShare));
 
   let bestBuyListing: BoardListing | null = null;
   let bestBuyDec: Decimal | null = null;
-  let worstBuyDec: Decimal | null = null;
 
   for (const listing of liveBuys) {
-    const px = new Decimal(listing.buyPerShare as string);
+    const px = new Decimal(listing.buyPerShare);
     if (!bestBuyDec || px.lt(bestBuyDec)) {
       bestBuyDec = px;
       bestBuyListing = listing;
@@ -424,9 +425,6 @@ function buildRow(
       } else if (listing.symbol.localeCompare(bestBuyListing.symbol) < 0 && bestBuyListing.issuer === listing.issuer) {
         bestBuyListing = listing;
       }
-    }
-    if (!worstBuyDec || px.gt(worstBuyDec)) {
-      worstBuyDec = px;
     }
   }
 
@@ -460,15 +458,18 @@ function buildRow(
     }
   }
 
-  let gapBps: number | null = null;
+  // Keep every eligible listing. Equal prices stay in board order, including
+  // multiple listings from the same issuer. The last difference is the Tape gap.
+  const gapQuotes = liveBuys.length >= 2 && bestBuyPerShare ? liveBuys
+    .sort((a, b) => new Decimal(a.buyPerShare).cmp(b.buyPerShare))
+    .map(({ listingId, symbol, issuer, buyPerShare }) => ({
+      listingId, symbol, issuer: formatIssuerDisplay(issuer), price: buyPerShare,
+      bps: computeBps(buyPerShare, bestBuyPerShare),
+      lowest: new Decimal(buyPerShare).eq(bestBuyPerShare),
+    })) : [];
+  const gapBps = gapQuotes.at(-1)?.bps ?? null;
   let savingsPer1k: number | null = null;
-  if (liveBuys.length >= 2 && bestBuyDec && worstBuyDec && bestBuyDec.gt(0)) {
-    gapBps = worstBuyDec
-      .div(bestBuyDec)
-      .minus(1)
-      .mul(10_000)
-      .toDecimalPlaces(1, Decimal.ROUND_HALF_UP)
-      .toNumber();
+  if (gapBps !== null) {
     savingsPer1k = new Decimal(gapBps)
       .div(10_000)
       .mul(1000)
@@ -494,6 +495,7 @@ function buildRow(
     bestSellPerShare,
     tightestSpreadBps,
     gapBps,
+    gapQuotes,
     savingsPer1k,
     liveIssuerCount: liveBuys.length,
     totalIssuerCount,

@@ -9,7 +9,7 @@ const row: AfterHoursTapeRow = {
   tightestSpreadBps: null, savingsPer1k: 0, liveIssuerCount: 2, totalIssuerCount: 2, status: 'premium',
   name: 'Test, "Inc"', ticker: 'TEST', referenceMid: '100', referenceStatus: null,
   referenceGeneratedAt: '2026-12-20T17:44:55Z', bestBuyPerShare: '100.200000000000001',
-  bestIssuerName: 'Issuer', bestSymbol: 'Test.One', bestBuyVsRefBps: 20, gapBps: 0, error: 'private error',
+  bestIssuerName: 'Issuer', bestSymbol: 'Test.One', bestBuyVsRefBps: 20, gapBps: 0, gapQuotes: [], error: 'private error',
 };
 
 test('snapshot keeps order, both UTC times, exact prices and table rounding including zero', () => {

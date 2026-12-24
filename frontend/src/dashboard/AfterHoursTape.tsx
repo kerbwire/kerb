@@ -1,7 +1,7 @@
 import { localize } from '../locale';
 import './after-hours.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowRightLeft, Clock3, FileSpreadsheet, RefreshCw, Star, TrendingDown } from 'lucide-react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ArrowRightLeft, ChevronDown, Clock3, FileSpreadsheet, RefreshCw, Star, TrendingDown, X } from 'lucide-react';
 import type { Asset, Board } from '../../../src/client';
 import { extraAssets } from '../../../src/markets/model';
 import { AssetLogo, IssuerLogo } from '../components/AssetLogo';
@@ -26,7 +26,7 @@ import {
 import { downloadTape } from './tapeCsv';
 import { KerbMark } from './KerbMark';
 import { relativeAge } from './presentation';
-import { useBoardClock } from './priceAvailability';
+import { oldPrice, useBoardClock } from './priceAvailability';
 
 export type AfterHoursTapeProps = {
   assets: Asset[];
@@ -104,6 +104,42 @@ function VsWallStreetCell({ row }: { row: AfterHoursTapeRow }) {
   );
 }
 
+function GapDetails({ row, asOf, stale, id, close }: {
+  row: AfterHoursTapeRow; asOf: string; stale: boolean; id: string; close: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.focus(); }, []);
+  return <tr className="ah-detail-row"><td colSpan={6}>
+    <section className="ah-details" id={id} ref={panel} tabIndex={-1} aria-labelledby={id + '-title'}
+      onKeyDown={e => { if (e.key === 'Escape') close(); }}>
+      <header>
+        <div>
+          <h3 id={id + '-title'}>{row.ticker} · {localize("Buy quotes")}</h3>
+          <p role="status">{stale ? localize("Stale snapshot") : localize("Snapshot")} · <time dateTime={asOf}>
+            {new Date(asOf).toISOString().slice(0, 19).replace('T', ' ')} UTC
+          </time></p>
+        </div>
+        <button type="button" onClick={close} aria-label={localize("Close gap details")}><X size={18} aria-hidden/></button>
+      </header>
+      <p>{localize("USD per share before fees and gas. Differences use the lowest buy quote as the baseline.")}</p>
+      <ul>
+        {row.gapQuotes.map((quote, i) => (
+          <li key={quote.listingId + ':' + i}>
+            <span className="ah-quote-label"><IssuerLogo issuer={quote.issuer}/>
+              <span>{quote.symbol}<small>{quote.issuer}</small></span>
+            </span>
+            <span className="ah-quote-price">${decimal(quote.price)}</span>
+            <span className="ah-quote-gap">
+              {quote.lowest ? '0.0' : quote.bps === 0 ? '<0.1' : '+' + quote.bps.toFixed(1)} {localize("bps")}
+              {quote.lowest && <small>{localize("Lowest buy")}</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </td></tr>;
+}
+
 function TapeExport({ rows, boardTime }: { rows: AfterHoursTapeRow[]; boardTime?: string }) {
   const [failed, setFailed] = useState(false);
   function download() {
@@ -135,6 +171,9 @@ export function AfterHoursTape({
   const [clockNow, setClockNow] = useState(() => fixedNow ?? Date.now());
   const [search, setSearch] = useState('');
   const [minimumGap, setMinimumGap] = useState(0);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const detailsId = useId();
+  const gapTrigger = useRef<HTMLButtonElement>(null);
   const gapSelect = useRef<HTMLSelectElement>(null);
   const searchArea = useRef<HTMLDivElement>(null);
   const [savedOnly, setSavedOnly] = useState(false);
@@ -177,6 +216,18 @@ export function AfterHoursTape({
   const gapSpot = tape.widestGap;
   const hasAsOf = !!board?.asOf && Number.isFinite(Date.parse(board.asOf));
   const initialLoading = boardLoading && !board;
+  const detailRow = hasAsOf && expanded ? visibleRows.find(row =>
+    row.ticker === expanded && Number.isFinite(row.gapBps)) : undefined;
+  useEffect(() => {
+    if (expanded && !detailRow) {
+      setExpanded(null);
+      if (document.activeElement === document.body) gapSelect.current?.focus();
+    }
+  }, [expanded, detailRow]);
+  function closeDetails() {
+    gapTrigger.current?.focus();
+    setExpanded(null);
+  }
 
   const filterCount = (key: AfterHoursFilter): number => {
     switch (key) {
@@ -322,7 +373,7 @@ export function AfterHoursTape({
                 <span className="ah-num">
                   {gapSpot.savingsPer1k && gapSpot.savingsPer1k > 0
                     ? `Save ${formatUsdSavings(gapSpot.savingsPer1k)} per $1,000`
-                    : localize("Issuers at parity")}
+                    : gapSpot.gapQuotes.at(-1)?.lowest ? localize("Issuers at parity") : localize("Below 0.1 bps")}
                   {gapSpot.bestIssuerName ? ` · Best via ${gapSpot.bestIssuerName}` : ''}
                 </span>
                 <a className="ah-card-link" href={compareLink(gapSpot.ticker)}>
@@ -465,8 +516,8 @@ export function AfterHoursTape({
               </tr>
             </thead>
             <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.ticker} data-status={row.status}>
+              {visibleRows.map((row) => <Fragment key={row.ticker}>
+                <tr data-status={row.status}>
                   <td data-label="Asset">
                     <div className="ah-asset-cell">
                       <AssetLogo ticker={row.ticker} />
@@ -476,10 +527,10 @@ export function AfterHoursTape({
                       </div>
                     </div>
                   </td>
-                  <td data-label="Wall Street Ref" className="ah-col-right">
+                  <td data-label={localize("Wall Street Ref")} className="ah-col-right">
                     <ReferenceCell row={row} loading={initialLoading} />
                   </td>
-                  <td data-label="Best On-Chain">
+                  <td data-label={localize("Best On-Chain")}>
                     {row.bestBuyPerShare && row.bestIssuerName ? (
                       <div className="ah-best-cell">
                         <strong className="ah-num" title={`$${row.bestBuyPerShare} (${row.bestSymbol ?? row.ticker})`}>
@@ -496,19 +547,24 @@ export function AfterHoursTape({
                       <span className="ah-muted">{localize("Unavailable")}</span>
                     )}
                   </td>
-                  <td data-label="vs Wall Street" className="ah-col-right">
+                  <td data-label={localize("vs Wall Street")} className="ah-col-right">
                     <VsWallStreetCell row={row} />
                   </td>
-                  <td data-label="Issuer Gap" className="ah-col-right">
-                    {row.gapBps !== null ? (
-                      <div className="ah-gap-cell ah-num">
+                  <td data-label={localize("Issuer Gap")} className="ah-col-right">
+                    {row.gapBps !== null && Number.isFinite(row.gapBps) ? (
+                      <button type="button" className="ah-gap-cell ah-num" disabled={!hasAsOf}
+                        ref={detailRow === row ? gapTrigger : undefined} aria-expanded={detailRow === row}
+                        aria-controls={detailRow === row ? detailsId : undefined}
+                        aria-label={localize("Issuer gap details") + ' · ' + row.ticker + ' · ' + row.gapBps.toFixed(1) + ' ' + localize("bps")}
+                        onClick={() => setExpanded(detailRow === row ? null : row.ticker)}>
                         <strong>{row.gapBps.toFixed(1)} {localize("bps")}</strong>
                         <small>
                           {row.savingsPer1k && row.savingsPer1k > 0
-                            ? `Save ${formatUsdSavings(row.savingsPer1k)}/$1k`
-                            : localize("At parity")}
+                            ? localize("Save {n}/$1k").replace('{n}', formatUsdSavings(row.savingsPer1k))
+                            : row.gapQuotes.at(-1)?.lowest ? localize("At parity") : localize("Below 0.1 bps")}
                         </small>
-                      </div>
+                        <ChevronDown size={15} aria-hidden/>
+                      </button>
                     ) : row.liveIssuerCount === 1 ? (
                       <span className="ah-muted">{localize("Single issuer")}</span>
                     ) : (
@@ -525,7 +581,9 @@ export function AfterHoursTape({
                     </a>
                   </td>
                 </tr>
-              ))}
+                {detailRow === row && board && <GapDetails row={row} asOf={board.asOf} id={detailsId}
+                  stale={!!boardError || oldPrice(board.asOf, activeNow)} close={closeDetails}/>}
+              </Fragment>)}
             </tbody>
           </table>
         </div>

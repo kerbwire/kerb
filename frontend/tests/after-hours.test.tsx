@@ -488,3 +488,52 @@ describe('AfterHoursTape SSR render', () => {
     expect(html).toContain('+5.0 bps');
   });
 });
+
+describe('live Tape quote details', () => {
+  const asOf = '2026-12-20T17:45:00Z';
+  const snapshot = (listings: BoardListing[], error: string | null = null) => {
+    const row = makeRow('AAPL', 'Apple', asOf, null, listings, { error });
+    return buildAfterHoursTape({ asOf, probeUsd: '100', rows: [row], note: '' }, [], { boardError: true }).rows[0];
+  };
+  const buy = (symbol: string, buyPerShare: string | null, issuer: 'robinhood' | 'ondo' = 'robinhood') =>
+    makeListing(issuer, symbol, { buyPerShare });
+
+  test('keeps every eligible listing, stable ties and exact prices, even without a reference', () => {
+    const quotes = [
+      buy('HIGH', '101.123456789012345678'), buy('FIRST', '100.00', 'ondo'), buy('SECOND', '100'),
+      buy('THIRD', '100.2495'), buy('TINY', '100.000000000000000001'),
+      buy('ZERO', '0'), buy('NONE', null), buy('BAD', 'NaN'), buy('NEG', '-1'),
+      { ...buy('OFF', '900'), unavailable: 'No quote' },
+    ];
+    const original = structuredClone(quotes);
+    const row = snapshot(quotes);
+    expect(row.bestSymbol).toBe('SECOND');
+    expect(row.gapQuotes.map(q => [q.symbol, q.price, q.bps, q.lowest])).toEqual([
+      ['FIRST', '100.00', 0, true], ['SECOND', '100', 0, true],
+      ['TINY', '100.000000000000000001', 0, false], ['THIRD', '100.2495', 25, false],
+      ['HIGH', '101.123456789012345678', 112.3, false],
+    ]);
+    expect(row.gapBps).toBe(112.3);
+    expect(row.gapQuotes.at(-1)?.bps).toBe(row.gapBps);
+    expect(row.gapQuotes.map(q => q.issuer)).toEqual(['Ondo GM', 'Robinhood', 'Robinhood', 'Robinhood', 'Robinhood']);
+    expect(quotes).toEqual(original);
+  });
+
+  test('distinguishes parity from sub-tenth differences for listings of one issuer', () => {
+    const equal = snapshot([buy('A', '3.0'), buy('B', '3')]);
+    const near = snapshot([buy('A', '3.00000000000000001'), buy('B', '3')]);
+    expect(equal.gapBps).toBe(0);
+    expect(equal.gapQuotes.every(q => q.lowest)).toBeTrue();
+    expect(near.gapBps).toBe(0);
+    expect(near.gapQuotes.map(q => q.lowest)).toEqual([true, false]);
+    expect(snapshot([buy('A', '4'), buy('B', '3')]).gapBps).toBe(3333.3);
+  });
+
+  test('an error or fewer than two eligible buys leaves no gap to expand', () => {
+    const buys = [buy('A', '8'), buy('B', '9')];
+    for (const row of [snapshot([]), snapshot(buys.slice(1)), snapshot(buys, 'offline')]) {
+      expect(row.gapBps).toBeNull();
+      expect(row.gapQuotes).toEqual([]);
+    }
+  });
+});
