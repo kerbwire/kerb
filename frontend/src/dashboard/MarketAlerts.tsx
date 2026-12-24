@@ -1,6 +1,6 @@
 import { localize } from '../locale';
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Bell, BellRing, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Bell, BellRing, FileSpreadsheet, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
 import type { Asset, Board } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
@@ -8,6 +8,7 @@ import { Dialog } from '../components/ui/dialog';
 import { ReferenceContext } from './references';
 import { alertKey, alertValue, checkTargets, parseAlerts, saveAlert, toggleAlert,
   type AlertState, type Condition, type PriceAlert } from './alertRules';
+import { downloadAlerts } from './alertCsv';
 import { alertProgress } from './alertDistance';
 import { alertFilters, filterAlerts, type AlertCondition, type AlertFilter } from './alertFilters';
 import './market-alerts.css';
@@ -105,6 +106,25 @@ function useTriggers(store: Store, assets: Asset[], board: Board | null) {
     notify('System alerts unavailable. Alerts will still appear here.');
   }
   return { prices, notice, toggleDesktop };
+}
+
+function AlertExport({ rules }: { rules: PriceAlert[] }) {
+  const [failed, setFailed] = useState(false);
+  const hint = useId();
+  function download() {
+    try {
+      downloadAlerts(rules);
+      setFailed(false);
+    } catch { setFailed(true); }
+  }
+  return <>
+    <button type="button" className="alert-export" aria-describedby={hint} disabled={!rules.length} onClick={download}>
+      <FileSpreadsheet size={16} aria-hidden/>{localize("Export CSV")}
+      <span>{rules.length}<span className="sr-only"> {localize(rules.length === 1 ? "row" : "rows")}</span></span>
+    </button>
+    <p id={hint}>{localize("Snapshot of visible alerts. The CSV doesn’t monitor prices.")}</p>
+    {failed && <p role="alert">{localize("Couldn’t download alerts. Check the visible rules and try again.")}</p>}
+  </>;
 }
 
 export function MarketAlerts({ store, assets, board, watch, manage }: {
@@ -266,10 +286,13 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
               </button>
             </li>;
           })}</ul>}
-          <button className="alert-primary" type="button" ref={saved}
-            onClick={() => { setInput(''); fail(''); create(true); }}>
-            <Plus size={17} aria-hidden/> {localize("New alert")}
-          </button>
+          <div className="alert-actions">
+            <button className="alert-primary" type="button" ref={saved}
+              onClick={() => { setInput(''); fail(''); create(true); }}>
+              <Plus size={17} aria-hidden/> {localize("New alert")}
+            </button>
+            <AlertExport key={JSON.stringify([filter, ticker, triggerFilter])} rules={visible}/>
+          </div>
         </> : unavailable ? <>
           <p role="alert">{localize("This listing is unavailable. Your alert has not changed.")}</p>
           <button type="button" className="alert-cancel" onClick={cancel}>{localize("Cancel")}</button>

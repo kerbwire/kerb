@@ -471,6 +471,8 @@ export const messages: Readonly<Record<string, string>> = {
   "All": "全部",
   "Reached": "已触发",
   "No alerts with this status.": "没有处于此状态的提醒。",
+  "Snapshot of visible alerts. The CSV doesn’t monitor prices.": "仅导出当前显示的提醒快照。CSV 文件不会在后台监控价格。",
+  "Couldn’t download alerts. Check the visible rules and try again.": "无法下载提醒。请检查当前显示的提醒后重试。",
   "Search alerts by ticker": "按股票代码搜索提醒",
   "Ticker": "股票代码",
   "Alert condition": "提醒条件",
