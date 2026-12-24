@@ -180,7 +180,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
   const navigation = pair && pairNavigation(observations, pair.keys, time);
   const latestPair = navigation?.latest;
   const keys = pair?.keys;
-  const summary = useMemo(() => keys && pairSummary(observations, keys), [observations, keys]);
+  const summary = useMemo(() => keys && pairSummary(observations, keys, intervals[plot.interval]), [observations, keys, plot.interval]);
   const primary = series.find(line => line.key !== 'reference') ?? series[0];
   const issuerSamples = new Map<string, number>();
   for (const [key, sample] of values) {
@@ -301,7 +301,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
         aria-controls={pair.expanded ? shade + '-groups' : undefined} onClick={() => pair.expand(!pair.expanded)}>
         {localize("Pair breakdown")}<ChevronDown size={16} aria-hidden/>
       </button>
-      {pair.expanded && <PairBreakdown id={shade + '-groups'} view={pair} groups={summary.groups} jump={select}/>}
+      {pair.expanded && <PairBreakdown id={shade + '-groups'} view={pair} groups={summary.groups} runs={summary.runs} jump={select}/>}
     </div>}
   </>;
 }

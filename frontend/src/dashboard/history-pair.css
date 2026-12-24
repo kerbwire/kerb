@@ -70,20 +70,21 @@
 .pair-widest:disabled { opacity:.58; cursor:default }
 .pair-expand[aria-expanded=true] svg { transform:rotate(180deg) }
 .pair-breakdown { grid-column:1/-1; border-top:1px solid var(--history-rule); padding:12px 0 3px }
-.pair-direction { color:var(--history-ink); font-weight:550; margin-right:10px; overflow-wrap:anywhere }
-.pair-groups { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px }
-.pair-groups button {
+.pair-direction,.pair-subtitle { color:var(--history-ink); font-weight:550; margin-right:10px; overflow-wrap:anywhere }
+.pair-runs { margin-top:12px }
+.pair-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px }
+.pair-counts button {
   display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:48px; padding:6px 14px;
   color:var(--history-muted); background:var(--kg-well); border-radius:10px; border:1px solid var(--history-rule)
 }
-.pair-groups button:enabled:hover { background:var(--kg-active) }
-.pair-groups strong { font-size:18px; color:var(--history-ink); font-weight:550; font-variant-numeric:tabular-nums }
-.pair-groups button:disabled { cursor:default; background:transparent }
-.pair-groups button:disabled strong { color:var(--history-muted) }
+.pair-counts button:enabled:hover { background:var(--kg-active) }
+.pair-counts strong { font-size:18px; color:var(--history-ink); font-weight:550; font-variant-numeric:tabular-nums }
+.pair-counts button:disabled { cursor:default; background:transparent }
+.pair-counts button:disabled strong { color:var(--history-muted) }
 @container (max-width:570px) {
   .pair-highlights { grid-template-columns:1fr 1fr; gap:8px }
   .pair-highlights>span { grid-column:1/-1; grid-row:2; font-size:12px }
   .pair-widest,.pair-expand { padding-inline:4px; gap:3px; font-size:12px }
-  .pair-direction { display:block; margin:0 0 4px }
-  .pair-groups button { flex-direction:column; gap:0; padding:6px 2px }
+  .pair-direction,.pair-subtitle { display:block; margin:0 0 4px }
+  .pair-counts button { flex-direction:column; gap:0; padding:6px 2px }
 }

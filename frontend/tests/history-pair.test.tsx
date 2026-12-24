@@ -137,3 +137,36 @@ test('breakdown clears missing groups when listings or observations change', () 
   expect(pairSummary(points, keys).groups).toEqual({ ...none, Equal: { count: 2, latest: points[1] } });
   expect(pairSummary([sample(1, '4', '3')], keys).groups.Below.count).toBe(1);
 });
+
+test('longest runs count consecutive UTC bins and choose the most recent end on ties', () => {
+  for (const step of [60_000, 300_000, 3_600_000, 86_400_000]) {
+    const points = ['1','1','2','2.00','2','3','3','1','1','2','3'].map((b,i) => sample(i * step, '2', b));
+    const { groups, runs } = pairSummary(points, keys, step);
+    expect(runs).toEqual({
+      Below: { count: 2, latest: points[8] }, Equal: { count: 3, latest: points[4] }, Above: { count: 2, latest: points[6] },
+    });
+    expect(groups.Above.latest).toBe(points[10]);
+    expect(pairSummary(points, [keys[1], keys[0]], step).runs).toEqual({
+      Below: runs.Above, Equal: runs.Equal, Above: runs.Below,
+    });
+  }
+});
+
+test('a missing step, one-sided sample, zero or invalid quote breaks the run', () => {
+  const points = [sample(0,'2','3'), sample(2,'2','3'), sample(3,'2'), sample(4,'2','3'),
+    sample(5,'0','3'), sample(6,'2','3'), sample(7,'2','bad'), sample(8,'2','3')];
+  const { runs, groups } = pairSummary(points, keys, 1);
+  expect(groups.Above.count).toBe(5);
+  expect(runs.Above).toEqual({ count: 1, latest: points[7] });
+  expect(runs.Below).toEqual({ count: 0 });
+  expect(pairSummary(points, keys, 2).runs.Above).toEqual({ count: 2, latest: points[1] });
+  expect(pairSummary(points, [keys[0], keys[0]], 1).runs).toEqual(pairSummary([], keys, 1).runs);
+});
+
+test('raw price differences beyond display and number precision still determine runs', () => {
+  const raw = '100.' + '0'.repeat(54);
+  const points = ['1','2','0','1'].map((digit, i) => sample(i, '100', raw + digit));
+  const { runs } = pairSummary(points, keys, 1);
+  expect(runs.Above).toEqual({ count: 2, latest: points[1] });
+  expect(runs.Equal).toEqual({ count: 1, latest: points[2] });
+});

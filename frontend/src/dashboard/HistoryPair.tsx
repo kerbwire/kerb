@@ -67,23 +67,42 @@ export function pairChange(base: string, second: string) {
   return new Exact(second).minus(base);
 }
 
-type Group = { count: number; latest?: Observation };
+const relations = ['Below', 'Equal', 'Above'] as const;
+type Relation = typeof relations[number];
+type Groups = Record<Relation, { count: number; latest?: Observation }>;
 
-export function pairSummary(points: readonly Observation[], [a, b]: Pair) {
+function emptyGroups(): Groups {
+  return { Below: { count: 0 }, Equal: { count: 0 }, Above: { count: 0 } };
+}
+
+export function pairSummary(points: readonly Observation[], [a, b]: Pair, step?: number) {
   let widest: Observation | undefined;
   let largest = new Decimal(0);
-  const groups: Record<'Below' | 'Equal' | 'Above', Group> = {
-    Below: { count: 0 }, Equal: { count: 0 }, Above: { count: 0 },
-  };
+  const groups = emptyGroups();
+  const runs = emptyGroups();
+  let previous: { time: number; relation: Relation } | undefined;
+  let length = 0;
   if (issuer(a) !== issuer(b)) {
     for (const point of points) {
       const base = quote(point, a);
       const second = quote(point, b);
-      if (!base || !second) continue;
+      if (!base || !second) {
+        previous = undefined;
+        continue;
+      }
       const change = pairChange(base, second);
-      const group = groups[change.isZero() ? 'Equal' : change.isNegative() ? 'Below' : 'Above'];
+      const relation = change.isZero() ? 'Equal' : change.isNegative() ? 'Below' : 'Above';
+      const group = groups[relation];
       group.count++;
       if (!group.latest || point.time > group.latest.time) group.latest = point;
+      // A run follows actual UTC bins, even if a missing bin was omitted from the data.
+      const adjacent = previous && step !== undefined && step > 0 && point.time - previous.time === step;
+      length = adjacent && previous?.relation === relation ? length + 1 : 1;
+      const run = runs[relation];
+      if (length > run.count || (length === run.count && (!run.latest || point.time > run.latest.time))) {
+        runs[relation] = { count: length, latest: point };
+      }
+      previous = { time: point.time, relation };
       const size = change.abs();
       if (!widest || size.gt(largest) || (size.eq(largest) && point.time > widest.time)) {
         widest = point;
@@ -91,7 +110,7 @@ export function pairSummary(points: readonly Observation[], [a, b]: Pair) {
       }
     }
   }
-  return { widest, groups };
+  return { widest, groups, runs };
 }
 
 export function pairDifference(sample: Observation, [a, b]: Pair) {
@@ -115,15 +134,15 @@ function choiceLabel(line: Choice, choices: Choice[]) {
   return choices.some(o => o !== line && issuer(o.key) === issuer(line.key)) ? line.label : name(line);
 }
 
-export function PairBreakdown({ view, groups, jump, id }: {
-  view: PairView; groups: ReturnType<typeof pairSummary>['groups']; jump: (time: number) => void; id: string;
+export function PairBreakdown({ view, groups, runs, jump, id }: {
+  view: PairView; groups: Groups; runs: Groups; jump: (time: number) => void; id: string;
 }) {
   const labels = view.keys.map(key => choiceLabel(view.choices.find(line => line.key === key)!, view.choices));
   return <div className="pair-breakdown" id={id} role="group" aria-labelledby={id + '-direction'} aria-describedby={id + '-hint'}>
     <strong className="pair-direction" id={id + '-direction'}>{labels[1]} {localize("vs")} {labels[0]}</strong>
     <span id={id + '-hint'}>{localize("Paired intervals only. Select a count to jump to the latest match.")}</span>
-    <div className="pair-groups">
-      {(['Below', 'Equal', 'Above'] as const).map(label => {
+    <div className="pair-groups pair-counts">
+      {relations.map(label => {
         const { count, latest } = groups[label];
         return <button type="button" key={label} disabled={!latest} aria-describedby={id + '-direction'}
           onClick={() => latest && jump(latest.time)}>
@@ -131,6 +150,21 @@ export function PairBreakdown({ view, groups, jump, id }: {
           {latest && <span className="sr-only">{localize("Jump to latest match")}</span>}
         </button>;
       })}
+    </div>
+    <div className="pair-runs" role="group" aria-labelledby={id + '-run'} aria-describedby={id + '-run-hint'}>
+      <strong className="pair-subtitle" id={id + '-run'}>{localize("Longest run")}</strong>
+      <span id={id + '-run-hint'}>{localize("Count adjacent UTC intervals. A change of group or a missing pair breaks the run. Jump to its end, latest on ties.")}</span>
+      <div className="pair-counts">
+        {relations.map(label => {
+          const { count, latest } = runs[label];
+          return <button type="button" key={label} disabled={!latest} aria-describedby={id + '-direction'}
+            onClick={() => latest && jump(latest.time)}>
+            <span className="sr-only">{localize("Longest run")} </span>
+            {localize(label)} <strong>{count}</strong>
+            {latest && <span className="sr-only">{localize("Jump to end of run")}</span>}
+          </button>;
+        })}
+      </div>
     </div>
   </div>;
 }
