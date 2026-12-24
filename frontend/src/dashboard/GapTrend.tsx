@@ -9,7 +9,7 @@ export const gapDate = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDat
   timeZone: 'UTC', month: 'short', day: 'numeric',
 });
 
-const bps = (value: Decimal) => {
+export const gapBps = (value: Decimal) => {
   const rounded = value.toDecimalPlaces(3, Decimal.ROUND_HALF_UP);
   const amount = rounded.isZero() ? value.toSignificantDigits(3) : rounded;
   return (amount.gt(0) ? '+' : '') + amount.toFixed();
@@ -29,7 +29,7 @@ export function gapTrend(data: GapIndex, listing: DailyGap) {
   const observed = days.flatMap(d => d.row ? [d.row] : []);
   const first = observed[0], last = observed.at(-1);
   const change = first && last && first !== last ? {
-    from: first.day, to: last.day, bps: bps(new Decimal(last.median).minus(first.median)),
+    from: first.day, to: last.day, bps: gapBps(new Decimal(last.median).minus(first.median)),
   } : null;
   return { days, change, scale: Math.max(0, ...observed.map(r => Math.abs(r.median))) || 1 };
 }
@@ -65,7 +65,7 @@ export function GapTrend({ data, listing, close, minimum = 0 }: {
           {row ? <>
             <td data-sign={Math.sign(row.median)}>
               <span className="trend-axis" aria-hidden="true"><i style={{ width: Math.abs(row.median) / scale * 50 + '%' }}/></span>
-              {bps(new Decimal(row.median))}
+              {gapBps(new Decimal(row.median))}
             </td>
             <td>{row.samples.toLocaleString('en-US')}</td>
           </> : <><td>{ambiguous ? localize("Conflicting data") : localize("No data")}</td><td>—</td></>}

@@ -1,7 +1,9 @@
 import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
-import { FileSpreadsheet, Star } from 'lucide-react';
-import { gapDate, GapTrend } from './GapTrend';
+import { CalendarDays, FileSpreadsheet, Star } from 'lucide-react';
+import { compareGaps, previousDay, type GapComparison } from './gapChange';
+import { Decimal } from '../../../src/normalize/units';
+import { gapBps, gapDate, GapTrend } from './GapTrend';
 import { downloadGaps } from './gapCsv';
 import { gapSelection } from './gapSelection';
 import { gapIndexSchema, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
@@ -11,6 +13,22 @@ import { issuerName } from './presentation';
 import './daily-gaps.css';
 
 const percent = (bps: number) => (bps > 0 ? '+' : '') + (bps / 100).toFixed(3).replace(/0$/, '') + '%';
+
+const reasons = {
+  current_below_minimum: 'Current below minimum',
+  missing_prior: 'No prior data', prior_below_minimum: 'Prior below minimum',
+  ambiguous_current: 'Duplicate current rows', ambiguous_prior: 'Duplicate prior rows',
+  ambiguous_both: 'Duplicates on both days',
+};
+
+function ChangeCell({ comparison }: { comparison: GapComparison }) {
+  const { change, prior, status } = comparison;
+  return <td className="daily-change">
+    {change ? <strong data-sign={change.comparedTo(0)}>{gapBps(change)}</strong>
+      : <span>{status !== 'compared' && localize(reasons[status])}</span>}
+    {prior && <small>{localize("Prior")} {gapBps(new Decimal(prior.median))} {localize("bps")}</small>}
+  </td>;
+}
 
 function GapExport({ rows }: { rows: GapIndex['rows'] }) {
   const [failed, setFailed] = useState(false);
@@ -30,6 +48,7 @@ function GapExport({ rows }: { rows: GapIndex['rows'] }) {
 }
 
 export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readonly string[] }) {
+  const [compare, setCompare] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const filter = useRef<HTMLButtonElement>(null);
   const days = [...new Set(data.rows.map(r => r.day))].sort().reverse();
@@ -50,6 +69,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
   useEffect(() => { if (ticker !== selected) setTicker(selected); }, [ticker, selected]);
   const trend = expanded && ranked.includes(expanded) ? expanded : null;
   if (!day) return <p>{localize("No paired prices in the past seven days.")}</p>;
+  const comparisons = compare ? compareGaps(data.rows, ranked, day, minimum) : null;
   const discounts = baseline.filter(r => r.median < 0);
   const premiums = baseline.filter(r => r.median > 0);
   const edges = [discounts[0], premiums.at(-1)];
@@ -82,7 +102,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
           </div>)}
         </div>
         <div className="daily-scale" aria-hidden="true">
-          {baseline.map(r => <i key={r.symbol + r.issuer} data-sign={Math.sign(r.median)}
+          {baseline.map((r,i) => <i key={i} data-sign={Math.sign(r.median)}
             style={{ left: position(r.median) }} title={r.symbol + ' · ' + percent(r.median)} />)}
         </div>
         <div className="daily-distribution"><span>{discounts.length} {localize("below")}</span><span>{localize("Reference")}</span><span>{premiums.length} {localize("above")}</span></div>
@@ -108,15 +128,23 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
           {[5, 30, 60].map(n => <option key={n} value={n}>{n}+</option>)}
         </select>
       </label>
+      <button type="button" className="daily-compare" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+        <CalendarDays size={16} aria-hidden/>{localize("Compare previous day")}
+      </button>
     </div>
     <div className="daily-export">
-      <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>
+      {compare ? <p className="daily-dates" role="status">
+        <strong>{localize("Median")} {localize(side)} {localize("gap")} · {day} UTC{data.asOf.startsWith(day) && <> · {localize("Partial")}</>}</strong>
+        <small>{localize("Change from")} {previousDay(day)} UTC · {localize("Both days must meet the sample minimum.")}</small>
+      </p> : <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>}
       <GapExport key={[data.asOf, day, selected, side, sort, savedOnly, minimum].join(':')} rows={ranked}/>
     </div>
     {trend && <GapTrend data={data} listing={trend} minimum={minimum} close={closeTrend}/>}
-    {ranked.length ? <div className="daily-table" role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
+    {ranked.length ? <div className="daily-table" data-comparing={compare} role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
       <table>
-        <thead><tr><th>{localize("Listing")}</th><th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
+        <thead><tr><th>{localize("Listing")}</th>
+          {compare && <th scope="col">{localize("Change (bps)")}</th>}
+          <th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
         <tbody>{ranked.map((r,i) => <tr key={JSON.stringify([r.ticker, r.symbol, r.issuer, i])}>
           <th scope="row"><div className="daily-listing">
             <a href={compareLink(r.ticker)}>
@@ -129,6 +157,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
                 expand(trend === r ? null : r);
               }}>{localize("7d")}</button>
           </div></th>
+          {comparisons && <ChangeCell comparison={comparisons[i]}/>}
           <td data-sign={Math.sign(r.median)}>
             <span className="daily-bar" aria-hidden="true"><i style={{ width: Math.abs(r.median) * 50 / max + '%' }}/></span>
             {percent(r.median)}
