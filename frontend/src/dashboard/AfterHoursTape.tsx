@@ -11,6 +11,7 @@ import { BoardNotice, compareLink, SearchBox } from './DirectoryControls';
 import {
   buildAfterHoursTape,
   filterAndSortTape,
+  filterTapeGap,
   formatShareUsd,
   formatSignedBps,
   formatUsdSavings,
@@ -133,6 +134,8 @@ export function AfterHoursTape({
   const boardNow = useBoardClock(fixedNow === undefined ? board : null);
   const [clockNow, setClockNow] = useState(() => fixedNow ?? Date.now());
   const [search, setSearch] = useState('');
+  const [minimumGap, setMinimumGap] = useState(0);
+  const gapSelect = useRef<HTMLSelectElement>(null);
   const searchArea = useRef<HTMLDivElement>(null);
   const [savedOnly, setSavedOnly] = useState(false);
   const [filter, setFilter] = useState<AfterHoursFilter>('all');
@@ -163,7 +166,7 @@ export function AfterHoursTape({
   const saved = useMemo(() => savedTape(markets.rows, watch), [markets.rows, watch]);
   const tape = savedOnly ? saved : markets;
   const ranked = useMemo(() => filterAndSortTape(tape.rows, filter), [tape.rows, filter]);
-  const visibleRows = useMemo(() => searchTape(ranked, search), [ranked, search]);
+  const visibleRows = useMemo(() => filterTapeGap(searchTape(ranked, search), minimumGap), [ranked, search, minimumGap]);
   function clearSearch() {
     setSearch('');
     searchArea.current?.querySelector('input')?.focus();
@@ -402,14 +405,29 @@ export function AfterHoursTape({
 
       <div className="ah-search" ref={searchArea}>
         <SearchBox value={search} onChange={setSearch} label="Search live Tape table" placeholder="Ticker, company or ticker list" />
+        <label className="ah-min-gap">{localize("Minimum issuer gap")}
+          <select ref={gapSelect} value={minimumGap} aria-describedby="tape-scope"
+            onChange={event => setMinimumGap(Number(event.target.value))}>
+            <option value="0">{localize("Any")}</option>
+            {[25, 50, 100, 200].map(bps => <option key={bps} value={bps}>≥ {bps} {localize("bps")}</option>)}
+          </select>
+        </label>
         <span id="tape-scope" role="status" aria-atomic="true">
           {localize("Live table only")} · <strong>{visibleRows.length} / {ranked.length}</strong> {localize("rows")}
         </span>
-        <TapeExport key={JSON.stringify([filter, savedOnly, search])}
+        <TapeExport key={JSON.stringify([filter, savedOnly, search, minimumGap])}
           rows={visibleRows} boardTime={hasAsOf ? board?.asOf : undefined} />
       </div>
 
-      {search.trim() && !visibleRows.length ? (
+      {minimumGap > 0 && !visibleRows.length && !initialLoading ? (
+        <div className="ah-empty" role="status">
+          <h3>{localize("No rows match this view with the minimum gap applied.")}</h3>
+          <button type="button" className="desk-outline" onClick={() => {
+            setMinimumGap(0);
+            gapSelect.current?.focus();
+          }}>{localize("Clear minimum gap")}</button>
+        </div>
+      ) : search.trim() && !visibleRows.length ? (
         <div className="ah-empty" role="status">
           <h3>{localize("No matching rows in this view.")}</h3>
           <button type="button" className="desk-outline" onClick={clearSearch}

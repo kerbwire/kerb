@@ -535,6 +535,12 @@ export function buildAfterHoursTape(
   return summarizeTape(rows);
 }
 
+// Apply the inclusive cutoff to the displayed gap, after ranking and search.
+export function filterTapeGap<T extends Pick<AfterHoursTapeRow, 'gapBps'>>(rows: T[], minimum: number) {
+  if (!minimum) return rows;
+  return rows.filter(({ gapBps }) => gapBps !== null && Number.isFinite(gapBps) && gapBps >= minimum);
+}
+
 // Search the already ranked rows, leaving the Tape summaries and filter counts intact.
 export function searchTape<T extends Pick<AfterHoursTapeRow, 'ticker' | 'name'>>(rows: T[], search: string) {
   const list = tickerList(search, rows);

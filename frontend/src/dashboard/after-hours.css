@@ -971,3 +971,12 @@
 @media (max-width:400px) {
   .ah-search .desk-outline { width:100%; justify-content:center }
 }
+
+.ah-min-gap { display:flex; align-items:center; gap:10px; color:var(--kg-copy); font-size:14px }
+.ah-min-gap select {
+  min-height:44px; padding:0 10px; border:1px solid var(--kg-stroke); border-radius:10px;
+  color:var(--kg-ink); background:var(--kg-well); font-size:16px; font-variant-numeric:tabular-nums;
+}
+@media(max-width:600px) {
+  .ah-min-gap { width:100%; justify-content:space-between }
+}
