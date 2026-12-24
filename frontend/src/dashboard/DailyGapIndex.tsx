@@ -1,10 +1,10 @@
 import { localize } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, FileSpreadsheet, Star } from 'lucide-react';
-import { compareGaps, previousDay, type GapComparison } from './gapChange';
+import { compareGaps, previousDay, rankChanges, type GapComparison } from './gapChange';
 import { Decimal } from '../../../src/normalize/units';
 import { gapBps, gapDate, GapTrend } from './GapTrend';
-import { downloadGaps } from './gapCsv';
+import { downloadComparisons, downloadGaps } from './gapCsv';
 import { gapSelection } from './gapSelection';
 import { gapIndexSchema, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
 import { AssetLogo } from '../components/AssetLogo';
@@ -30,17 +30,20 @@ function ChangeCell({ comparison }: { comparison: GapComparison }) {
   </td>;
 }
 
-function GapExport({ rows }: { rows: GapIndex['rows'] }) {
+function GapExport({ rows, comparisons }: { rows: GapIndex['rows']; comparisons: GapComparison[] | null }) {
   const [failed, setFailed] = useState(false);
   const count = rows.length;
   function download() {
-    try { downloadGaps(rows); setFailed(false); }
-    catch { setFailed(true); }
+    try {
+      if (comparisons) downloadComparisons(comparisons);
+      else downloadGaps(rows);
+      setFailed(false);
+    } catch { setFailed(true); }
   }
   return <>
     <button type="button" onClick={download} disabled={!count}
       title={count ? localize("Download gaps in basis points") : localize("No rows to export")}>
-      <FileSpreadsheet size={17} aria-hidden/>{localize("Export CSV")}
+      <FileSpreadsheet size={17} aria-hidden/>{localize(comparisons ? "Export comparison CSV" : "Export CSV")}
       {count > 0 && <span>{count}<span className="sr-only"> {count === 1 ? localize("row") : localize("rows")}</span></span>}
     </button>
     {failed && <p role="alert">{localize("Couldn’t export this selection safely. Try another filter.")}</p>}
@@ -48,7 +51,9 @@ function GapExport({ rows }: { rows: GapIndex['rows'] }) {
 }
 
 export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readonly string[] }) {
-  const [compare, setCompare] = useState(false);
+  const [mode, setMode] = useState<'off' | 'median' | 'change'>('off');
+  const compare = mode !== 'off';
+  const byChange = mode === 'change';
   const [savedOnly, setSavedOnly] = useState(false);
   const filter = useRef<HTMLButtonElement>(null);
   const days = [...new Set(data.rows.map(r => r.day))].sort().reverse();
@@ -69,7 +74,9 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
   useEffect(() => { if (ticker !== selected) setTicker(selected); }, [ticker, selected]);
   const trend = expanded && ranked.includes(expanded) ? expanded : null;
   if (!day) return <p>{localize("No paired prices in the past seven days.")}</p>;
-  const comparisons = compare ? compareGaps(data.rows, ranked, day, minimum) : null;
+  const matched = compare ? compareGaps(data.rows, ranked, day, minimum) : null;
+  const comparisons = byChange && matched ? rankChanges(matched) : matched;
+  const displayed = comparisons?.map(c => c.current) ?? ranked;
   const discounts = baseline.filter(r => r.median < 0);
   const premiums = baseline.filter(r => r.median > 0);
   const edges = [discounts[0], premiums.at(-1)];
@@ -119,8 +126,15 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
       <label>{localize("Side")}<select value={side} onChange={e => setSide(e.target.value === 'buy' ? 'buy' : 'sell')}>
         <option value="buy">{localize("Buy")}</option><option value="sell">{localize("Sell")}</option>
       </select></label>
-      <label>{localize("Sort by")}<select value={sort} onChange={e => setSort(e.target.value === 'discount' ? 'discount' : 'premium')}>
+      <label className="daily-sort">{localize("Sort by")}<select value={byChange ? 'change' : sort} onChange={e => {
+        if (e.target.value === 'change') setMode('change');
+        else {
+          if (compare) setMode('median');
+          setSort(e.target.value === 'discount' ? 'discount' : 'premium');
+        }
+      }}>
         <option value="discount">{localize("Discount first")}</option><option value="premium">{localize("Premium first")}</option>
+        {compare && <option value="change">{localize("Largest change")}</option>}
       </select></label>
       <label className="daily-minimum">{localize("Minimum samples")}
         <select ref={sampleFilter} value={minimum} onChange={e => setMinimum(Number(e.target.value))}>
@@ -128,7 +142,7 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
           {[5, 30, 60].map(n => <option key={n} value={n}>{n}+</option>)}
         </select>
       </label>
-      <button type="button" className="daily-compare" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+      <button type="button" className="daily-compare" aria-pressed={compare} onClick={() => setMode(compare ? 'off' : 'median')}>
         <CalendarDays size={16} aria-hidden/>{localize("Compare previous day")}
       </button>
     </div>
@@ -136,16 +150,18 @@ export function DailyGaps({ data, watch = [] }: { data: GapIndex; watch?: readon
       {compare ? <p className="daily-dates" role="status">
         <strong>{localize("Median")} {localize(side)} {localize("gap")} · {day} UTC{data.asOf.startsWith(day) && <> · {localize("Partial")}</>}</strong>
         <small>{localize("Change from")} {previousDay(day)} UTC · {localize("Both days must meet the sample minimum.")}</small>
+        {byChange && <small>{localize("Largest absolute change first. Missing changes last.")}</small>}
       </p> : <p>{localize("Median")} {localize(side)} {localize("gap")}<span> {localize("to the share reference")}</span> · {gapDate(day)} UTC</p>}
-      <GapExport key={[data.asOf, day, selected, side, sort, savedOnly, minimum].join(':')} rows={ranked}/>
+      <GapExport key={[data.asOf, day, selected, side, sort, savedOnly, minimum, mode].join(':')} rows={displayed} comparisons={comparisons}/>
     </div>
     {trend && <GapTrend data={data} listing={trend} minimum={minimum} close={closeTrend}/>}
     {ranked.length ? <div className="daily-table" data-comparing={compare} role="region" aria-label={localize("Daily issuer rankings")} tabIndex={0}>
       <table>
         <thead><tr><th>{localize("Listing")}</th>
-          {compare && <th scope="col">{localize("Change (bps)")}</th>}
-          <th aria-sort={sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
-        <tbody>{ranked.map((r,i) => <tr key={JSON.stringify([r.ticker, r.symbol, r.issuer, i])}>
+          {compare && <th scope="col" aria-sort={byChange ? 'other' : undefined}
+            aria-label={byChange ? localize("Change (bps) by absolute value, largest first") : undefined}>{localize("Change (bps)")}</th>}
+          <th aria-sort={byChange ? undefined : sort === 'discount' ? 'ascending' : 'descending'}>{localize("Median")}</th><th>{localize("Low / high")}</th><th>{localize("Samples")}</th><th>{localize("Latest UTC")}</th></tr></thead>
+        <tbody>{displayed.map((r,i) => <tr key={JSON.stringify([r.ticker, r.symbol, r.issuer, i])}>
           <th scope="row"><div className="daily-listing">
             <a href={compareLink(r.ticker)}>
               <span className="daily-rank">{i+1}</span><AssetLogo ticker={r.ticker}/><span>{r.symbol}<small>{issuerName(r.issuer)}</small></span>

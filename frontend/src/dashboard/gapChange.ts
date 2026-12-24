@@ -37,3 +37,16 @@ export function compareGaps(rows: readonly DailyGap[], ranked: readonly DailyGap
     return { current, priorDay, prior: prior ?? undefined, change, status };
   });
 }
+
+const lexical = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+export function rankChanges(comparisons: readonly GapComparison[]) {
+  return [...comparisons].sort(({ current: a, change: x }, { current: b, change: y }) => {
+    if (x && !y) return -1;
+    if (!x && y) return 1;
+    // Break equal magnitudes independently of input order and the previous sort.
+    return (x && y ? y.abs().cmp(x.abs()) : 0) ||
+      lexical(a.ticker, b.ticker) || lexical(a.symbol, b.symbol) || lexical(a.issuer, b.issuer) ||
+      a.median - b.median || b.samples - a.samples || lexical(a.last, b.last) || a.low - b.low || a.high - b.high;
+  });
+}
