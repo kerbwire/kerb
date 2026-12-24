@@ -301,7 +301,7 @@ function HistoryPlot({ plot, watch, lines, toggle, pair, ticker, side }: {
         aria-controls={pair.expanded ? shade + '-groups' : undefined} onClick={() => pair.expand(!pair.expanded)}>
         {localize("Pair breakdown")}<ChevronDown size={16} aria-hidden/>
       </button>
-      {pair.expanded && <PairBreakdown id={shade + '-groups'} view={pair} groups={summary.groups} runs={summary.runs} jump={select}/>}
+      {pair.expanded && <PairBreakdown id={shade + '-groups'} view={pair} summary={summary} time={time} jump={select}/>}
     </div>}
   </>;
 }

@@ -88,3 +88,24 @@
   .pair-direction,.pair-subtitle { display:block; margin:0 0 4px }
   .pair-counts button { flex-direction:column; gap:0; padding:6px 2px }
 }
+
+.pair-crossings {
+  margin-top:12px; padding-top:12px; border-top:1px solid var(--history-rule);
+  display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap
+}
+.pair-crossings>div:first-child { flex:1 1 300px }
+.pair-crossing-now { color:var(--history-ink); font-variant-numeric:tabular-nums }
+.pair-crossings .pair-subtitle { display:inline-block; margin-bottom:4px }
+.pair-crossings [id$="-cross-hint"] { display:block }
+.pair-crossing-actions { display:flex; gap:6px }
+.pair-crossing-actions button {
+  min-height:44px; padding:6px 12px; border-radius:10px; border:1px solid var(--history-rule);
+  font-weight:500; color:var(--history-ink); background:var(--kg-well)
+}
+.pair-crossing-actions button:enabled:hover { background:var(--kg-active) }
+.pair-crossing-actions button:disabled { cursor:default; background:transparent; opacity:.55 }
+@container (max-width:680px) {
+  .pair-crossing-actions { width:100% }
+  .pair-crossing-actions button { flex:1; padding-inline:3px; font-size:12px }
+  .pair-crossing-now:not(:empty) { display:block; margin-bottom:4px }
+}

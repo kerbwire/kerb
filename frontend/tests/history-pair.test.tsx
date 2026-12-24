@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { HistoryPair, changePair, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
+import { HistoryPair, changePair, crossingNavigation, initialPair, pairDifference, pairNavigation, pairSummary, pairTimeline, type Observation, type Pair } from '../src/dashboard/HistoryPair';
 
 const keys: Pair = ['robinhood:AAPL', 'ondo:AAPLon'];
 const choices = keys.map((key,i) => ({ key, label: i ? 'Ondo GM AAPLon buy' : 'Robinhood AAPL buy', className: 'line' }));
@@ -169,4 +169,38 @@ test('raw price differences beyond display and number precision still determine 
   const { runs } = pairSummary(points, keys, 1);
   expect(runs.Above).toEqual({ count: 2, latest: points[1] });
   expect(runs.Equal).toEqual({ count: 1, latest: points[2] });
+});
+
+test('crossings only use adjacent opposite signs and identify the latter UTC bin on reversal', () => {
+  for (const step of [60_000, 300_000, 3_600_000, 86_400_000]) {
+    const points = ['1','3','3','1','2','3','0','1','bad','3',undefined,'1'].map((b,i) => sample(i * step, '2', b));
+    points.push(sample(13 * step, '2', '3'), sample(14 * step, '2', '1'));
+    const { crossings } = pairSummary(points, keys, step);
+    expect(crossings).toEqual([{ time: step, to: 'Above' }, { time: 3 * step, to: 'Below' }, { time: 14 * step, to: 'Below' }]);
+    expect(pairSummary(points, [keys[1], keys[0]], step).crossings).toEqual([
+      { time: step, to: 'Below' }, { time: 3 * step, to: 'Above' }, { time: 14 * step, to: 'Above' },
+    ]);
+    expect(pairSummary(points, [keys[0], keys[0]], step).crossings).toEqual([]);
+    expect(pairSummary(points, keys, 0).crossings).toEqual([]);
+  }
+});
+
+test('crossing navigation never wraps or counts the cursor as its own neighbor', () => {
+  const points = ['2','1','2','1'].map((b,i) => sample(i * 10, '1.5', b));
+  const crossings = pairSummary(points, keys, 10).crossings;
+  const [first, middle, last] = crossings;
+  expect(crossingNavigation(crossings, 0)).toEqual({ previous: undefined, current: undefined, next: first });
+  expect(crossingNavigation(crossings, 10)).toEqual({ previous: undefined, current: first, next: middle });
+  expect(crossingNavigation(crossings, 20)).toEqual({ previous: first, current: middle, next: last });
+  expect(crossingNavigation(crossings, 25)).toEqual({ previous: middle, current: undefined, next: last });
+  expect(crossingNavigation(crossings, 30)).toEqual({ previous: middle, current: last, next: undefined });
+  expect(crossingNavigation(crossings, 40)).toEqual({ previous: last, current: undefined, next: undefined });
+  expect(crossingNavigation([], 0)).toEqual({ previous: undefined, current: undefined, next: undefined });
+});
+
+test('sub-display crossings remain exact and equality is never a bridge', () => {
+  const raw = '100.' + '0'.repeat(55);
+  const points = ['1','3','2','1'].map((digit, i) => sample(i, raw + '2', raw + digit));
+  expect(pairSummary(points, keys, 1).crossings).toEqual([{ time: 1, to: 'Above' }]);
+  expect(pairSummary(points.slice(1), keys, 1).crossings).toEqual([]);
 });

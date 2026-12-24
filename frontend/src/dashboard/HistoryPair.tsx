@@ -69,6 +69,7 @@ export function pairChange(base: string, second: string) {
 
 const relations = ['Below', 'Equal', 'Above'] as const;
 type Relation = typeof relations[number];
+type Crossing = { time: number; to: 'Below' | 'Above' };
 type Groups = Record<Relation, { count: number; latest?: Observation }>;
 
 function emptyGroups(): Groups {
@@ -80,6 +81,7 @@ export function pairSummary(points: readonly Observation[], [a, b]: Pair, step?:
   let largest = new Decimal(0);
   const groups = emptyGroups();
   const runs = emptyGroups();
+  const crossings: Crossing[] = [];
   let previous: { time: number; relation: Relation } | undefined;
   let length = 0;
   if (issuer(a) !== issuer(b)) {
@@ -102,6 +104,9 @@ export function pairSummary(points: readonly Observation[], [a, b]: Pair, step?:
       if (length > run.count || (length === run.count && (!run.latest || point.time > run.latest.time))) {
         runs[relation] = { count: length, latest: point };
       }
+      if (adjacent && previous && previous.relation !== 'Equal' && relation !== 'Equal' && previous.relation !== relation) {
+        crossings.push({ time: point.time, to: relation });
+      }
       previous = { time: point.time, relation };
       const size = change.abs();
       if (!widest || size.gt(largest) || (size.eq(largest) && point.time > widest.time)) {
@@ -110,7 +115,23 @@ export function pairSummary(points: readonly Observation[], [a, b]: Pair, step?:
       }
     }
   }
-  return { widest, groups, runs };
+  return { widest, groups, runs, crossings };
+}
+
+// Crossings are recorded on the latter bin in the chart’s chronological order.
+export function crossingNavigation(crossings: readonly Crossing[], time: number) {
+  let previous: Crossing | undefined;
+  let current: Crossing | undefined;
+  let next: Crossing | undefined;
+  for (const crossing of crossings) {
+    if (crossing.time > time) {
+      next = crossing;
+      break;
+    }
+    if (crossing.time === time) current = crossing;
+    else previous = crossing;
+  }
+  return { previous, current, next };
 }
 
 export function pairDifference(sample: Observation, [a, b]: Pair) {
@@ -134,9 +155,11 @@ function choiceLabel(line: Choice, choices: Choice[]) {
   return choices.some(o => o !== line && issuer(o.key) === issuer(line.key)) ? line.label : name(line);
 }
 
-export function PairBreakdown({ view, groups, runs, jump, id }: {
-  view: PairView; groups: Groups; runs: Groups; jump: (time: number) => void; id: string;
+export function PairBreakdown({ view, summary, time, jump, id }: {
+  view: PairView; summary: ReturnType<typeof pairSummary>; time: number; jump: (time: number) => void; id: string;
 }) {
+  const { groups, runs, crossings } = summary;
+  const { previous, current, next } = crossingNavigation(crossings, time);
   const labels = view.keys.map(key => choiceLabel(view.choices.find(line => line.key === key)!, view.choices));
   return <div className="pair-breakdown" id={id} role="group" aria-labelledby={id + '-direction'} aria-describedby={id + '-hint'}>
     <strong className="pair-direction" id={id + '-direction'}>{labels[1]} {localize("vs")} {labels[0]}</strong>
@@ -164,6 +187,21 @@ export function PairBreakdown({ view, groups, runs, jump, id }: {
             {latest && <span className="sr-only">{localize("Jump to end of run")}</span>}
           </button>;
         })}
+      </div>
+    </div>
+    <div className="pair-crossings" role="group" aria-labelledby={id + '-crossings'} aria-describedby={id + '-cross-hint'}>
+      <div>
+        <strong className="pair-subtitle" id={id + '-crossings'}>{localize("Direct crossings")} · {crossings.length}</strong>
+        <span className="pair-crossing-now" role="status" aria-atomic="true">{current && <>
+          {localize(current.to === 'Above' ? "Below → Above" : "Above → Below")} · {new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC
+        </>}</span>
+        <span id={id + '-cross-hint'}>{localize("Only direct switches between Below and Above in adjacent intervals count. Equal, missing or invalid prices break the sequence. Jump to the second interval.")}</span>
+      </div>
+      <div className="pair-crossing-actions">
+        <button type="button" disabled={!previous} aria-describedby={id + '-direction'}
+          onClick={() => previous && jump(previous.time)}>{localize("Previous crossing")}</button>
+        <button type="button" disabled={!next} aria-describedby={id + '-direction'}
+          onClick={() => next && jump(next.time)}>{localize("Next crossing")}</button>
       </div>
     </div>
   </div>;
