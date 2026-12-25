@@ -61,3 +61,24 @@ test('a status with no matches still shows the other counts within the ticker an
   });
   expect(filterAlerts([price, gap], 'Paused', 'no match', 'gap').counts.All).toBe(0);
 });
+
+test('Watchlist only constrains search, status counts and rows without reordering or hiding unavailable stars', () => {
+  const other = { ...price, ticker: 'NVDA' };
+  const missing = { ...price, ticker: 'ZED.A' };
+  const rules = [price, other, gap, missing, reached];
+  const prior = structuredClone(rules);
+  const stars = ['ZED.A', 'AAPL', 'AAPL'];
+  expect(filterAlerts(rules, 'All', '', 'all', stars)).toEqual({
+    visible: [price, gap, missing, reached], counts: { All: 4, Watching: 2, Paused: 1, Reached: 1 },
+  });
+  expect(filterAlerts(rules, 'Reached', ' aa ', 'gap', stars)).toEqual({
+    visible: [reached], counts: { All: 2, Watching: 0, Paused: 1, Reached: 1 },
+  });
+  expect(filterAlerts(rules, 'Watching', '.a', 'all', ['ZED-A']).visible).toEqual([]);
+  expect(filterAlerts(rules, 'All', '', 'all', [])).toEqual({
+    visible: [], counts: { All: 0, Watching: 0, Paused: 0, Reached: 0 },
+  });
+  expect(filterAlerts(rules, 'All', '', 'all', ['NVDA']).visible).toEqual([other]);
+  expect(filterAlerts(rules, 'All').visible).toEqual(prior);
+  expect(rules).toEqual(prior);
+});

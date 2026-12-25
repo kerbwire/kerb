@@ -1,6 +1,6 @@
 import { localize } from '../locale';
 import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Bell, BellRing, FileSpreadsheet, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Bell, BellRing, FileSpreadsheet, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
 import type { Asset, Board } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
@@ -138,8 +138,9 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   const [filter, setFilter] = useState<AlertFilter>('All');
   const [ticker, setTicker] = useState('');
   const [triggerFilter, setTriggerFilter] = useState<AlertCondition>('all');
+  const [watchOnly, setWatchOnly] = useState(false);
   function resetFilters() {
-    setFilter('All'); setTicker(''); setTriggerFilter('all');
+    setFilter('All'); setTicker(''); setTriggerFilter('all'); setWatchOnly(false);
   }
   const activeFilter = useRef<HTMLButtonElement>(null);
   const allFilter = useRef<HTMLButtonElement>(null);
@@ -166,9 +167,9 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   const unread = state.rules.filter(r => r.hit && !r.hit.read);
   const outstanding = unread.length === 1 ? describe(unread[0]) + ' reached' : unread.length + ' targets reached';
   if (!manage && !unread.length && !open) return null;
-  const { counts, visible } = filterAlerts(state.rules, filter, ticker, triggerFilter);
+  const { counts, visible } = filterAlerts(state.rules, filter, ticker, triggerFilter, watchOnly ? watch : undefined);
   const hidden = state.rules.length - visible.length;
-  const narrowed = !!ticker.trim() || triggerFilter !== 'all';
+  const narrowed = watchOnly || !!ticker.trim() || triggerFilter !== 'all';
   const choices = assets.filter(a => a.isin && (a.listings.length || 'referenceOnly' in a))
     .sort((a,b) => Number(watch.includes(b.ticker)) - Number(watch.includes(a.ticker)) || a.ticker.localeCompare(b.ticker));
   const selected = choices.find(a => a.ticker === picked);
@@ -211,6 +212,9 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
         {listing ? <>
           <div className="alert-heading">
             <span>{temporary ? localize("This tab") : localize("This device")} · {state.rules.length}</span>
+            <button type="button" className="alert-watch" aria-pressed={watchOnly} onClick={() => setWatchOnly(!watchOnly)}>
+              <Star size={15} aria-hidden fill={watchOnly ? 'currentColor' : 'none'}/>{localize("Watchlist only")}
+            </button>
             {typeof Notification !== 'undefined' && <button type="button" onClick={toggleDesktop}
               aria-pressed={state.desktop} aria-label={localize("System notifications")}>
               {state.desktop ? <BellRing size={15} aria-hidden/> : <Bell size={15} aria-hidden/>}
@@ -238,7 +242,8 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
             </button>)}
           </div>
           {(hidden > 0 || narrowed || filter !== 'All') && <div className="alert-results">
-            <p role="status">{!visible.length ? localize(narrowed ? "No matching alerts." : "No alerts with this status.") :
+            <p role="status">{watchOnly && !watch.length ? localize("No starred tickers yet.") :
+              !visible.length ? localize(narrowed ? "No matching alerts." : "No alerts with this status.") :
               hidden + ' ' + localize("hidden by filters")}</p>
             <button type="button" onClick={() => { resetFilters(); allFilter.current?.focus(); }}>
               {localize("Show all alerts")}
@@ -246,7 +251,7 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
           </div>}
           {visible.some(rule => !rule.paused && !rule.hit) &&
             <p className="alert-units">{localize("Moves to target use USD for prices and percentage points (pp) for buy gaps.")}</p>}
-          {visible.length > 0 && <ul key={JSON.stringify([filter, ticker, triggerFilter])} aria-label={localize("Saved alerts")}>{visible.map(rule => {
+          {visible.length > 0 && <ul key={JSON.stringify([filter, ticker, triggerFilter, watchOnly])} aria-label={localize("Saved alerts")}>{visible.map(rule => {
             const label = describe(rule, localize("gap"));
             const stock = choices.find(a => a.ticker === rule.ticker && a.isin === rule.isin);
             const reading = stock && alertValue(stock, rule.condition, board, prices, now);
@@ -291,7 +296,7 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
               onClick={() => { setInput(''); fail(''); create(true); }}>
               <Plus size={17} aria-hidden/> {localize("New alert")}
             </button>
-            <AlertExport key={JSON.stringify([filter, ticker, triggerFilter])} rules={visible}/>
+            <AlertExport key={JSON.stringify([filter, ticker, triggerFilter, watchOnly])} rules={visible}/>
           </div>
         </> : unavailable ? <>
           <p role="alert">{localize("This listing is unavailable. Your alert has not changed.")}</p>

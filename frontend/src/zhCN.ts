@@ -510,6 +510,7 @@ export const messages: Readonly<Record<string, string>> = {
   "All conditions": "全部条件",
   "At or above": "价格不低于",
   "At or below": "价格不高于",
+  "No starred tickers yet.": "还没有自选代码。",
   "No matching alerts.": "没有匹配的提醒。",
   "Show all alerts": "显示全部提醒",
   "Buy gap": "买入价差",

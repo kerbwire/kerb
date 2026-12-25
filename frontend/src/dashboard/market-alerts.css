@@ -131,3 +131,16 @@
   .alert-actions .alert-primary { font-size:15px }
   .alert-export svg { display:none }
 }
+
+.alert-heading .alert-watch {
+  padding:0 10px; border-radius:11px; border:1px solid var(--kg-stroke);
+  color:var(--kg-copy); font-size:13px;
+}
+.alert-heading .alert-watch[aria-pressed=true] { color:var(--kg-ink); background:var(--kg-active); border-color:var(--kg-copy) }
+.alert-heading .alert-watch:hover { text-decoration:none; color:var(--kg-ink) }
+@media(max-width:440px) {
+  .alert-heading:has(.alert-watch + button)>span {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  .alert-heading .alert-watch { padding-inline:6px }
+}
