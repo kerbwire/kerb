@@ -31,7 +31,43 @@ export function gapTrend(data: GapIndex, listing: DailyGap) {
   const change = first && last && first !== last ? {
     from: first.day, to: last.day, bps: gapBps(new Decimal(last.median).minus(first.median)),
   } : null;
-  return { days, change, scale: Math.max(0, ...observed.map(r => Math.abs(r.median))) || 1 };
+  // Days are chronological, so replacing on equality keeps the latest tied date.
+  const coverage = {
+    observed: observed.length,
+    missing: days.filter(d => !d.row && !d.ambiguous).length,
+    conflicting: days.filter(d => d.ambiguous).length,
+    below: observed.filter(r => r.median < 0).length,
+    at: observed.filter(r => r.median === 0).length,
+    above: observed.filter(r => r.median > 0).length,
+    lowest: observed.length ? observed.reduce((a, b) => b.median <= a.median ? b : a) : null,
+    highest: observed.length ? observed.reduce((a, b) => b.median >= a.median ? b : a) : null,
+  };
+  return { days, change, coverage, scale: Math.max(0, ...observed.map(r => Math.abs(r.median))) || 1 };
+}
+
+function TrendCoverage({ coverage, today }: {
+  coverage: ReturnType<typeof gapTrend>['coverage']; today: string;
+}) {
+  const { observed, missing, conflicting, below, at, above, lowest, highest } = coverage;
+  const metric = (label: string, row: DailyGap) => <div className="trend-metric">
+    <span>{label}</span>
+    <strong>{gapBps(new Decimal(row.median))} {localize("bps")}</strong>
+    <span><time dateTime={row.day}>{gapDate(row.day)}</time>{row.day === today && <> · {localize("Partial")}</>}</span>
+  </div>;
+  return <div className="trend-coverage">
+    <div className="trend-counts">
+      <div><strong>{localize("Days observed")} · {observed}/{indexDays}</strong>
+        <span>{localize("Missing")} {missing}</span><span>{localize("Conflicting")} {conflicting}</span>
+      </div>
+      <div>{localize("Daily medians vs reference")}</div>
+      <div><span>{localize("Below")} <b>{below}</b></span><span>{localize("At reference")} <b>{at}</b></span>
+        <span>{localize("Above")} <b>{above}</b></span></div>
+    </div>
+    {lowest && highest && (observed === 1 ? metric(localize("Only median"), lowest) : <>
+      {metric(localize("Lowest median"), lowest)}
+      {metric(localize("Highest median"), highest)}
+    </>)}
+  </div>;
 }
 
 export function GapTrend({ data, listing, close, minimum = 0 }: {
@@ -42,7 +78,7 @@ export function GapTrend({ data, listing, close, minimum = 0 }: {
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [listing]);
-  const { days, change, scale } = gapTrend(data, listing);
+  const { days, change, coverage, scale } = gapTrend(data, listing);
   return <section ref={panel} id="gap-trend" className="gap-trend" tabIndex={-1}
     aria-labelledby="gap-trend-title" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
     <header>
@@ -53,6 +89,7 @@ export function GapTrend({ data, listing, close, minimum = 0 }: {
       <button type="button" aria-label={localize("Close gap trend")} onClick={close}><X size={18} aria-hidden/></button>
     </header>
     {minimum > 0 && <p>{localize("The seven-day view includes days below the sample minimum.")}</p>}
+    <TrendCoverage coverage={coverage} today={data.asOf.slice(0, 10)}/>
     <div className="trend-change">
       {change ? <>{localize("Median change ·")} {gapDate(change.from)} {localize("to")} {gapDate(change.to)}
         <strong>{change.bps} {localize("bps")}</strong></> : localize("Median change needs two days with samples.")}

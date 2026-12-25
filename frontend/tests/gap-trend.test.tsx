@@ -52,3 +52,32 @@ test('rankings retain comparison links and CSV before expanding the exact listin
   expect(table).toContain('Export CSV');
   expect(table).not.toContain('id="gap-trend"');
 });
+
+test('coverage counts raw signs, excludes conflicts and gaps, and chooses the latest tied UTC days', () => {
+  const series = [-0.0000001, 1.234501, 0, -0.0000001, 1.234502, 1.234502, 20].map((median, i) => ({
+    ...row, day: gapTrend(data, row).days[i].day, median,
+  }));
+  const result = gapTrend({ asOf, rows: [...series].reverse().concat(series[6]) }, row);
+  expect(result.coverage).toEqual({ observed: 6, missing: 0, conflicting: 1, below: 2, at: 1, above: 3,
+    lowest: series[3], highest: series[5] });
+  const sparse = gapTrend({ asOf, rows: [row, earlier, earlier, { ...earlier, side: 'sell' }] }, row);
+  expect(sparse.coverage).toMatchObject({ observed: 1, missing: 5, conflicting: 1, below: 1, above: 0, at: 0 });
+});
+
+test('coverage uses unrounded medians, marks partial extrema and shows no range with fewer than two observations', () => {
+  const render = (rows: DailyGap[]) => renderToStaticMarkup(<GapTrend listing={row} data={{ rows, asOf }} minimum={60} close={() => {}}/>);
+  const low = { ...earlier, median: -0.10001 };
+  expect(gapTrend({ asOf, rows: [low, row] }, row).coverage.lowest).toBe(low);
+  expect(render([low, row])).toContain('Jan 2</time> · Partial');
+  expect(render([low, row])).toContain('includes days below the sample minimum');
+  expect(render([row])).toContain('Only median');
+  expect(render([row])).not.toContain('Lowest median');
+  expect(render([row, row])).not.toContain('Only median');
+  expect(render([])).not.toContain('Highest median');
+  expect(gapTrend({ asOf, rows: [] }, row).coverage).toEqual({
+    observed: 0, missing: 7, conflicting: 0, below: 0, at: 0, above: 0, lowest: null, highest: null,
+  });
+  const flat = gapTrend({ asOf, rows: [row, { ...earlier, median: row.median }] }, row);
+  expect(flat.coverage.lowest).toBe(row);
+  expect(flat.coverage.highest).toBe(row);
+});
