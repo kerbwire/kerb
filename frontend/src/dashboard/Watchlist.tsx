@@ -1,6 +1,6 @@
 import { localize } from '../locale';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Info, Plus, Search, Undo2, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FileSpreadsheet, Info, Plus, Search, Undo2, X } from 'lucide-react';
 import { HistoryRanges, ranges, usePriceWindow, type PriceWindow } from './HistoryRanges';
 import { AssetLogo } from '../components/AssetLogo';
 import { matchesAsset } from './Markets';
@@ -11,6 +11,7 @@ import { BoardNotice, Filter, useDirectoryMarks, compareLink, type DirectoryProp
 import { ReferenceDetail } from './ReferenceDetail';
 import { isReference } from './references';
 import { removeStar, restoreStar, type Removal } from './watchUndo';
+import { downloadWatchlist, type WatchSnapshot } from './watchCsv';
 import { priceFilters, watchRows, type PriceFilter } from './watchPrices';
 import { watchOrders, type WatchOrder } from './watchOrder';
 
@@ -31,6 +32,31 @@ function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) 
       <span>{probe ? '$' + probe + ' order' : localize("Prices")} {localize("before fees")}</span>
     </p>}
   </>;
+}
+
+function WatchExport({ rows, missing }: { rows: WatchSnapshot; missing: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const hint = useId();
+  function download() {
+    try {
+      downloadWatchlist(rows);
+      setFailed(false);
+    } catch { setFailed(true); }
+  }
+  return <div className="watch-export">
+    <details className="watch-guide">
+      <summary>{localize("Price & CSV guide")}</summary>
+      <p id={hint}>{localize("CSV saves visible rows in display order with reference prices and status. Backup saves only supported tickers in saved order.")}</p>
+      {missing && <>
+        <p>{localize("Loading means a price is pending. Stale readings are too old or failed to refresh. Halted means trading is paused.")}</p>
+        <p>{localize("Unavailable means there’s no usable reading. View quotes means this asset has no directory reference price.")}</p>
+      </>}
+    </details>
+    <button type="button" disabled={!rows.length} aria-describedby={hint} onClick={download}>
+      <FileSpreadsheet size={15} aria-hidden/>{localize("Watchlist CSV")} <span>{rows.length}</span>
+    </button>
+    {failed && rows.length > 0 && <p role="alert">{localize("Couldn’t download the Watchlist CSV. Check the visible rows and try again.")}</p>}
+  </div>;
 }
 
 export function Watchlist({ assets, board, boardError, boardLoading, refreshBoard, boardRefreshing, watch, toggleWatch, loadingReferences, alertTools, onSave }: DirectoryProps & { loadingReferences?: boolean; alertTools?: ReactNode; onSave?: (next: string[]) => void }) {
@@ -149,11 +175,7 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
             {localize(filter)} <strong>{counts[filter]}</strong>
           </button>)}
         </div>
-        {counts['Without price'] > 0 && <details className="watch-guide">
-          <summary>{localize("Why prices are missing")}</summary>
-          <p>{localize("Loading means a price is pending. Stale readings are too old or failed to refresh. Halted means trading is paused.")}</p>
-          <p>{localize("Unavailable means there’s no usable reading. View quotes means this asset has no directory reference price.")}</p>
-        </details>}
+        <WatchExport rows={ordered} missing={counts['Without price'] > 0}/>
       </>}
       {feedback}
       {discovering && <div className="watch-intro">

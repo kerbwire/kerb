@@ -152,3 +152,20 @@
   .watch-status { font-size:12px }
   .watch-status button { flex-direction:column }
 }
+
+.watch-export { display:grid; grid-template-columns:1fr auto; align-items:start; margin-top:4px }
+.watch-export details { grid-area:1/1/2/-1; min-width:0 }
+.watch-export summary { min-height:44px; max-width:calc(100% - 148px); outline-offset:-2px }
+.watch-export button {
+  grid-area:1/2; display:flex; align-items:center; justify-content:center; gap:5px;
+  font-size:13px; min-height:44px; color:var(--kg-key); border-radius:10px; outline-offset:-2px;
+}
+.watch-export button:enabled:hover { background:var(--kg-hover) }
+.watch-export button:disabled { cursor:default; opacity:.55 }
+.watch-export button span { min-width:22px; padding:2px 5px; border-radius:10px; background:var(--kg-well); font-size:12px }
+.watch-export p[role=alert] { grid-column:1/-1; font-size:13px; color:#ffd19c; margin-bottom:8px }
+@container (max-width:310px) {
+  .watch-export summary { font-size:12px; gap:5px; max-width:calc(100% - 125px) }
+  .watch-export button { font-size:12px }
+  .watch-export button svg { display:none }
+}
