@@ -1,8 +1,9 @@
 import { localize } from '../locale';
-import { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { FileSpreadsheet, X } from 'lucide-react';
 import { indexDays, type DailyGap, type GapIndex } from '../../../src/history/gap-model';
 import { Decimal } from '../../../src/normalize/units';
+import { downloadTrend } from './gapCsv';
 import { issuerName } from './presentation';
 
 export const gapDate = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
@@ -74,11 +75,19 @@ export function GapTrend({ data, listing, close, minimum = 0 }: {
   data: GapIndex; listing: DailyGap; close: () => void; minimum?: number;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setFailed(false);
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [listing]);
   const { days, change, coverage, scale } = gapTrend(data, listing);
+  function download() {
+    try {
+      downloadTrend(data.asOf, listing, days);
+      setFailed(false);
+    } catch { setFailed(true); }
+  }
   return <section ref={panel} id="gap-trend" className="gap-trend" tabIndex={-1}
     aria-labelledby="gap-trend-title" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
     <header>
@@ -86,8 +95,12 @@ export function GapTrend({ data, listing, close, minimum = 0 }: {
         <h3 id="gap-trend-title">{listing.symbol} · {issuerName(listing.issuer)} · {listing.side === 'buy' ? localize("Buy") : localize("Sell")}</h3>
         <p>{listing.ticker} {localize("· 7 days UTC · Through")} {gapDate(data.asOf.slice(0, 10))} {localize("at")} {data.asOf.slice(11, 16)}</p>
       </div>
+      <button type="button" className="trend-download" onClick={download}>
+        <FileSpreadsheet size={17} aria-hidden/>{localize("Download trend CSV")}
+      </button>
       <button type="button" aria-label={localize("Close gap trend")} onClick={close}><X size={18} aria-hidden/></button>
     </header>
+    {failed && <p role="alert">{localize("Couldn’t download this trend safely. Check the listing and try again.")}</p>}
     {minimum > 0 && <p>{localize("The seven-day view includes days below the sample minimum.")}</p>}
     <TrendCoverage coverage={coverage} today={data.asOf.slice(0, 10)}/>
     <div className="trend-change">

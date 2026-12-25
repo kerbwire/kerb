@@ -464,6 +464,8 @@ export const messages: Readonly<Record<string, string>> = {
   "Refresh index": "刷新指数",
   "· 7 days UTC · Through": "· 7 天 UTC · 截至",
   "at": "于",
+  "Download trend CSV": "下载趋势 CSV",
+  "Couldn’t download this trend safely. Check the listing and try again.": "无法安全下载此趋势。请检查该挂牌信息后重试。",
   "Close gap trend": "关闭价差趋势",
   "Days observed": "有数据天数",
   "Missing": "缺失",

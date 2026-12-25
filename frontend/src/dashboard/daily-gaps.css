@@ -195,3 +195,14 @@
   .trend-counts>div { column-gap:10px }
   .trend-metric strong { font-size:16px }
 }
+
+.gap-trend header>div { min-width:0; flex:1 }
+.gap-trend .trend-download {
+  display:flex; align-items:center; justify-content:center; gap:8px; width:auto;
+  padding:0 14px; font-weight:500; border-radius:11px;
+}
+.gap-trend p[role=alert] { color:#ffd19c }
+@media(max-width:650px) {
+  .gap-trend header { flex-wrap:wrap }
+  .gap-trend .trend-download { order:1; width:100% }
+}

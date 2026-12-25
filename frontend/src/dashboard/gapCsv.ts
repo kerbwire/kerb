@@ -1,4 +1,6 @@
-import type { DailyGap } from '../../../src/history/gap-model';
+import { indexDays, type DailyGap } from '../../../src/history/gap-model';
+import { Decimal } from '../../../src/normalize/units';
+import type { gapTrend } from './GapTrend';
 import type { GapComparison } from './gapChange';
 import { csvText, downloadCsv } from './csv';
 
@@ -43,4 +45,33 @@ export function comparisonCsv(rows: readonly GapComparison[]) {
 export function downloadComparisons(rows: readonly GapComparison[]) {
   const csv = comparisonCsv(rows);
   if (csv) downloadCsv(csv, 'kerb-gaps-comparison-' + rows[0].current.day + '-' + rows[0].current.side + '.csv');
+}
+
+type TrendDays = ReturnType<typeof gapTrend>['days'];
+
+function rawBps(value: number) {
+  if (!Number.isFinite(value)) throw new Error('Invalid gap');
+  return new Decimal(value).toFixed();
+}
+
+// Export the exact calendar used by the panel, including days excluded from rankings.
+export function trendCsv(asOf: string, listing: DailyGap, days: TrendDays) {
+  if (!listing.symbol.trim() || days.length !== indexDays) throw new Error('Invalid trend');
+  const header = 'snapshot_utc,ticker,symbol,issuer,side,day_utc,partial,status,median_bps,low_bps,high_bps,samples,last_observation_utc';
+  const identity = [asOf, listing.ticker, listing.symbol, listing.issuer, listing.side].map(csvText);
+  const lines = days.map(({ day, partial, ambiguous, row }) => {
+    const status = ambiguous ? 'conflicting' : row ? 'observed' : 'missing';
+    const measurements = row && !ambiguous
+      ? [rawBps(row.median), rawBps(row.low), rawBps(row.high), cell(row.samples), csvText(row.last)]
+      : ['', '', '', '', ''];
+    return [...identity, csvText(day), partial, csvText(status), ...measurements].join(',');
+  });
+  return [header, ...lines, ''].join('\r\n');
+}
+
+export function downloadTrend(asOf: string, listing: DailyGap, days: TrendDays) {
+  const date = asOf.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid snapshot');
+  const side = listing.side === 'buy' ? 'buy' : 'sell';
+  downloadCsv(trendCsv(asOf, listing, days), 'kerb-gap-trend-' + date + '-' + side + '.csv');
 }
