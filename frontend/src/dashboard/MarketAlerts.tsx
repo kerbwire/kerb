@@ -1,6 +1,6 @@
 import { localize } from '../locale';
 import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Bell, BellRing, FileSpreadsheet, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { Bell, BellRing, ChevronDown, CornerDownRight, FileSpreadsheet, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { AssetLogo } from '../components/AssetLogo';
 import type { Asset, Board } from '../../../src/client';
 import { Decimal } from '../../../src/normalize/units';
@@ -9,7 +9,7 @@ import { ReferenceContext } from './references';
 import { alertKey, alertValue, checkTargets, parseAlerts, saveAlert, toggleAlert,
   type AlertState, type Condition, type PriceAlert } from './alertRules';
 import { downloadAlerts } from './alertCsv';
-import { alertProgress } from './alertDistance';
+import { alertProgress, closestTargets, type AlertRow } from './alertDistance';
 import { alertFilters, filterAlerts, type AlertCondition, type AlertFilter } from './alertFilters';
 import './market-alerts.css';
 
@@ -127,6 +127,32 @@ function AlertExport({ rules }: { rules: PriceAlert[] }) {
   </>;
 }
 
+function ClosestTargets({ rows, jump }: { rows: AlertRow[]; jump: (rule: PriceAlert) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const closest = expanded ? closestTargets(rows) : null;
+  return <div className="alert-closest">
+    <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+      {localize("Closest targets")}<ChevronDown size={16} aria-hidden/>
+    </button>
+    <div id={id} hidden={!expanded}>
+      {closest && (['price', 'gap'] as const).map(unit => {
+        const target = closest[unit];
+        return <button type="button" key={unit} aria-disabled={!target} tabIndex={target ? 0 : -1}
+          onClick={() => { if (target) jump(target.rule); }}>
+          <span>{localize(unit === 'price' ? "Reference price" : "Buy gap")}
+            {target && <><span className="sr-only"> · {localize("Jump to saved alert")}</span><CornerDownRight size={14} aria-hidden/></>}
+          </span>
+          {target ? <>
+            <strong>{describe(target.rule, localize("gap"))}</strong>
+            <span>{distanceLabel(target.rule.condition, target.remaining)}</span>
+          </> : <span>{localize("No eligible target")}</span>}
+        </button>;
+      })}
+    </div>
+  </div>;
+}
+
 export function MarketAlerts({ store, assets, board, watch, manage }: {
   store: Store; assets: Asset[]; board: Board | null; watch: string[]; manage: boolean;
 }) {
@@ -142,6 +168,7 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   function resetFilters() {
     setFilter('All'); setTicker(''); setTriggerFilter('all'); setWatchOnly(false);
   }
+  const savedList = useRef<HTMLUListElement>(null);
   const activeFilter = useRef<HTMLButtonElement>(null);
   const allFilter = useRef<HTMLButtonElement>(null);
   const saved = useRef<HTMLButtonElement>(null);
@@ -172,6 +199,18 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
   const narrowed = watchOnly || !!ticker.trim() || triggerFilter !== 'all';
   const choices = assets.filter(a => a.isin && (a.listings.length || 'referenceOnly' in a))
     .sort((a,b) => Number(watch.includes(b.ticker)) - Number(watch.includes(a.ticker)) || a.ticker.localeCompare(b.ticker));
+  const rows = open && listing ? visible.map(rule => {
+    const stock = choices.find(a => a.ticker === rule.ticker && a.isin === rule.isin);
+    const reading = stock && alertValue(stock, rule.condition, board, prices, now);
+    return { rule, stock, progress: alertProgress(rule, reading) };
+  }) : [];
+  function jump(rule: PriceAlert) {
+    const item = savedList.current?.children.item(visible.indexOf(rule));
+    if (item instanceof HTMLElement) {
+      item.focus({ preventScroll: true });
+      item.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }
   const selected = choices.find(a => a.ticker === picked);
   const asset = editing ? selected : selected ?? choices[0];
   const unavailable = editing && (!asset || (picked === editing.ticker && asset.isin !== editing.isin));
@@ -251,13 +290,11 @@ export function MarketAlerts({ store, assets, board, watch, manage }: {
           </div>}
           {visible.some(rule => !rule.paused && !rule.hit) &&
             <p className="alert-units">{localize("Moves to target use USD for prices and percentage points (pp) for buy gaps.")}</p>}
-          {visible.length > 0 && <ul key={JSON.stringify([filter, ticker, triggerFilter, watchOnly])} aria-label={localize("Saved alerts")}>{visible.map(rule => {
+          <ClosestTargets rows={rows} jump={jump}/>
+          {visible.length > 0 && <ul ref={savedList} key={JSON.stringify([filter, ticker, triggerFilter, watchOnly])} aria-label={localize("Saved alerts")}>{rows.map(({ rule, stock, progress }) => {
             const label = describe(rule, localize("gap"));
-            const stock = choices.find(a => a.ticker === rule.ticker && a.isin === rule.isin);
-            const reading = stock && alertValue(stock, rule.condition, board, prices, now);
-            const progress = alertProgress(rule, reading);
             const action = rule.hit ? 'Rearm' : rule.paused ? 'Resume' : 'Pause';
-            return <li key={rule.id} data-reached={!!rule.hit}>
+            return <li key={rule.id} tabIndex={-1} data-reached={!!rule.hit}>
               <AssetLogo ticker={rule.ticker}/>
               <div>
                 <strong>{label}</strong>

@@ -1,4 +1,4 @@
-import { alertProgress } from '../src/dashboard/alertDistance';
+import { alertProgress, closestTargets } from '../src/dashboard/alertDistance';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Asset, Board, ReferencePrice } from '../../src/client';
@@ -158,4 +158,43 @@ test('only active alerts with eligible observations newer than the edit or rearm
   expect(alertProgress(rule, alertValue(stock, 'gap', board, {}, now))).toBeNull();
   for (const after of [at, new Date(now).toISOString()]) expect(alertProgress({ ...rule, after }, reading)).toBeNull();
   expect(alertProgress({ ...rule, after: new Date(now - 1001).toISOString() }, reading)?.remaining?.gt(0)).toBeTrue();
+});
+
+function closest(rules: PriceAlert[], board = snapshot(), time = now) {
+  return closestTargets(rules.map(rule => ({
+    rule, progress: alertProgress(rule, alertValue(stock, rule.condition, board, {}, time)),
+  })));
+}
+
+test('closest targets compare raw positive distances within each unit, breaking ties in visible order', () => {
+  const rise = { ...target, target: '100.00010001' };
+  const fall = { ...target, condition: 'below' as const, target: '100.00009999' };
+  const spread = { ...gap, target: '1.25000001' };
+  expect(closest([rise, fall, spread]).price?.rule).toBe(rise);
+  expect(closest([fall, rise, spread]).price?.rule).toBe(fall);
+  const rules = [{ ...gap, target: '1.25000002' }, { ...rise, target: '100.00010002' }, fall, spread];
+  const result = closest(rules);
+  expect(result.price?.remaining.toFixed()).toBe('0.00000001');
+  expect(result.gap?.remaining.toFixed()).toBe('0.00000001');
+  expect(result.gap?.rule).toBe(spread);
+  expect(closest([spread]).price).toBeUndefined();
+  expect(closest([rise]).gap).toBeUndefined();
+  const near = { ...rise, target: '101.00010001' };
+  expect(closest([{ ...rise, target: '101.00010002' }, near]).price?.rule).toBe(near);
+});
+
+test('closest targets follow reading eligibility, cutoff and changes to price or issuer coverage', () => {
+  const rise = { ...target, target: '101' };
+  const fall = { ...target, condition: 'below' as const, target: '99.5' };
+  const spread = { ...gap, target: '2' };
+  expect(closest([target, gap, { ...target, target: '99' }, { ...rise, paused: true },
+    { ...rise, after: at }, { ...spread, hit: { at, value: '2', read: false } }])).toEqual({});
+  expect(closest([rise, spread], snapshot(), now + 100_000)).toEqual({});
+  const board = snapshot();
+  expect(closest([rise, fall, spread], board).price?.rule).toBe(fall);
+  board.rows[0].reference!.mid = '100.9';
+  board.rows[0].listings.pop();
+  expect(closest([rise, fall, spread], board).price?.rule).toBe(rise);
+  expect(closest([rise, fall, spread], board).gap).toBeUndefined();
+  expect(closest([])).toEqual({});
 });
