@@ -11,7 +11,8 @@ import { BoardNotice, Filter, useDirectoryMarks, compareLink, type DirectoryProp
 import { ReferenceDetail } from './ReferenceDetail';
 import { isReference } from './references';
 import { removeStar, restoreStar, type Removal } from './watchUndo';
-import { orderWatchlist, watchOrders, type WatchOrder } from './watchOrder';
+import { priceFilters, watchRows, type PriceFilter } from './watchPrices';
+import { watchOrders, type WatchOrder } from './watchOrder';
 
 function WatchHistory({ chart, probe }: { chart: PriceWindow; probe?: string }) {
   const { data, since, range, retry } = chart;
@@ -36,6 +37,8 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [order, setOrder] = useState<WatchOrder>('Saved order');
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('All');
+  const allPrices = useRef<HTMLButtonElement>(null);
   const [selection, setSelection] = useState('');
   const [removed, setRemoved] = useState<Removal | null>(null);
   const [failed, setFailed] = useState(false);
@@ -92,11 +95,14 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
   const discovering = saved.length === 0;
   const waiting = discovering && watch.length > 0 && loadingReferences;
   const candidates = discovering && !waiting ? assets : saved;
-  const shown = candidates.filter(a => matchesAsset(a, search));
-  const asset = shown.find(a => a.ticker === selection)
-    ?? (discovering ? shown.find(a => a.ticker === 'NVDA') : undefined)
-    ?? shown[0] ?? candidates[0];
-  const ordered = discovering ? shown : orderWatchlist(shown, order, markFor);
+  const matches = candidates.filter(a => matchesAsset(a, search));
+  const { counts, shown, ordered } = watchRows(matches, discovering ? 'All' : priceFilter,
+    discovering ? 'Saved order' : order, markFor);
+  const active = shown.find(row => row.ticker === selection)
+    ?? (discovering ? shown.find(row => row.ticker === 'NVDA') : undefined)
+    ?? shown[0];
+  const asset = active?.item;
+  const statusEmpty = !discovering && matches.length > 0 && !shown.length;
   const referenceOnly = asset && isReference(asset);
   const hasHistory = asset && !referenceOnly && !extraMarket(asset);
   const chart = usePriceWindow(hasHistory ? asset.ticker : '', '4H');
@@ -136,29 +142,51 @@ export function Watchlist({ assets, board, boardError, boardLoading, refreshBoar
           }}/>}
         <span>{localize("Reference price")}</span>
       </div>
+      {!discovering && <>
+        <div className="watch-status" role="group" aria-label={localize("Reference price status")}>
+          {priceFilters.map(filter => <button type="button" key={filter} ref={filter === 'All' ? allPrices : undefined}
+            aria-pressed={priceFilter === filter} onClick={() => setPriceFilter(filter)}>
+            {localize(filter)} <strong>{counts[filter]}</strong>
+          </button>)}
+        </div>
+        {counts['Without price'] > 0 && <details className="watch-guide">
+          <summary>{localize("Why prices are missing")}</summary>
+          <p>{localize("Loading means a price is pending. Stale readings are too old or failed to refresh. Halted means trading is paused.")}</p>
+          <p>{localize("Unavailable means there’s no usable reading. View quotes means this asset has no directory reference price.")}</p>
+        </details>}
+      </>}
       {feedback}
       {discovering && <div className="watch-intro">
         <strong>{watch.length ? localize("Saved assets unavailable.") : localize("Your watchlist is empty.")}</strong> {localize("Star an asset to save it here.")}
       </div>}
-      <BoardNotice assets={shown} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
+      <BoardNotice assets={shown.map(row => row.item)} board={board} boardError={boardError} refreshBoard={refreshBoard} boardRefreshing={boardRefreshing}/>
       {shown.length ? <div className="watch-rows desk-scroll" tabIndex={0} role="region" aria-label={discovering ? localize("Suggested assets") : localize("Saved assets")}>
-        {ordered.map(item => <div className="watch-row" data-ticker={item.ticker} key={item.ticker} data-active={item === asset}>
+        {ordered.map(({ item, mark }) => <div className="watch-row" data-ticker={item.ticker} key={item.ticker} data-active={item === asset}>
           <button aria-pressed={item === asset} onClick={() => showTicker(item.ticker)} aria-controls="watch-prices">
             <AssetLogo ticker={item.ticker}/>
             <span className="watch-symbol"><strong>{item.ticker}</strong>{item.ticker !== item.name.toUpperCase() && <small title={item.name}>{item.name}</small>}</span>
-            <span className="watch-value"><ReferenceMark mark={markFor(item)}/></span>
+            <span className="watch-value">{mark.value || discovering ? <ReferenceMark mark={mark}/> :
+              <small>{localize(mark.status ?? "Unavailable")}</small>}</span>
           </button>
           <SaveAsset ticker={item.ticker} saved={watchSet.has(item.ticker)} toggle={toggle}/>
         </div>)}
+      </div> : statusEmpty ? <div className="desk-empty">
+        <h2 role="status">{localize("No matches for this price status.")}</h2>
+        <button type="button" className="desk-outline" onClick={() => { setPriceFilter('All'); allPrices.current?.focus(); }}>
+          {localize("Clear price filter")}
+        </button>
       </div> : <div className="desk-empty"><h2>{localize("No matching assets.")}</h2><p>{localize("Try a different search.")}</p>
-        <button className="desk-outline" onClick={() => setSearch('')}>{localize("Clear search")}</button></div>}
+        <button className="desk-outline" onClick={() => {
+          setSearch('');
+          (allPrices.current ?? library.current)?.focus();
+        }}>{localize("Clear search")}</button></div>}
     </div>
     {asset && <section className="watch-prices" id="watch-prices" ref={prices} tabIndex={-1} aria-label={asset.ticker + ' prices'}>
       {referenceOnly
         ? <ReferenceDetail asset={asset} saved={watchSet.has(asset.ticker)} toggleWatch={toggleWatch} inWatchlist/>
         : <>
           <div className="watch-focus"><AssetLogo ticker={asset.ticker}/><h2>{asset.ticker}</h2><span>{asset.name}</span>
-            <span className="watch-mobile"><ReferenceMark mark={markFor(asset)}/></span></div>
+            <span className="watch-mobile"><ReferenceMark mark={active.mark}/></span></div>
           {hasHistory ? <WatchHistory key={asset.ticker} chart={chart} probe={board?.probeUsd}/> :
             <p className="watch-no-chart">{localize("Open Compare for current")} {asset.ticker} {localize("offers.")}</p>}
           <a href={compareLink(asset.ticker)} className="desk-cta">{localize("Compare")} <span className="watch-desktop">{localize("issuers")}</span><span className="watch-mobile">{asset.ticker}</span></a>

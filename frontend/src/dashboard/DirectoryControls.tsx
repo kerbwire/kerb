@@ -29,7 +29,7 @@ export function marketIssuers(asset: Asset) {
   return Array.from(new Set([...asset.listings.map(l => issuerName(l.issuer)), 'xStocks', ...(asset.ticker === 'COIN' ? [] : ['Ondo GM'])]));
 }
 
-type DirectoryMark = {
+export type DirectoryMark = {
   label: string;
   time?: string;
   value?: string;

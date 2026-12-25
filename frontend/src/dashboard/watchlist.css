@@ -132,3 +132,23 @@
 }
 .watch-undo button:hover { background: var(--kg-hover) }
 .watch-undo button:last-child { color: var(--dim) }
+
+.watch-status {
+  display:grid; grid-template-columns:.65fr 1fr 1.2fr; gap:2px; padding:3px; margin-top:8px;
+  background:var(--kg-well); border-radius:12px; color:var(--kg-copy); font-size:13px; font-variant-numeric:tabular-nums;
+}
+.watch-status button {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0 5px;
+  min-height:44px; border-radius:9px; outline-offset:-2px;
+}
+.watch-status strong { font-weight:600 }
+.watch-status button:hover { color:var(--kg-ink) }
+.watch-status button[aria-pressed=true] { background:var(--kg-active); color:var(--kg-ink) }
+.watch-guide { font-size:13px; color:var(--kg-copy); line-height:1.45 }
+.watch-guide summary { cursor:pointer; width:fit-content; padding:12px 0; color:var(--kg-key) }
+.watch-guide p { margin:0 0 8px }
+.watch-library:has(.watch-status) { container-type:inline-size }
+@container (max-width:330px) {
+  .watch-status { font-size:12px }
+  .watch-status button { flex-direction:column }
+}
