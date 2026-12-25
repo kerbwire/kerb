@@ -41,3 +41,24 @@
   border-radius:6px; padding:2px 6px; background:var(--kg-well); font-weight:500; white-space:nowrap
 }
 .view-matches span:first-child { color:#ffd19c }
+
+.view-actions .view-edit-trigger { display:flex; align-items:center; justify-content:center; gap:5px }
+.tape-views .view-edit { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.view-edit label:first-child { display:grid; gap:6px; font-weight:550 }
+.view-edit .view-replace { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer }
+.view-edit .view-replace input { flex:none; width:18px; height:18px; min-height:0; accent-color:var(--kg-key) }
+.view-edit table { width:100%; table-layout:fixed; font-size:13px; text-align:left }
+.view-edit :is(th,td) { padding:8px 5px; vertical-align:top; border-bottom:1px solid var(--kg-stroke) }
+.view-edit th { font-weight:500; color:var(--kg-ink) }
+.view-edit th:first-child { width:29% }
+.view-edit td { white-space:pre-wrap }
+.view-edit td[data-changed=true] { background:var(--kg-well); color:var(--kg-key); font-weight:550 }
+.view-edit>div { display:flex; gap:8px; margin-top:6px }
+.view-edit>div button { flex:1 }
+.tape-views .view-edit button[type=button] { color:var(--kg-ink); background:transparent }
+.tape-views .view-edit button[type=button]:enabled:hover { background:var(--kg-hover) }
+@media(max-width:520px) {
+  .view-summary { flex-basis:100% }
+  .view-actions { width:100% }
+  .view-actions button:not(:last-child) { flex:1 }
+}

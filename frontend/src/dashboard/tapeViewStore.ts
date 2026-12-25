@@ -40,14 +40,29 @@ export function parseViews(raw: string | null): TapeView[] | null {
   } catch { return null; }
 }
 
-export function addView(views: TapeView[], input: string, settings: TapeSettings) {
+function candidate(views: TapeView[], input: string, settings: TapeSettings, editing = -1) {
   const name = input.trim();
   if (!validName(name)) return 'Use 1–32 characters with a letter or number. Simple punctuation is allowed.';
-  if (!validSearch(settings.search)) return 'Use up to 256 search characters without control characters.';
-  if (views.some(view => identity(view.name) === identity(name))) return 'Choose a different view name.';
-  if (views.length >= maxViews) return 'Remove a view before saving another.';
+  if (typeof settings.search !== 'string' || !validSearch(settings.search)) return 'Use up to 256 search characters without control characters.';
+  if (views.some((view, i) => i !== editing && identity(view.name) === identity(name))) return 'Choose a different view name.';
   const { filter, savedOnly, search, minimumGap } = settings;
-  return [...views, { name, filter, savedOnly, search, minimumGap }];
+  const next = { name, filter, savedOnly, search, minimumGap };
+  return validView(next) ? next : 'Invalid view filters.';
+}
+
+export function addView(views: TapeView[], input: string, settings: TapeSettings) {
+  const view = candidate(views, input, settings);
+  if (typeof view === 'string') return view;
+  if (views.length >= maxViews) return 'Remove a view before saving another.';
+  return [...views, view];
+}
+
+export function editView(views: TapeView[], index: number, input: string, replacement?: TapeSettings) {
+  const prior = views[index];
+  if (!prior) return 'Views changed in another tab. Reload before continuing.';
+  const view = candidate(views, input, replacement ?? prior, index);
+  if (typeof view === 'string') return view;
+  return views.map((existing, i) => i === index ? view : existing);
 }
 
 export async function writeViews(storage: Store, locks: LockManager | undefined, expected: string | null, views: TapeView[]) {
